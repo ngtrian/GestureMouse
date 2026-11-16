@@ -21,6 +21,8 @@ Menu:
         InitScreenOff()
     if (IsFunc("InitPopupBlocker"))
         InitPopupBlocker()
+    if (IsFunc("InitMinimizeRestore"))
+        InitMinimizeRestore()
 
     ; Xây dựng menu khay hệ thống ban đầu
     RebuildTrayMenu()

@@ -132,6 +132,7 @@ SetTimer, PreloadSettingsGui, -1500 ; Dựng sẵn Settings GUI ẩn ở nền �
 #Include %A_ScriptDir%\Lib\ScreenOff.ahk ; Tắt màn hình nhanh (SC_MONITORPOWER)
 #Include %A_ScriptDir%\Lib\PopupBlocker.ahk ; Tự động phát hiện và chặn popup desktop
 #Include %A_ScriptDir%\Lib\MoveResize.ahk ; Move & Resize Windows (giữ Alt/Win + kéo chuột)
+#Include %A_ScriptDir%\Lib\MinimizeRestore.ahk ; Thu nhỏ nhanh & Phục hồi cửa sổ theo thứ tự gần nhất
 
 
 

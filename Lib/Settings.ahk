@@ -176,6 +176,9 @@ Settings:
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchBackHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchShowPreview
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
     UpdateMicControlsState()
 
     ; Khởi tạo hiển thị tab hiện tại với background sidebar được tô màu
@@ -487,9 +490,22 @@ UpdateSettingsGuiControls() {
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchBackHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchShowPreview
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
     GuiControl, ShortcutsScroll:Enable%WinHopperEnabled%, WinHopperHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%WinHopperEnabled%, WinHopperBackHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%WinHopperEnabled%, WinHopperShowPreview
+
+    GuiControl, ShortcutsScroll:, WinMinRestoreEnabled, %WinMinRestoreEnabled%
+    GuiControl, ShortcutsScroll:, WinMinRestoreTrackManual, %WinMinRestoreTrackManual%
+    if (IsFunc("FormatWinMinRestoreHotkeyText")) {
+        GuiControl, ShortcutsScroll:, WinMinimizeHotkeyBtn, % FormatWinMinRestoreHotkeyText(WinMinimizeHotkey)
+        GuiControl, ShortcutsScroll:, WinRestoreHotkeyBtn, % FormatWinMinRestoreHotkeyText(WinRestoreHotkey)
+    }
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
 
     SyncMicControlsFromState()
     UpdateAllCardSummaries()
@@ -922,6 +938,9 @@ OnToggleScreenOffEnabled:
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchBackHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchShowPreview
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
     if (IsFunc("SaveScreenOffSettings"))
         SaveScreenOffSettings()
     if (IsFunc("ApplyScreenOffHotkey"))
@@ -1031,6 +1050,9 @@ OnToggleAppWinSwitchEnabled:
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchBackHotkeyBtn
     GuiControl, ShortcutsScroll:Enable%AppWinSwitchEnabled%, AppWinSwitchShowPreview
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
     if (IsFunc("ApplyAppWindowSwitcherHotkeys"))
         ApplyAppWindowSwitcherHotkeys()
     UpdateShortcutsCardSummaries()
@@ -1085,6 +1107,81 @@ SavePickedAppWinSwitchBackHotkey(newHk) {
     GuiControl, ShortcutsScroll:, AppWinSwitchBackHotkeyBtn, % FormatHotkeyText(AppWinSwitchBackHotkey)
     if (IsFunc("ApplyAppWindowSwitcherHotkeys"))
         ApplyAppWindowSwitcherHotkeys()
+    UpdateShortcutsCardSummaries()
+}
+
+; ========================================================
+; THU NHỎ & PHỤC HỒI CỬA SỔ (MINIMIZE & RESTORE)
+; ========================================================
+OnToggleWinMinRestoreEnabled:
+    Gui, ShortcutsScroll:Submit, NoHide
+    WinMinRestoreEnabled := WinMinRestoreEnabled ? 1 : 0
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinimizeHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinRestoreHotkeyBtn
+    GuiControl, ShortcutsScroll:Enable%WinMinRestoreEnabled%, WinMinRestoreTrackManual
+    if (IsFunc("SaveMinimizeRestoreSettings"))
+        SaveMinimizeRestoreSettings()
+    if (IsFunc("ApplyMinimizeRestoreHotkeys"))
+        ApplyMinimizeRestoreHotkeys()
+    if (IsFunc("UpdateMinimizeRestoreHook"))
+        UpdateMinimizeRestoreHook()
+    UpdateShortcutsCardSummaries()
+return
+
+OnToggleWinMinRestoreTrackManual:
+    Gui, ShortcutsScroll:Submit, NoHide
+    WinMinRestoreTrackManual := WinMinRestoreTrackManual ? 1 : 0
+    if (IsFunc("SaveMinimizeRestoreSettings"))
+        SaveMinimizeRestoreSettings()
+    if (IsFunc("UpdateMinimizeRestoreHook"))
+        UpdateMinimizeRestoreHook()
+return
+
+OnChangeWinMinimizeHotkey:
+    global WinMinimizeHotkey
+    ShowHotkeyPickerDialog({id: "winmin"
+        , title: L("WMR_ChangeMinBtn")
+        , prompt: L("WMR_HotkeyPrompt")
+        , current: WinMinimizeHotkey
+        , default: "#!Down"
+        , allowSingleModifier: false
+        , allowMouse: true
+        , allowClear: true
+        , onSave: Func("SavePickedWinMinimizeHotkey")})
+return
+
+SavePickedWinMinimizeHotkey(newHk) {
+    global WinMinimizeHotkey
+    WinMinimizeHotkey := newHk
+    if (IsFunc("SaveMinimizeRestoreSettings"))
+        SaveMinimizeRestoreSettings()
+    GuiControl, ShortcutsScroll:, WinMinimizeHotkeyBtn, % FormatHotkeyText(WinMinimizeHotkey)
+    if (IsFunc("ApplyMinimizeRestoreHotkeys"))
+        ApplyMinimizeRestoreHotkeys()
+    UpdateShortcutsCardSummaries()
+}
+
+OnChangeWinRestoreHotkey:
+    global WinRestoreHotkey
+    ShowHotkeyPickerDialog({id: "winrestore"
+        , title: L("WMR_ChangeRestoreBtn")
+        , prompt: L("WMR_HotkeyPrompt")
+        , current: WinRestoreHotkey
+        , default: "#!Up"
+        , allowSingleModifier: false
+        , allowMouse: true
+        , allowClear: true
+        , onSave: Func("SavePickedWinRestoreHotkey")})
+return
+
+SavePickedWinRestoreHotkey(newHk) {
+    global WinRestoreHotkey
+    WinRestoreHotkey := newHk
+    if (IsFunc("SaveMinimizeRestoreSettings"))
+        SaveMinimizeRestoreSettings()
+    GuiControl, ShortcutsScroll:, WinRestoreHotkeyBtn, % FormatHotkeyText(WinRestoreHotkey)
+    if (IsFunc("ApplyMinimizeRestoreHotkeys"))
+        ApplyMinimizeRestoreHotkeys()
     UpdateShortcutsCardSummaries()
 }
 
@@ -1799,6 +1896,33 @@ BuildShortcutsScrollPanel(aboutIcon) {
     CardAddDescText(awsCard, L("AWS_Desc"), 28, 18, 2)
     EndCard(awsCard, 8)
 
+    ; CARD: THU NHỎ & PHỤC HỒI CỬA SỔ (CHECKBOX TRÊN HEADER)
+    wmrCard := BeginCard(4, "ShortcutsScroll", "winminrestore", L("Set_GroupWinMinRestore"), 1, "OnToggleWinMinRestoreExpand", "WinMinRestoreEnabled", "OnToggleWinMinRestoreEnabled", WinMinRestoreEnabled)
+    y := wmrCard.curY
+    Gui, ShortcutsScroll:Font, s9 Norm c555555, Segoe UI
+    Gui, ShortcutsScroll:Add, Text, % "x28 y" . (y + 4) . " w58 h18 vWinMinHotkeyLbl +HwndhWmrMinLbl", % L("WMR_MinHotkeyLbl")
+    Gui, ShortcutsScroll:Font, s9 Norm c222222, Segoe UI
+    wmrMinDisplay := IsFunc("FormatWinMinRestoreHotkeyText") ? FormatWinMinRestoreHotkeyText(WinMinimizeHotkey) : "Win + Alt + ↓"
+    Gui, ShortcutsScroll:Add, Button, x88 y%y% w154 h25 vWinMinimizeHotkeyBtn +HwndhWmrMinBtn gOnChangeWinMinimizeHotkey, %wmrMinDisplay%
+    Gui, ShortcutsScroll:Font, s9 Norm c555555, Segoe UI
+    Gui, ShortcutsScroll:Add, Text, % "x254 y" . (y + 4) . " w62 h18 vWinRestoreHotkeyLbl +HwndhWmrRestLbl", % L("WMR_RestoreHotkeyLbl")
+    Gui, ShortcutsScroll:Font, s9 Norm c222222, Segoe UI
+    wmrRestDisplay := IsFunc("FormatWinMinRestoreHotkeyText") ? FormatWinMinRestoreHotkeyText(WinRestoreHotkey) : "Win + Alt + ↑"
+    Gui, ShortcutsScroll:Add, Button, x318 y%y% w154 h25 vWinRestoreHotkeyBtn +HwndhWmrRestBtn gOnChangeWinRestoreHotkey, %wmrRestDisplay%
+    CardAddItem(wmrCard, hWmrMinLbl,  y + 4)
+    CardAddItem(wmrCard, hWmrMinBtn,  y)
+    CardAddItem(wmrCard, hWmrRestLbl, y + 4)
+    CardAddItem(wmrCard, hWmrRestBtn, y)
+    wmrCard.curY += 30
+
+    y := wmrCard.curY
+    Gui, ShortcutsScroll:Font, s9.5 Norm c222222, Segoe UI
+    Gui, ShortcutsScroll:Add, Checkbox, x28 y%y% w492 h22 vWinMinRestoreTrackManual +HwndhWmrTrackChk gOnToggleWinMinRestoreTrackManual Checked%WinMinRestoreTrackManual%, % L("WMR_TrackManualChk")
+    CardAddItem(wmrCard, hWmrTrackChk, y)
+    wmrCard.curY += 26
+    CardAddDescText(wmrCard, L("WMR_Desc"), 28, 18, 2)
+    EndCard(wmrCard, 8)
+
     ; CARD 4: TẮT MÀN HÌNH NHANH (MẶC ĐỊNH MỞ, CHECKBOX TRÊN HEADER)
     screenCard := BeginCard(4, "ShortcutsScroll", "screenoff", L("Set_GroupScreenOff"), 1, "OnToggleScreenOffExpand", "ScreenOffEnabled", "OnToggleScreenOffEnabled", ScreenOffEnabled)
     y := screenCard.curY
@@ -2130,6 +2254,10 @@ UpdateAllCardSummaries() {
             } else if (card.id = "appwinswitch") {
                 hk := IsFunc("FormatAppWinSwitchHotkeyText") ? FormatAppWinSwitchHotkeyText(AppWinSwitchHotkey) : "Alt + ``"
                 summary := (hk != "") ? (hkPrefix . hk) : noHkTxt
+            } else if (card.id = "winminrestore") {
+                hk1 := IsFunc("FormatWinMinRestoreHotkeyText") ? FormatWinMinRestoreHotkeyText(WinMinimizeHotkey) : "Win + Alt + ↓"
+                hk2 := IsFunc("FormatWinMinRestoreHotkeyText") ? FormatWinMinRestoreHotkeyText(WinRestoreHotkey) : "Win + Alt + ↑"
+                summary := hk1 . " / " . hk2
             } else if (card.id = "screenoff") {
                 hk := IsFunc("FormatScreenOffHotkeyText") ? FormatScreenOffHotkeyText(ScreenOffHotkey) : "Win + Alt + S"
                 summary := (hk != "") ? (hkPrefix . hk) : noHkTxt
@@ -2284,6 +2412,9 @@ OnToggleScreenOffExpand:
 return
 OnToggleAppWinSwitchExpand:
     ToggleCard(4, "appwinswitch")
+return
+OnToggleWinMinRestoreExpand:
+    ToggleCard(4, "winminrestore")
 return
 OnToggleTrayExpand:
     ToggleCard(4, "tray")

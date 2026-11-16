@@ -15,7 +15,8 @@ FormatHotkeyText(hk) {
     static sideNames := {RCtrl: "Right Ctrl", LCtrl: "Left Ctrl"
         , RShift: "Right Shift", LShift: "Left Shift"
         , RAlt: "Right Alt", LAlt: "Left Alt"
-        , LWin: "Left Win", RWin: "Right Win"}
+        , LWin: "Left Win", RWin: "Right Win"
+        , Up: "↑", Down: "↓", Left: "←", Right: "→"}
 
     if (hk = "")
         return IsFunc("L") ? L("AOT_NoHotkey") : "Chưa gán"
@@ -57,6 +58,7 @@ NormalizeHotkeyForCompare(hk) {
 CheckHotkeyConflict(hk, excludeId := "") {
     global AOTEnabled, AOTHotkey, MicMuteEnabled, MicMuteHotkey, MicPttHotkey, ScreenOffEnabled, ScreenOffHotkey
     global AppWinSwitchEnabled, AppWinSwitchHotkey, AppWinSwitchBackHotkey
+    global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
 
     norm := NormalizeHotkeyForCompare(hk)
     if (norm = "")
@@ -89,6 +91,14 @@ CheckHotkeyConflict(hk, excludeId := "") {
     if (excludeId != "appwinswitch_back" && AppWinSwitchEnabled && AppWinSwitchBackHotkey != "") {
         if (NormalizeHotkeyForCompare(AppWinSwitchBackHotkey) = norm)
             return IsFunc("L") ? L("Set_GroupAppWinSwitch") : "App Window Switcher"
+    }
+    if (excludeId != "winmin" && WinMinRestoreEnabled && WinMinimizeHotkey != "") {
+        if (NormalizeHotkeyForCompare(WinMinimizeHotkey) = norm)
+            return IsFunc("L") ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
+    }
+    if (excludeId != "winrestore" && WinMinRestoreEnabled && WinRestoreHotkey != "") {
+        if (NormalizeHotkeyForCompare(WinRestoreHotkey) = norm)
+            return IsFunc("L") ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
     }
     return ""
 }
@@ -177,7 +187,7 @@ UpdateHpPreviewAndConflict() {
 
 SuspendAppHotkeysForPicker() {
     global AOTHotkey, MicMuteRegToggleHk, MicMuteRegPttDownHk, MicMuteRegPttUpHk, ScreenOffRegHk
-    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk
+    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk, WinMinRegHk, WinRestRegHk
     if (AOTHotkey != "")
         try Hotkey, %AOTHotkey%, ToggleAlwaysOnTopLabel, Off
     if (MicMuteRegToggleHk != "")
@@ -192,6 +202,10 @@ SuspendAppHotkeysForPicker() {
         try Hotkey, %AppWinSwitchRegFwdHk%, AppWinSwitchForwardHandler, Off
     if (AppWinSwitchRegBackHk != "")
         try Hotkey, %AppWinSwitchRegBackHk%, AppWinSwitchBackwardHandler, Off
+    if (WinMinRegHk != "")
+        try Hotkey, %WinMinRegHk%, WinMinimizeHotkeyHandler, Off
+    if (WinRestRegHk != "")
+        try Hotkey, %WinRestRegHk%, WinRestoreHotkeyHandler, Off
 }
 
 RestoreAppHotkeysAfterPicker() {
@@ -203,6 +217,8 @@ RestoreAppHotkeysAfterPicker() {
         ApplyScreenOffHotkey()
     if (IsFunc("ApplyAppWindowSwitcherHotkeys"))
         ApplyAppWindowSwitcherHotkeys()
+    if (IsFunc("ApplyMinimizeRestoreHotkeys"))
+        ApplyMinimizeRestoreHotkeys()
 }
 
 OnHpActivate(wParam, lParam, msg, hwnd) {

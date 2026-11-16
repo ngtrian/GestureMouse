@@ -205,6 +205,17 @@ InitLanguage() {
     v["AWS_Desc"]               := "Chuyển đổi nhanh giữa các cửa sổ của cùng một ứng dụng. Nhấn giữ Alt + `` để mở bảng chọn, nhả phím để chuyển hoặc Esc để hủy."
     v["AWS_WindowCount"]        := "{1} cửa sổ"
     v["AWS_EscHint"]            := "Esc: Hủy"
+
+    ; Thu nhỏ & Phục hồi cửa sổ
+    v["Set_GroupWinMinRestore"] := "Thu nhỏ && Phục hồi cửa sổ"
+    v["WMR_MinHotkeyLbl"]       := "Thu nhỏ:"
+    v["WMR_RestoreHotkeyLbl"]   := "Phục hồi:"
+    v["WMR_ChangeMinBtn"]       := "Đổi phím tắt Thu nhỏ cửa sổ"
+    v["WMR_ChangeRestoreBtn"]   := "Đổi phím tắt Phục hồi cửa sổ"
+    v["WMR_HotkeyPrompt"]       := "Nhấn tổ hợp phím (hoặc nút chuột) mong muốn:"
+    v["WMR_TrackManualChk"]     := "Ghi nhận cả cửa sổ thu nhỏ bằng chuột (nút -)"
+    v["WMR_Desc"]               := "Thu nhỏ ngay cửa sổ đang mở trong 1 lần bấm và phục hồi lại đúng cửa sổ vừa thu nhỏ gần nhất (theo thứ tự LIFO)."
+
     v["TT_ExApps"]              := "Quản lý danh sách ứng dụng không áp dụng cử chỉ chuột và cuộn chuột"
 
     ; Chặn Popup - Popup Blocker
@@ -682,6 +693,17 @@ InitLanguage() {
     e["AWS_Desc"]               := "Quickly switch between windows of the same application. Hold Alt + `` to open the switcher, release to switch, or press Esc to cancel."
     e["AWS_WindowCount"]        := "{1} windows"
     e["AWS_EscHint"]            := "Esc: Cancel"
+
+    ; Minimize & Restore Window
+    e["Set_GroupWinMinRestore"] := "Minimize && Restore Window"
+    e["WMR_MinHotkeyLbl"]       := "Minimize:"
+    e["WMR_RestoreHotkeyLbl"]   := "Restore:"
+    e["WMR_ChangeMinBtn"]       := "Change Minimize Hotkey"
+    e["WMR_ChangeRestoreBtn"]   := "Change Restore Hotkey"
+    e["WMR_HotkeyPrompt"]       := "Press the key combination (or mouse button):"
+    e["WMR_TrackManualChk"]     := "Also track windows minimized via mouse (- button)"
+    e["WMR_Desc"]               := "Instantly minimize the active window in one press and restore the most recently minimized window in LIFO order."
+
     e["TT_ExApps"]              := "Manage applications excluded from mouse gestures and right-click scroll"
 
     ; Popup Blocker
