@@ -49,7 +49,6 @@ InitBrightnessGui() {
     BrightnessOverlayGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 -DPIScale")
     BrightnessOverlayGui.BackColor := "000000"
     hwndBrightness := BrightnessOverlayGui.Hwnd
-    WinSetTransparent(0, hwndBrightness)
 
     OnMessage(0x0201, OnBrightnessOsdLButtonDown) ; WM_LBUTTONDOWN: Nhấn/kéo trên OSD
     OnMessage(0x020A, OnBrightnessOsdMouseWheel)  ; WM_MOUSEWHEEL: Cuộn chuột trên OSD
@@ -65,6 +64,10 @@ F9::SetBrightnessPercent(BrightnessPercent - 5)
 
 ; Phím F10: Tăng độ sáng 5%
 F10::SetBrightnessPercent(BrightnessPercent + 5)
+
+#HotIf BrightnessOsdVisible && IsCursorOverBrightnessOsd()
+WheelUp::SetBrightnessPercent(BrightnessPercent + 5)
+WheelDown::SetBrightnessPercent(BrightnessPercent - 5)
 #HotIf
 
 AdjustBrightness(delta) {
@@ -77,6 +80,9 @@ AdjustBrightness(delta) {
 ; ========================================================
 SetBrightnessPercent(newPercent, showOsd := true) {
     global Brightness, BrightnessPercent, GuiOn, BrightnessOverlayGui, hwndBrightness
+
+    if (!IsObject(BrightnessOverlayGui) || !hwndBrightness)
+        InitBrightnessGui()
 
     newPercent := Round(newPercent)
     if (newPercent < 5)
@@ -93,9 +99,15 @@ SetBrightnessPercent(newPercent, showOsd := true) {
         if (BrightnessOverlayGui)
             BrightnessOverlayGui.Hide()
     } else {
+        wasOn := GuiOn
         GuiOn := true
         if (BrightnessOverlayGui) {
-            BrightnessOverlayGui.Show("x0 y0 w" A_ScreenWidth " h" A_ScreenHeight " NoActivate")
+            if (!wasOn) {
+                vx := SysGet(76), vy := SysGet(77), vw := SysGet(78), vh := SysGet(79)
+                if (vw <= 0 || vh <= 0)
+                    vx := 0, vy := 0, vw := A_ScreenWidth, vh := A_ScreenHeight
+                BrightnessOverlayGui.Show("x" vx " y" vy " w" vw " h" vh " NoActivate")
+            }
             WinSetTransparent(Brightness, hwndBrightness)
         }
     }
@@ -138,7 +150,7 @@ ShowBrightnessOsd() {
     SetTimer(BrightnessOsdFadeTimer, 0)
 
     if (!hBrightnessOsdGui) {
-        BrightnessOsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x08000000")
+        BrightnessOsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x08000000 -DPIScale")
         hBrightnessOsdGui := BrightnessOsdGui.Hwnd
     }
 

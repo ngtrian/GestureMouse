@@ -63,20 +63,15 @@ ShouldScrollChangeVolume() {
 }
 
 ; 1. Win + Wheel -> Tăng / Giảm âm lượng
+A_MenuMaskKey := "vkE8"
+
 #HotIf GestureScrollEnabled
-#WheelUp::Send("{Blind}{Volume_Up}")
-#WheelDown::Send("{Blind}{Volume_Down}")
-
-#WheelUp Up::
-#WheelDown Up::return  ; Ngăn Windows xử lý thêm hành động
-
-; Ngăn các phím Win + bất kỳ bị kích hoạt khi cuộn chuột
-~LWin::return
-~RWin::return
+#WheelUp::Send("{Volume_Up}")
+#WheelDown::Send("{Volume_Down}")
 
 ; 2. Cuộn trên Taskbar (bình thường) hoặc sát mép dưới / mép phải (khi Fullscreen) -> Tăng / Giảm âm lượng
 #HotIf GestureScrollEnabled && ShouldScrollChangeVolume()
-WheelUp::Send("{Blind}{Volume_Up}")
-WheelDown::Send("{Blind}{Volume_Down}")
+WheelUp::Send("{Volume_Up}")
+WheelDown::Send("{Volume_Down}")
 
 #HotIf
