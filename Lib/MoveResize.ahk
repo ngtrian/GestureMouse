@@ -82,6 +82,33 @@ IsAltTabActive() {
     return false
 }
 
+IsSystemShellWindow(hwnd) {
+    static sysClasses := { "Progman": 1, "WorkerW": 1, "Shell_TrayWnd": 1, "Shell_SecondaryTrayWnd": 1
+        , "NotifyIconOverflowWindow": 1, "TopLevelWindowForOverflowXamlIsland": 1
+        , "Xaml_WindowedPopupClass": 1, "#32768": 1 }
+    static sysProcs := { "startmenuexperiencehost.exe": 1, "searchhost.exe": 1, "searchapp.exe": 1
+        , "searchui.exe": 1, "shellexperiencehost.exe": 1, "shellhost.exe": 1
+        , "lockapp.exe": 1, "screenclippinghost.exe": 1 }
+
+    if (!hwnd)
+        return true
+    rootHwnd := DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr")
+    if (!rootHwnd)
+        rootHwnd := hwnd
+
+    WinGetClass, winCls, ahk_id %rootHwnd%
+    if (sysClasses.HasKey(winCls))
+        return true
+
+    WinGet, winProc, ProcessName, ahk_id %rootHwnd%
+    if (winProc != "") {
+        StringLower, winProcLower, winProc
+        if (sysProcs.HasKey(winProcLower))
+            return true
+    }
+    return false
+}
+
 ; Điều kiện cho phép kích hoạt Move & Resize Windows trong #If hook
 CanMoveResize(reqMod) {
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, isMoveResizing, MR_AltTabSession
@@ -94,6 +121,9 @@ CanMoveResize(reqMod) {
     if (MoveResizeDisableGameMode && IsWindowsGameModeActive())
         return false
     if (IsMoveResizeAppExcluded())
+        return false
+    MouseGetPos,,, hoverHwnd
+    if (IsSystemShellWindow(hoverHwnd))
         return false
     return true
 }
@@ -193,8 +223,7 @@ StartMoveResize(mode) {
     if (!targetHwnd)
         targetHwnd := hoverHwnd
 
-    WinGetClass, winCls, ahk_id %targetHwnd%
-    if (winCls = "Progman" || winCls = "WorkerW" || winCls = "Shell_TrayWnd" || winCls = "Shell_SecondaryTrayWnd")
+    if (IsSystemShellWindow(targetHwnd))
         return
 
     ; Kiểm tra cửa sổ đang phóng to toàn màn hình (Maximized)
