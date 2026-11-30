@@ -5,13 +5,34 @@ global SettingsGui := ""
 global SettingsWV := ""
 global SettingsInitialTab := "general"
 global SettingsWebReady := false
+global SettingsTheme := "system"
+
+LoadSettingsTheme() {
+    try {
+        val := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "SettingsTheme")
+        if (val = "light" || val = "dark" || val = "system")
+            return val
+    }
+    return "system"
+}
+
+ResolveSettingsIsDark(theme := "") {
+    if (theme = "")
+        theme := LoadSettingsTheme()
+    if (theme = "dark")
+        return true
+    if (theme = "light")
+        return false
+    return IsSystemDarkMode()
+}
 
 OpenSettings(tab := "general") {
-    global SettingsGui, SettingsWV, hSettingsGui, SettingsInitialTab, SettingsWebReady
+    global SettingsGui, SettingsWV, hSettingsGui, SettingsInitialTab, SettingsWebReady, SettingsTheme
 
     SetTimer(CleanupSettingsWebView, 0)
     SettingsInitialTab := tab
-    isDark := IsSystemDarkMode()
+    SettingsTheme := LoadSettingsTheme()
+    isDark := ResolveSettingsIsDark(SettingsTheme)
 
     if (IsObject(SettingsGui) && hSettingsGui && WinExist("ahk_id " . hSettingsGui)) {
         ApplySettingsWindowTheme(hSettingsGui, isDark)
@@ -25,7 +46,7 @@ OpenSettings(tab := "general") {
     }
 
     SettingsWebReady := false
-    SettingsGui := Gui("+Resize +MinSize740x540", "GestureMouse - " . L("Set_Title"))
+    SettingsGui := Gui("+Resize +MinSize820x560", "GestureMouse - " . L("Set_Title"))
     SettingsGui.BackColor := isDark ? "181a20" : "f3f5f9"
     hSettingsGui := SettingsGui.Hwnd
     SetGuiYellowIcon(hSettingsGui)
@@ -35,7 +56,7 @@ OpenSettings(tab := "general") {
     SettingsGui.OnEvent("Close", OnSettingsGuiClose)
     SettingsGui.OnEvent("Escape", OnSettingsGuiClose)
 
-    SettingsGui.Show("w900 h640 Center")
+    SettingsGui.Show("w980 h680 Center")
 
     try {
         bgArgb := isDark ? 0xFF181A20 : 0xFFF3F5F9
@@ -185,6 +206,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     payload := '{'
         . '"type":"init",'
         . '"lang":"' . EscapeJsonStr(CurrentLang) . '",'
+        . '"theme":"' . EscapeJsonStr(LoadSettingsTheme()) . '",'
         . '"activeTab":"' . EscapeJsonStr(activeTab) . '",'
         . stringsProp
         . '"state":{'
@@ -267,6 +289,35 @@ OnSettingsWebMessage(jsonStr) {
             lang := JsonGetStr(jsonStr, "lang")
             if (lang = "vi" || lang = "en")
                 SetLanguage(lang)
+
+        case "setTheme":
+            global SettingsTheme, SettingsGui, SettingsWV, hSettingsGui
+            tVal := JsonGetStr(jsonStr, "value")
+            if (tVal = "system" || tVal = "light" || tVal = "dark") {
+                SettingsTheme := tVal
+                try RegWrite(tVal, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "SettingsTheme")
+                isDark := ResolveSettingsIsDark(tVal)
+                if (IsObject(SettingsGui) && hSettingsGui) {
+                    SettingsGui.BackColor := isDark ? "181a20" : "f3f5f9"
+                    ApplySettingsWindowTheme(hSettingsGui, isDark)
+                }
+                if (IsObject(SettingsWV))
+                    SettingsWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F5F9)
+            }
+
+        case "clearHotkey":
+            target := JsonGetStr(jsonStr, "id")
+            switch target {
+                case "aot":       OnSaveAotHotkey("")
+                case "winMin":    OnSaveWinMinHotkey("")
+                case "winRest":   OnSaveWinRestHotkey("")
+                case "awsFwd":    OnSaveAwsFwdHk("")
+                case "awsBack":   OnSaveAwsBackHk("")
+                case "micToggle": OnSaveMicToggleHk("")
+                case "micPtt":    OnSaveMicPttHk("")
+                case "screenOff": OnSaveScreenOffHk("")
+                case "popupPick": OnSavePopupPickHk("")
+            }
 
         case "runAsAdmin":
             RunAsAdmin()

@@ -716,7 +716,7 @@ WM_MOUSEMOVE_LOCKCENTER(wParam, lParam, msg, hwnd) {
     if (!hLockCenterGui || !WinExist("ahk_id " . hLockCenterGui))
         return
     MouseGetPos(,, &idUnderMouse, &ctrlUnderMouse, 2)
-    ctrlHwnd := Integer(ctrlUnderMouse)
+    ctrlHwnd := IsInteger(ctrlUnderMouse) ? Integer(ctrlUnderMouse) : 0
     if (idUnderMouse == hLockCenterGui && ctrlHwnd && LockCenterTooltips.Has(ctrlHwnd)) {
         if (LastLockCenterTipHwnd != ctrlHwnd) {
             LastLockCenterTipHwnd := ctrlHwnd
@@ -740,7 +740,8 @@ ClearLockCenterTooltip() {
 CheckLockCenterTooltipLeave() {
     global hLockCenterGui, LockCenterTooltips
     MouseGetPos(,, &idUnderMouse, &ctrlUnderMouse, 2)
-    if (!hLockCenterGui || idUnderMouse != hLockCenterGui || !LockCenterTooltips.Has(Integer(ctrlUnderMouse)))
+    ctrlHwnd := IsInteger(ctrlUnderMouse) ? Integer(ctrlUnderMouse) : 0
+    if (!hLockCenterGui || idUnderMouse != hLockCenterGui || !ctrlHwnd || !LockCenterTooltips.Has(ctrlHwnd))
         ClearLockCenterTooltip()
 }
 
