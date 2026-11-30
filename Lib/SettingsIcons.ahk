@@ -360,9 +360,9 @@ CreateAboutHeroIconBitmap(iconSize := 56, bgRgb := 0xEEF5FC) {
         if (!hIcon)
             DllCall("Shell32\ExtractIconEx", "Str", A_ScriptFullPath, "Int", 0, "Ptr*", &hIcon, "Ptr", 0, "UInt", 1)
     } else {
-        icoPath := A_ScriptDir "\image\unnamed.ico"
+        icoPath := A_ScriptDir "\image\logo.ico"
         if (!FileExist(icoPath))
-            icoPath := A_ScriptDir "\..\image\unnamed.ico"
+            icoPath := A_ScriptDir "\..\image\logo.ico"
         if (FileExist(icoPath))
             hIcon := DllCall("LoadImage", "Ptr", 0, "Str", icoPath, "UInt", 1, "Int", pix, "Int", pix, "UInt", 0x10, "Ptr")
     }

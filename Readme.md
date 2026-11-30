@@ -9,7 +9,7 @@
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?logo=windows)](https://github.com/ngtrian/GestureMouse)
 [![WinGet](https://img.shields.io/badge/WinGet-ngtrian.GestureMouse-blueviolet?logo=windows-terminal)](https://github.com/microsoft/winget-pkgs/pull/468668)
 
-> **Smart Right-Click Mouse Gestures, Physics-based Inertial Scrolling & Productivity Shortcuts for Windows**
+> **Smart Right-Click Mouse Gestures, Physics-based Inertial Scrolling, Window Tools & Productivity Shortcuts for Windows**
 
 🌐 **Official Website**: [https://ngtrian.github.io/GestureMouse/](https://ngtrian.github.io/GestureMouse/)
 
@@ -19,7 +19,7 @@
 
 ## 📖 Overview
 
-**GestureMouse** is a lightweight, smooth, and open-source productivity utility for Windows built with **AutoHotkey (AHK)**. It turbocharges your daily computing workflow through intelligent right-click mouse gestures, physics-based inertial scrolling, instant volume & brightness controls, emergency keyboard locking, and seamless UIAccess integration that effortlessly works on elevated windows like Task Manager.
+**GestureMouse** is a lightweight, smooth, and open-source productivity utility for Windows. It turbocharges your daily workflow through intelligent right-click mouse gestures, physics-based inertial scrolling, instant volume & brightness controls, versatile window management tools, a unified Lock Center, and seamless **UIAccess** integration that works effortlessly on elevated windows like Task Manager — all configurable through a modern **Fluent Design WebView2 Settings** interface.
 
 ---
 
@@ -33,9 +33,9 @@ winget install GestureMouse
 
 ### Option 2: Standalone Executable (.exe / .zip)
 1. Download the latest release from [GitHub Releases](https://github.com/ngtrian/GestureMouse/releases/latest).
-2. Download `GestureMouse.exe` (or `GestureMouse-v1.1.0-Portable.zip` and extract).
+2. Download `GestureMouse.exe` (single-file standalone) or `GestureMouse-v1.2.0-Portable.zip` and extract.
 3. Double-click `GestureMouse.exe` to run immediately (Portable, no installation required).
-4. *(Recommended)*: Right-click the system tray icon and select **"Install to System (UIAccess)"** to enable auto-start with Windows and interact with elevated windows (e.g. Task Manager) without annoying UAC prompts.
+4. *(Recommended)*: Right-click the system tray icon and select **"Install to System (UIAccess)"** to enable auto-start with Windows and interact with elevated windows (e.g. Task Manager) without UAC prompts.
 
 ---
 
@@ -54,7 +54,7 @@ Hold down the **Right Mouse Button** and move the mouse in the indicated directi
 | **¯¯↓** | Right then Down (RD) | Reload / Refresh Page | `F5` / `Ctrl + R` |
 
 - **Intuitive HUD Overlay**: Shows translucent gesture icon and action name in the center of the screen as you draw.
-- **Context Protection**: Automatically suppresses gestures when selecting files in File Explorer or when the cursor is outside the target window.
+- **Context Protection**: Automatically suppresses gestures in excluded apps, when selecting files in File Explorer, or when the cursor is outside the target window.
 
 ---
 
@@ -70,36 +70,42 @@ Applies universally to any scrollable application (Browsers, VS Code, Word, Exce
 
 ---
 
-### 3. 🔊 Instant Volume & Brightness Control
-- **Super-Fast Mouse Control**:
-  - `Hold Left Click + Scroll Wheel`: Instantly adjust system volume anywhere without clicking the Windows taskbar.
-- **Volume Hotkeys**:
-  - `Win + Wheel`: Increase / Decrease master system volume.
-  - `Ctrl + Shift + M`: Mute / Unmute system sound.
-- **Display Brightness Overlay**:
-  - `F9`: Dim screen brightness with a dark overlay to protect your eyes at night.
-  - `F10`: Increase screen brightness back to normal.
+### 3. 🪟 Window Management & Utilities
+- **Move & Resize Windows**: Hold a modifier key (`Alt` / `Win`) and drag anywhere inside a window to move or resize it effortlessly without hunting for title bars or thin borders.
+- **App Window Switcher**: Quickly switch between windows of the same application with a visual live-preview overlay.
+- **Always on Top**: Pin any window above others with a customizable highlight border.
+- **Minimize / Restore (LIFO)**: Quickly minimize the active window and restore recently minimized windows in last-in, first-out order.
+- **Popup Blocker**: Automatically detects and suppresses annoying desktop software popups using customizable rules.
 
 ---
 
-### 4. ⌨️ Productivity Shortcuts
+### 4. 🔊 Audio, Display & Device Controls
+- **Smart Mouse Volume**:
+  - Scroll directly over the **Windows Taskbar**, along the **right/bottom screen edges**, or use `Win + Wheel` to adjust system volume.
+  - `Ctrl + Shift + M`: Mute / Unmute system sound.
+- **Display Brightness Slider OSD**:
+  - Interactive GDI+ brightness slider overlay supporting direct mouse dragging and customizable hotkeys to dim or brighten the screen.
+- **Mic Mute**: Toggle or Push-to-Talk microphone mute with customizable OSD, tray badge, and audio cue.
+- **Quick Screen Off**: Instantly turn off the display via hotkey or tray menu.
+
+---
+
+### 5. 🔒 Lock Center & Productivity Shortcuts
+- **Unified Lock Center (`Ctrl + Alt + L`)**:
+  - Combines **Keyboard & Mouse Lock**, **Screen Lock**, and **Focus Lock** in one place.
+  - Supports **Idle Auto-Lock** (automatically paused during video playback or fullscreen), scheduled countdown lock timers, sleep prevention limits, and unlocking via custom passcode or Windows Auth.
 - **Quick Toggle (`Ctrl + Alt`)**:
   - Press `Ctrl + Alt` or **single-click the system tray icon** to toggle mouse gestures and scrolling on/off (Colored icon = *Active*; Grayscale icon = *Paused*).
-- **Emergency Keyboard Lock (`Ctrl + Alt + L`)**:
-  - Completely disables the keyboard (with an option in Settings to lock mouse clicks too) to clean off dust or prevent pets/kids from accidental presses.
-  - To unlock: Type the word `unlock` on the keyboard.
-- **Auto Screen Lock Timer (`Ctrl + Shift + L`)**:
-  - Countdown timer dialog with an unobtrusive semi-transparent countdown timer badge in the corner of your screen.
 - **Clean Plain-Text Paste (`Ctrl + Shift + V`)**:
   - Automatically strips rich formatting, font styles, colors, and trims unwanted leading/trailing whitespace, tabs, and blank lines before pasting.
 
 ---
 
-### 5. 🛡️ Advanced Stability & Compatibility
-- **Sleep & Wake Recovery Hook**: Listens to system power (`WM_POWERBROADCAST`) and session unlock (`WM_WTSSESSION_CHANGE`) events to automatically revive mouse hooks when waking from sleep or unlocking Windows.
-- **UIAccess & Elevated Windows**: Built-in self-extracting certificate installer that enables smooth operation over Task Manager and admin-elevated apps without UAC dialogs.
-- **Multi-language**: Instantly switch between **English** and **Tiếng Việt** directly from the tray menu.
-- **Clean Uninstallation**: Built-in uninstallation option accessible from both the Start Menu and the System Tray menu.
+### 6. 🎨 Modern Settings & Stability
+- **Fluent Design WebView2 Settings**: Supports **Light / Dark theme**, instant search (`Ctrl + F`), Quick Toggles dashboard, and live **English / Tiếng Việt** switching.
+- **Sleep & Wake Recovery Hook**: Automatically revives mouse and keyboard hooks when waking from sleep or unlocking Windows.
+- **UIAccess & Elevated Windows**: Built-in certificate installer enabling smooth operation over Task Manager and admin-elevated apps without UAC dialogs.
+- **Clean Uninstallation**: Built-in uninstaller accessible from both the Start Menu and the System Tray menu.
 
 ---
 
@@ -107,21 +113,15 @@ Applies universally to any scrollable application (Browsers, VS Code, Word, Exce
 
 ```text
 GestureMouse/
-├── Main.ahk                  # Primary entry point
-├── Lib/                      # Functional modules
-│   ├── AutoScroll.ahk        # Inertial auto-scroll physics algorithm
-│   ├── Brightness.ahk        # Screen dimming overlay
-│   ├── ExcludedApps.ahk      # App exclusion list manager
-│   ├── Hotkey.ahk            # Lock timer, Mute, Plain-text paste
-│   ├── Language.ahk          # Dual-language localization (VI / EN)
-│   ├── LockKeyboard.ahk      # Keyboard and mouse lock routine
-│   ├── Menu.ahk              # System tray menu, Settings & About GUIs
-│   ├── ToggleGesture.ahk     # Gesture state toggling and tray icon swap
-│   └── Volume.ahk            # Mouse and hotkey volume control
-├── docs/                     # GitHub Pages static site
+├── Main.ahk                  # Application entry point
+├── Lib/                      # Core functional modules (Gestures, Scrolling, Window Tools, Lock Center, Settings)
+├── ui/                       # WebView2 Settings UI (HTML / CSS / JS)
 ├── image/                    # App icons, gesture icons, country flags
+├── docs/                     # GitHub Pages static site
 ├── manifests/                # Microsoft WinGet package manifests
 ├── tools/                    # Automated build and UIAccess signing tools
+├── bin/                      # Compiled executable output
+├── archive/                  # Legacy v1 source archive
 ├── README_VI.md              # Vietnamese documentation
 └── Readme.md                 # English documentation
 ```

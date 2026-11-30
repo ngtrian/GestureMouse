@@ -446,7 +446,7 @@ SetGuiYellowIcon(guiHwnd) {
             hSmall := DllCall("LoadImage", "Ptr", hMod, "UInt", 1, "UInt", 1, "Int", 16, "Int", 16, "UInt", 0, "Ptr")
         }
         if (!hBig) {
-            iconPath := A_ScriptDir . "\image\unnamed.ico"
+            iconPath := A_ScriptDir . "\image\logo.ico"
             if FileExist(iconPath) {
                 hBig := DllCall("LoadImage", "Ptr", 0, "Str", iconPath, "UInt", 1, "Int", 32, "Int", 32, "UInt", 0x10, "Ptr")
                 hSmall := DllCall("LoadImage", "Ptr", 0, "Str", iconPath, "UInt", 1, "Int", 16, "Int", 16, "UInt", 0x10, "Ptr")

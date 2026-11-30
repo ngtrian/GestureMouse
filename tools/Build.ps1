@@ -113,7 +113,7 @@ try {
     New-Item -ItemType Directory -Path "$stageDir\ui", "$stageDir\image" -Force | Out-Null
     Copy-Item $outputExe (Join-Path $stageDir "GestureMouse.exe") -Force
     Copy-Item (Join-Path $ScriptDir "ui\*") (Join-Path $stageDir "ui") -Force
-    Copy-Item (Join-Path $ScriptDir "image\unnamed.png") (Join-Path $stageDir "image\unnamed.png") -Force
+    Copy-Item (Join-Path $ScriptDir "image\logo.png") (Join-Path $stageDir "image\logo.png") -Force
     if (Test-Path (Join-Path $ScriptDir "LICENSE")) {
         Copy-Item (Join-Path $ScriptDir "LICENSE") (Join-Path $stageDir "LICENSE") -Force
     }

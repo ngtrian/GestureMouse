@@ -137,7 +137,7 @@ EnsureCompiledUIAssets() {
     FileInstall("ui\settings.html", uiDir . "\settings.html", 1)
     FileInstall("ui\settings.css",  uiDir . "\settings.css",  1)
     FileInstall("ui\settings.js",   uiDir . "\settings.js",   1)
-    FileInstall("image\unnamed.png", imgDir . "\unnamed.png", 1)
+    FileInstall("image\logo.png", imgDir . "\logo.png", 1)
     return uiDir . "\settings.html"
 }
 

@@ -27,7 +27,7 @@ OldShowAbout(*) {
     SetGuiYellowIcon(hAboutGui)
 
     ; Header: Luôn hiển thị (Logo, Tên ứng dụng, Slogan, Phiên bản, Tác giả và Nút Donate)
-    aboutIcon  := A_IsCompiled ? A_ScriptFullPath : ResolveAssetPath("image\unnamed.ico")
+    aboutIcon  := A_IsCompiled ? A_ScriptFullPath : ResolveAssetPath("image\logo.ico")
     iconManual := ResolveAssetPath("image\scroll_manual.ico")
     iconAuto   := ResolveAssetPath("image\scroll_auto.ico")
     iconPage   := ResolveAssetPath("image\scroll_page.ico")

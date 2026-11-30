@@ -9,7 +9,7 @@
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?logo=windows)](https://github.com/ngtrian/GestureMouse)
 [![WinGet](https://img.shields.io/badge/WinGet-ngtrian.GestureMouse-blueviolet?logo=windows-terminal)](https://github.com/microsoft/winget-pkgs/pull/468668)
 
-> **Tiện ích Cử chỉ Chuột Phải Thông Minh, Cuộn Siêu Tốc Quán Tính & Phím Tắt Đa Năng Cho Windows**
+> **Tiện ích Cử chỉ Chuột Phải Thông Minh, Cuộn Siêu Tốc Quán Tính, Công Cụ Cửa Sổ & Khóa Thiết Bị Cho Windows**
 
 🌐 **Trang chủ Website**: [https://ngtrian.github.io/GestureMouse/](https://ngtrian.github.io/GestureMouse/)
 
@@ -19,7 +19,7 @@
 
 ## 📖 Giới Thiệu
 
-**GestureMouse** là một ứng dụng tiện ích mã nguồn mở nhỏ gọn, mượt mà được phát triển trên nền tảng **AutoHotkey (AHK)**. Ứng dụng giúp tối ưu hóa thao tác làm việc hàng ngày của bạn trên máy tính thông qua các cử chỉ chuột phải thông minh, cơ chế cuộn trang linh hoạt (cuộn trực tiếp, cuộn tự động quán tính vật lý, cuộn trang), cùng hệ thống phím tắt điều khiển âm lượng, độ sáng và bảo mật mạnh mẽ.
+**GestureMouse** là ứng dụng tiện ích mã nguồn mở nhỏ gọn, mượt mà dành cho Windows. Ứng dụng giúp tối ưu hóa thao tác làm việc hàng ngày thông qua các cử chỉ chuột phải thông minh, cơ chế cuộn trang linh hoạt (cuộn trực tiếp, cuộn tự động quán tính vật lý, cuộn trang), bộ công cụ quản lý cửa sổ, điều khiển âm lượng/độ sáng/mic và Trung tâm Khóa bảo mật — đi kèm giao diện cài đặt **WebView2 Fluent Design** hiện đại và hỗ trợ **UIAccess**.
 
 ---
 
@@ -33,7 +33,7 @@ winget install GestureMouse
 
 ### Cách 2: Tải file chạy trực tiếp (.exe / .zip)
 1. Tải bản phát hành mới nhất từ [GitHub Releases](https://github.com/ngtrian/GestureMouse/releases/latest).
-2. Tải về file `GestureMouse.exe` (hoặc `GestureMouse-v1.1.0-Portable.zip` rồi giải nén).
+2. Tải về file `GestureMouse.exe` (bản chạy đơn lẻ) hoặc `GestureMouse-v1.2.0-Portable.zip` rồi giải nén.
 3. Nhấp đúp vào `GestureMouse.exe` để bắt đầu trải nghiệm ngay lập tức.
 4. *(Tùy chọn khuyến nghị)*: Nhấp chuột phải vào biểu tượng GestureMouse ở khay hệ thống -> Chọn **"Cài đặt vào hệ thống (UIAccess)"** để kích hoạt tự động khởi động cùng Windows và cho phép thao tác trên các cửa sổ nâng quyền (như Task Manager) mà không bị hộp thoại UAC làm phiền.
 
@@ -54,7 +54,7 @@ Giữ phím chuột phải và di chuyển chuột theo các hướng để thao
 | **¯¯↓** | Phải rồi hướng xuống (RD) | Tải lại / Làm mới trang | `F5` / `Ctrl + R` |
 
 - **Giao diện HUD trực quan**: Hiển thị biểu tượng và tên cử chỉ mờ nổi bật ở giữa màn hình ngay khi vẽ.
-- **Tự động bảo vệ ngữ cảnh**: Không kích hoạt cử chỉ khi con trỏ chuột nằm ngoài cửa sổ đang chọn, hoặc khi đang chọn file trong File Explorer.
+- **Tự động bảo vệ ngữ cảnh**: Không kích hoạt cử chỉ trong danh sách ứng dụng loại trừ, khi con trỏ nằm ngoài cửa sổ đang chọn, hoặc khi đang chọn file trong File Explorer.
 
 ---
 
@@ -70,36 +70,42 @@ Giữ phím chuột phải và di chuyển chuột theo các hướng để thao
 
 ---
 
-### 3. 🔊 Điều Chỉnh Âm Lượng & Độ Sáng Tức Thì
-- **Thao tác chuột siêu tốc**:
-  - `Giữ chuột trái + Lăn bánh xe`: Tăng / Giảm âm lượng nhanh chóng ở bất kỳ đâu mà không cần click vào thanh Taskbar.
-- **Phím tắt âm lượng**:
-  - `Win + Lăn chuột`: Tăng / Giảm âm lượng hệ thống.
-  - `Ctrl + Shift + M`: Bật / Tắt âm thanh hệ thống (Mute / Unmute).
-- **Điều chỉnh độ sáng màn hình**:
-  - `F9`: Giảm độ sáng màn hình (làm dịu mắt với lớp phủ màn hình mờ).
-  - `F10`: Tăng độ sáng màn hình (trở về trạng thái trong suốt tự nhiên).
+### 3. 🪟 Bộ Công Cụ Quản Lý Cửa Sổ & Chặn Popup
+- **Move & Resize Windows**: Giữ phím bổ trợ (`Alt` / `Win`) và kéo chuột ở bất kỳ vị trí nào trong cửa sổ để di chuyển hoặc thay đổi kích thước nhanh mà không cần căn thanh tiêu đề hay viền mảnh.
+- **App Window Switcher**: Chuyển đổi nhanh giữa các cửa sổ cùng ứng dụng với giao diện xem trước trực quan.
+- **Always on Top**: Ghim cửa sổ luôn nổi trên các cửa sổ khác kèm viền sáng nhận diện.
+- **Thu nhỏ / Phục hồi cửa sổ (LIFO)**: Thu nhỏ cửa sổ hiện tại và khôi phục lại theo thứ tự gần nhất.
+- **Chặn Popup (Popup Blocker)**: Tự động nhận diện và chặn các cửa sổ popup phiền phức từ phần mềm desktop theo bộ quy tắc tùy chỉnh.
 
 ---
 
-### 4. ⌨️ Phím Tắt Tiện Ích Đa Năng
-- **Bật / Tắt nhanh ứng dụng**:
-  - Nhấn `Ctrl + Alt` hoặc **nhấp chuột trái vào biểu tượng ở khay hệ thống (System Tray)** để bật/tắt toàn bộ tính năng cử chỉ chuột và cuộn (Icon màu: *Đang bật*; Icon xám trắng: *Đang tắt*).
-- **Khóa bàn phím an toàn (`Ctrl + Alt + L`)**:
-  - Vô hiệu hóa toàn bộ bàn phím (và tùy chọn khóa cả nhấp chuột trong cài đặt) để tiện lau chùi bàn phím hoặc tránh trẻ em nghịch bấm.
-  - Để mở khóa: Gõ từ khóa `unlock` trên bàn phím.
-- **Hẹn giờ tự động khóa màn hình (`Ctrl + Shift + L`)**:
-  - Hộp thoại nhập số phút đếm ngược linh hoạt kèm giao diện hiển thị thời gian còn lại bán trong suốt ở góc dưới màn hình.
+### 4. 🔊 Âm Lượng, Độ Sáng, Mic & Màn Hình
+- **Âm lượng thông minh bằng chuột**:
+  - Lăn chuột trực tiếp trên **Taskbar**, tại **mép phải / mép dưới màn hình**, hoặc giữ `Win + Lăn chuột` để tăng/giảm âm lượng hệ thống.
+  - `Ctrl + Shift + M`: Bật / Tắt âm thanh hệ thống (Mute / Unmute).
+- **Thanh trượt Độ sáng (OSD)**:
+  - Hiển thị thanh trượt độ sáng GDI+ hỗ trợ kéo trực tiếp bằng chuột cùng phím tắt tùy chỉnh để làm dịu mắt hoặc tăng sáng.
+- **Tắt/Bật Mic (Mic Mute)**: Hỗ trợ chế độ Toggle hoặc Push-to-Talk kèm OSD, badge khay hệ thống và âm báo.
+- **Tắt màn hình nhanh (Quick Screen Off)**: Tắt nhanh màn hình qua phím tắt hoặc menu khay hệ thống.
+
+---
+
+### 5. 🔒 Trung Tâm Khóa & Phím Tắt Tiện Ích
+- **Trung tâm Khóa (Lock Center - `Ctrl + Alt + L`)**:
+  - Hợp nhất **Khóa bàn phím & chuột**, **Khóa màn hình** và **Focus Lock** tại một nơi.
+  - Hỗ trợ **Tự động khóa khi rảnh (Idle)** (tự động tạm hoãn khi đang xem video hoặc toàn màn hình), hẹn giờ khóa đếm ngược, giới hạn thời gian ngăn máy Sleep và mở khóa bằng mã tự chọn hoặc xác thực Windows.
+- **Bật / Tắt nhanh ứng dụng (`Ctrl + Alt`)**:
+  - Nhấn `Ctrl + Alt` hoặc **nhấp chuột trái vào biểu tượng ở khay hệ thống (System Tray)** để bật/tắt nhanh cử chỉ chuột và cuộn (Icon màu: *Đang bật*; Icon xám trắng: *Đang tắt*).
 - **Dán văn bản thuần túy (`Ctrl + Shift + V`)**:
   - Tự động xóa định dạng font chữ, màu sắc, đồng thời cắt tỉa khoảng trắng thừa, tab và dòng trống ở đầu/cuối đoạn văn bản trước khi dán.
 
 ---
 
-### 5. 🛡️ Tính Ổn Định & Tương Thích Nâng Cao
-- **Khắc phục lỗi mất Hook sau khi Sleep**: Tích hợp module theo dõi sự kiện nguồn điện (`WM_POWERBROADCAST`) và phiên đăng nhập Windows (`WM_WTSSESSION_CHANGE`) giúp tự động khôi phục kết nối hook chuột ngay khi máy thức dậy hoặc mở khóa màn hình.
-- **Hỗ trợ Task Manager & Elevated Apps**: Tích hợp sẵn tính năng *Chạy quyền Administrator* và *Cài đặt vào hệ thống (UIAccess)* trực tiếp từ menu khay hệ thống để điều khiển mượt mà ngay cả trên các cửa sổ được nâng quyền của Windows.
-- **Đa ngôn ngữ**: Hỗ trợ chuyển đổi nhanh giữa **Tiếng Việt** và **Tiếng Anh** (English) tức thì qua menu khay.
-- **Gỡ cài đặt sạch sẽ (Uninstall)**: Bổ sung tùy chọn gỡ bỏ dễ dàng từ Start Menu và menu khay hệ thống mà không để lại rác hệ thống.
+### 6. 🎨 Giao Diện Cài Đặt Hiện Đại & Tính Ổn Định
+- **Cài đặt WebView2 (Fluent Design)**: Hỗ trợ giao diện **Sáng / Tối (Light / Dark)**, tìm kiếm nhanh (`Ctrl + F`), bảng điều khiển nhanh (Quick Toggles) và chuyển đổi **Tiếng Việt / English** tức thì.
+- **Khôi phục Hook sau khi Sleep**: Tự động khôi phục hook chuột và bàn phím ngay khi máy thức dậy hoặc mở khóa màn hình Windows.
+- **Hỗ trợ Task Manager & Elevated Apps**: Tích hợp sẵn *Chạy quyền Administrator* và *Cài đặt vào hệ thống (UIAccess)* để điều khiển mượt mà trên các cửa sổ nâng quyền.
+- **Gỡ cài đặt sạch sẽ (Uninstall)**: Hỗ trợ gỡ cài đặt gọn gàng từ Start Menu và menu khay hệ thống.
 
 ---
 
@@ -107,21 +113,15 @@ Giữ phím chuột phải và di chuyển chuột theo các hướng để thao
 
 ```text
 GestureMouse/
-├── Main.ahk                  # File chạy chính của ứng dụng
-├── Lib/                      # Các thư viện và module chức năng
-│   ├── AutoScroll.ahk        # Xử lý thuật toán cuộn quán tính
-│   ├── Brightness.ahk        # Xử lý điều chỉnh độ sáng màn hình
-│   ├── ExcludedApps.ahk      # Danh sách loại trừ ứng dụng khỏi cử chỉ
-│   ├── Hotkey.ahk            # Hẹn giờ khóa màn hình, Mute, Dán plain text
-│   ├── Language.ahk          # Quản lý bảng ngôn ngữ đa ngữ (VI / EN)
-│   ├── LockKeyboard.ahk      # Tính năng khóa bàn phím và chuột
-│   ├── Menu.ahk              # Quản lý giao diện Cài đặt, Giới thiệu & Khay hệ thống
-│   ├── ToggleGesture.ahk     # Quản lý bật/tắt cử chỉ và đổi icon khay
-│   └── Volume.ahk            # Điều khiển âm lượng qua chuột và phím tắt
-├── docs/                     # Tài liệu & Trang chủ GitHub Pages
+├── Main.ahk                  # Điểm khởi chạy chính của ứng dụng
+├── Lib/                      # Các module chức năng (Cử chỉ, Cuộn, Cửa sổ, Khóa, Cài đặt)
+├── ui/                       # Giao diện Cài đặt WebView2 (HTML / CSS / JS)
 ├── image/                    # Hình ảnh biểu tượng, icon cử chỉ, cờ quốc gia
+├── docs/                     # Tài liệu & Trang chủ GitHub Pages
 ├── manifests/                # Hồ sơ phân phối Microsoft WinGet
-├── tools/                    # Công cụ tạo chứng chỉ số và ký UIAccess
+├── tools/                    # Công cụ đóng gói và ký số UIAccess
+├── bin/                      # Thư mục chứa file thực thi sau biên dịch
+├── archive/                  # Lưu trữ mã nguồn phiên bản v1
 ├── README_VI.md              # Tài liệu tiếng Việt
 └── Readme.md                 # Tài liệu tiếng Anh
 ```

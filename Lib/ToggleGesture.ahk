@@ -42,7 +42,7 @@ ToggleGestureScroll(*) {
 
 ; Cập nhật biểu tượng System Tray: luôn giữ icon màu vàng
 UpdateTrayIcon() {
-    iconName := "image\unnamed.ico"
+    iconName := "image\logo.ico"
     if (A_IsCompiled) {
         try TraySetIcon(A_ScriptFullPath, -1)
     } else {

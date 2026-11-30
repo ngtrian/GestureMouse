@@ -31,8 +31,7 @@ A_MenuMaskKey := "vkE8"
 ;@Ahk2Exe-SetVersion 1.2.0
 ;@Ahk2Exe-SetCopyright © 2026 NGUYENTRIAN. All rights reserved.
 
-;@Ahk2Exe-SetMainIcon image\unnamed.ico
-;@Ahk2Exe-AddResource image\unnamed_gray.ico, 311
+;@Ahk2Exe-SetMainIcon image\logo.ico
 ;@Ahk2Exe-AddResource image\L.ico, 301
 ;@Ahk2Exe-AddResource image\LD.ico, 302
 ;@Ahk2Exe-AddResource image\LU.ico, 303
