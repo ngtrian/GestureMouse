@@ -17,13 +17,14 @@ function t(key, fallback = "") {
   return strings[key] ?? fallback ?? key;
 }
 
-function showToast(msg) {
+function showToast(msg, isWarn = false) {
   const el = document.getElementById("saveToast");
   if (!el) return;
   el.textContent = msg || (currentLang === "en" ? "✓ Saved" : "✓ Đã lưu");
+  el.classList.toggle("warn", !!isWarn);
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 1300);
+  toastTimer = setTimeout(() => el.classList.remove("show"), isWarn ? 3200 : 1300);
 }
 
 function sendChange(obj) {
@@ -123,6 +124,8 @@ function applyTab(tab) {
   const [hKey, sKey] = tabMeta[tab];
   document.getElementById("pageTitle").textContent = t(hKey, document.getElementById("pageTitle").textContent);
   document.getElementById("pageSub").textContent = t(sKey, document.getElementById("pageSub").textContent);
+  const content = document.getElementById("mainContent");
+  if (content) content.scrollTop = 0;
 }
 
 function applySearch(rawQuery) {
@@ -374,7 +377,94 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") {
     try { msg = JSON.parse(msg); } catch { return; }
   }
-  if (msg && msg.type === "init") applyState(msg);
+  if (!msg) return;
+  if (msg.type === "init") applyState(msg);
+  else if (msg.type === "hotkeyPreview") onHotkeyModalPreview(msg);
+  else if (msg.type === "inlineHotkeyDone") onInlineHotkeyDone(msg);
+  else if (msg.type === "excludedAppsData") renderExcludedAppsData(msg);
+  else if (msg.type === "popupBlockerData") renderPopupBlockerData(msg);
+  else if (msg.type === "openPopupModal") openPopupModal();
+  else if (msg.type === "popupPickedWindow") onPopupPickedWindow(msg);
+});
+
+let activeHotkeyRecord = null;
+const HOTKEY_BTN_MAP = {
+  aot:       { btnId: "btnPickAotHk",     action: "pickAotHotkey" },
+  winMin:    { btnId: "btnPickWinMinHk",  action: "pickWinMinimizeHotkey" },
+  winRest:   { btnId: "btnPickWinRestHk", action: "pickWinRestoreHotkey" },
+  awsFwd:    { btnId: "btnPickAwsFwd",    action: "pickAwsFwdHotkey" },
+  awsBack:   { btnId: "btnPickAwsBack",   action: "pickAwsBackHotkey" },
+  micToggle: { btnId: "btnPickMicToggle", action: "pickMicToggleHotkey" },
+  micPtt:    { btnId: "btnPickMicPtt",    action: "pickMicPttHotkey" },
+  screenOff: { btnId: "btnPickScreenOff", action: "pickScreenOffHotkey" },
+  popupPick: { btnId: "btnPickPopupHk",   action: "pickPopupHotkey" }
+};
+
+function startInlineHotkey(id) {
+  const item = HOTKEY_BTN_MAP[id];
+  if (!item) return;
+  activeHotkeyRecord = id;
+  const modal = document.getElementById("modalHotkeyPicker");
+  const titleEl = document.getElementById("hkModalTitle");
+  const promptEl = document.getElementById("hkModalPrompt");
+  const prevEl = document.getElementById("hkModalPreview");
+  const confEl = document.getElementById("hkModalConflict");
+  if (titleEl) titleEl.textContent = currentLang === "en" ? "Change Hotkey" : "Đổi phím tắt";
+  if (promptEl) promptEl.textContent = currentLang === "en" ? "Press a key combo or mouse button (Esc to cancel)..." : "Nhấn tổ hợp phím hoặc nút chuột mới (Esc để hủy)...";
+  if (prevEl) prevEl.textContent = "...";
+  if (confEl) confEl.textContent = "";
+  if (modal) modal.classList.remove("hidden");
+  post({ action: item.action });
+}
+
+function onHotkeyModalPreview(msg) {
+  const prevEl = document.getElementById("hkModalPreview");
+  const confEl = document.getElementById("hkModalConflict");
+  if (prevEl) prevEl.textContent = msg.text || (currentLang === "en" ? "Not set" : "Chưa gán");
+  if (confEl) {
+    if (msg.conflict) {
+      const prefix = t("Hk_ConflictWarn", currentLang === "en" ? "⚠ Conflicts with: " : "⚠ Trùng phím tắt với: ");
+      confEl.textContent = prefix + msg.conflict;
+    } else {
+      confEl.textContent = "";
+    }
+  }
+}
+
+function closeHotkeyModal(cancel = true) {
+  const modal = document.getElementById("modalHotkeyPicker");
+  if (modal) modal.classList.add("hidden");
+  if (cancel && activeHotkeyRecord) {
+    post({ action: "cancelInlineHotkey" });
+  }
+  activeHotkeyRecord = null;
+}
+
+function onInlineHotkeyDone(msg) {
+  const modal = document.getElementById("modalHotkeyPicker");
+  if (modal && !modal.classList.contains("hidden"))
+    modal.classList.add("hidden");
+  activeHotkeyRecord = null;
+  if (!msg.cancelled) {
+    if (msg.conflict) {
+      const prefix = t("Hk_ConflictWarn", currentLang === "en" ? "⚠ Conflicts with: " : "⚠ Trùng phím tắt với: ");
+      showToast(prefix + msg.conflict, true);
+    } else {
+      showToast(currentLang === "en" ? "✓ Hotkey updated" : "✓ Đã cập nhật phím tắt");
+    }
+  }
+}
+
+document.getElementById("btnCloseHkModal")?.addEventListener("click", () => closeHotkeyModal(true));
+document.getElementById("btnHkModalCancel")?.addEventListener("click", () => closeHotkeyModal(true));
+document.getElementById("modalHotkeyPicker")?.addEventListener("click", (e) => {
+  if (e.target.id === "modalHotkeyPicker") closeHotkeyModal(true);
+});
+document.getElementById("btnHkModalReset")?.addEventListener("click", () => post({ action: "hotkeyModalReset" }));
+document.getElementById("btnHkModalClear")?.addEventListener("click", () => post({ action: "hotkeyModalClear" }));
+document.getElementById("btnHkModalSave")?.addEventListener("click", () => {
+  post({ action: "hotkeyModalSave" });
+  closeHotkeyModal(false);
 });
 
 document.querySelectorAll(".nav-btn").forEach(btn => {
@@ -409,10 +499,23 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     txtSearch.focus();
     txtSearch.select();
-  } else if (e.key === "Escape" && document.activeElement === txtSearch && txtSearch.value) {
-    e.stopPropagation();
-    txtSearch.value = "";
-    applySearch("");
+  } else if (e.key === "Escape") {
+    if (document.activeElement === txtSearch && txtSearch.value) {
+      e.stopPropagation();
+      txtSearch.value = "";
+      applySearch("");
+      return;
+    }
+    const isVisible = (id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains("hidden");
+    };
+    if (isVisible("modalHotkeyPicker")) { closeHotkeyModal(true); return; }
+    if (isVisible("modalPopupRuleEditor")) { closePopupRuleEditor(); return; }
+    if (isVisible("modalPopupBlocker")) { closePopupModal(); return; }
+    if (isVisible("modalExcludedApps")) { closeExcludedModal(); return; }
+    if (isVisible("modalUnlockCode")) { closeUnlockCodeModal(); return; }
+    post({ action: "closeSettings" });
   }
 });
 
@@ -433,9 +536,20 @@ document.querySelectorAll(".expander-head").forEach(head => {
   });
 });
 
-document.querySelectorAll(".btn-clear-hk").forEach(btn => {
-  btn.addEventListener("click", () => {
-    sendChange({ action: "clearHotkey", id: btn.dataset.clearHk });
+document.querySelectorAll(".quick-tile").forEach(tile => {
+  tile.addEventListener("click", (e) => {
+    if (e.target.closest(".switch")) return;
+    const targetTab = tile.dataset.targetTab;
+    if (targetTab) applyTab(targetTab);
+    const targetCard = tile.dataset.targetCard;
+    if (targetCard) {
+      const card = document.querySelector(`.card.expander[data-master="${targetCard}"]`);
+      if (card) {
+        card.dataset.manual = "1";
+        card.classList.add("open");
+        setTimeout(() => card.scrollIntoView({ behavior: "smooth", block: "nearest" }), 40);
+      }
+    }
   });
 });
 
@@ -472,31 +586,31 @@ document.querySelectorAll('input[name="scrollStyle"]').forEach(r => {
     sendChange({ action: "setScrollStyle", value: Number(e.target.value) });
   });
 });
-document.getElementById("btnExcludedApps").addEventListener("click", () => post({ action: "openExcludedApps" }));
+document.getElementById("btnExcludedApps").addEventListener("click", () => openExcludedModal("Gesture"));
 document.getElementById("chkMrEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setMoveResizeEnabled", value: e.target.checked }); });
 document.getElementById("selMrMod").addEventListener("change", (e) => sendChange({ action: "setMoveResizeModifier", value: e.target.value }));
 document.getElementById("chkMrGameMode").addEventListener("change", (e) => sendChange({ action: "setMoveResizeGameMode", value: e.target.checked }));
 document.getElementById("chkMrOsd").addEventListener("change", (e) => sendChange({ action: "setMoveResizeOsd", value: e.target.checked }));
-document.getElementById("btnMrExcluded").addEventListener("click", () => post({ action: "openMoveResizeExcluded" }));
+document.getElementById("btnMrExcluded").addEventListener("click", () => openExcludedModal("MoveResize"));
 
 document.getElementById("chkAotEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setAotEnabled", value: e.target.checked }); });
 document.getElementById("chkAotBorder").addEventListener("change", (e) => sendChange({ action: "setAotBorder", value: e.target.checked }));
-document.getElementById("btnPickAotHk").addEventListener("click", () => post({ action: "pickAotHotkey" }));
+document.getElementById("btnPickAotHk").addEventListener("click", () => startInlineHotkey("aot"));
 document.getElementById("btnUnpinAll").addEventListener("click", () => post({ action: "unpinAllAot" }));
 
 document.getElementById("chkWinMinEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setWinMinRestoreEnabled", value: e.target.checked }); });
 document.getElementById("chkWinMinTrack").addEventListener("change", (e) => sendChange({ action: "setWinMinRestoreTrackManual", value: e.target.checked }));
-document.getElementById("btnPickWinMinHk").addEventListener("click", () => post({ action: "pickWinMinimizeHotkey" }));
-document.getElementById("btnPickWinRestHk").addEventListener("click", () => post({ action: "pickWinRestoreHotkey" }));
+document.getElementById("btnPickWinMinHk").addEventListener("click", () => startInlineHotkey("winMin"));
+document.getElementById("btnPickWinRestHk").addEventListener("click", () => startInlineHotkey("winRest"));
 
 document.getElementById("chkAwsEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setAwsEnabled", value: e.target.checked }); });
 document.getElementById("chkAwsPreview").addEventListener("change", (e) => sendChange({ action: "setAwsPreview", value: e.target.checked }));
-document.getElementById("btnPickAwsFwd").addEventListener("click", () => post({ action: "pickAwsFwdHotkey" }));
-document.getElementById("btnPickAwsBack").addEventListener("click", () => post({ action: "pickAwsBackHotkey" }));
+document.getElementById("btnPickAwsFwd").addEventListener("click", () => startInlineHotkey("awsFwd"));
+document.getElementById("btnPickAwsBack").addEventListener("click", () => startInlineHotkey("awsBack"));
 
 document.getElementById("chkMicEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setMicEnabled", value: e.target.checked }); });
-document.getElementById("btnPickMicToggle").addEventListener("click", () => post({ action: "pickMicToggleHotkey" }));
-document.getElementById("btnPickMicPtt").addEventListener("click", () => post({ action: "pickMicPttHotkey" }));
+document.getElementById("btnPickMicToggle").addEventListener("click", () => startInlineHotkey("micToggle"));
+document.getElementById("btnPickMicPtt").addEventListener("click", () => startInlineHotkey("micPtt"));
 document.getElementById("chkMicPttInvert").addEventListener("change", (e) => sendChange({ action: "setMicPttInvert", value: e.target.checked }));
 document.getElementById("numMicDelay").addEventListener("change", (e) => sendChange({ action: "setMicReleaseDelay", value: Number(e.target.value) }));
 document.getElementById("selMicDevice").addEventListener("change", (e) => sendChange({ action: "setMicDevice", value: e.target.value }));
@@ -508,12 +622,12 @@ document.getElementById("chkMicBeep").addEventListener("change", (e) => sendChan
 document.getElementById("btnTestMicOsd").addEventListener("click", () => post({ action: "testMicOsd" }));
 
 document.getElementById("chkScreenOffEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setScreenOffEnabled", value: e.target.checked }); });
-document.getElementById("btnPickScreenOff").addEventListener("click", () => post({ action: "pickScreenOffHotkey" }));
+document.getElementById("btnPickScreenOff").addEventListener("click", () => startInlineHotkey("screenOff"));
 document.getElementById("btnScreenOffNow").addEventListener("click", () => post({ action: "triggerScreenOff" }));
 
 document.getElementById("chkPopupEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setPopupEnabled", value: e.target.checked }); });
-document.getElementById("btnPickPopupHk").addEventListener("click", () => post({ action: "pickPopupHotkey" }));
-document.getElementById("btnOpenPopupMgr").addEventListener("click", () => post({ action: "openPopupManager" }));
+document.getElementById("btnPickPopupHk").addEventListener("click", () => startInlineHotkey("popupPick"));
+document.getElementById("btnOpenPopupMgr").addEventListener("click", openPopupModal);
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
 document.getElementById("chkLockKB").addEventListener("change", (e) => sendChange({ action: "setLockKeyboard", value: e.target.checked }));
@@ -524,7 +638,430 @@ document.getElementById("numIdleMins").addEventListener("change", (e) => sendCha
 document.getElementById("chkPreventSleep").addEventListener("change", (e) => sendChange({ action: "setPreventSleep", value: e.target.checked }));
 document.getElementById("chkPreventScreen").addEventListener("change", (e) => sendChange({ action: "setPreventScreenOff", value: e.target.checked }));
 document.getElementById("chkWinLogonOnly").addEventListener("change", (e) => sendChange({ action: "setWindowsLogonOnly", value: e.target.checked }));
-document.getElementById("btnChangeUnlockCode").addEventListener("click", () => post({ action: "changeUnlockCode" }));
+document.getElementById("btnChangeUnlockCode").addEventListener("click", openUnlockCodeModal);
+
+function openUnlockCodeModal() {
+  const modal = document.getElementById("modalUnlockCode");
+  const inpNew = document.getElementById("inpUnlockNew");
+  const inpConf = document.getElementById("inpUnlockConfirm");
+  const errEl = document.getElementById("errUnlockCode");
+  if (!modal) return;
+  inpNew.value = "";
+  inpConf.value = "";
+  errEl.textContent = "";
+  modal.classList.remove("hidden");
+  setTimeout(() => inpNew.focus(), 20);
+}
+
+function closeUnlockCodeModal() {
+  const modal = document.getElementById("modalUnlockCode");
+  if (modal) modal.classList.add("hidden");
+}
+
+function submitUnlockCodeModal() {
+  const inpNew = document.getElementById("inpUnlockNew");
+  const inpConf = document.getElementById("inpUnlockConfirm");
+  const errEl = document.getElementById("errUnlockCode");
+  const c1 = inpNew.value;
+  const c2 = inpConf.value;
+  if (c1.length < 3) {
+    errEl.textContent = t("Unlock_ErrTooShort", currentLang === "en" ? "Unlock code must be at least 3 characters." : "Mã mở khóa phải có ít nhất 3 ký tự.");
+    inpNew.focus();
+    return;
+  }
+  if (c1 !== c2) {
+    errEl.textContent = t("Unlock_ErrMismatch", currentLang === "en" ? "Confirmation code does not match." : "Mã nhập lại không khớp.");
+    inpConf.value = "";
+    inpConf.focus();
+    return;
+  }
+  post({ action: "saveUnlockCode", code: c1 });
+  closeUnlockCodeModal();
+  showToast(t("Unlock_Success", currentLang === "en" ? "✓ Unlock code updated" : "✓ Đã cập nhật mã mở khóa"));
+}
+
+document.getElementById("btnCloseUnlockModal").addEventListener("click", closeUnlockCodeModal);
+document.getElementById("btnCancelUnlockModal").addEventListener("click", closeUnlockCodeModal);
+document.getElementById("btnSaveUnlockModal").addEventListener("click", submitUnlockCodeModal);
+document.getElementById("inpUnlockConfirm").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submitUnlockCodeModal();
+});
+document.getElementById("modalUnlockCode").addEventListener("click", (e) => {
+  if (e.target.id === "modalUnlockCode") closeUnlockCodeModal();
+});
+
+// ========================================================
+// MODAL: ỨNG DỤNG LOẠI TRỪ (EXCLUDED APPS)
+// ========================================================
+let currentExcludedContext = "Gesture";
+
+function openExcludedModal(ctx) {
+  currentExcludedContext = ctx || "Gesture";
+  const modal = document.getElementById("modalExcludedApps");
+  const titleEl = document.getElementById("excludedModalTitle");
+  if (titleEl) {
+    if (currentExcludedContext === "MoveResize") {
+      titleEl.textContent = currentLang === "en" ? "Excluded Apps (Move & Resize)" : "Ứng dụng loại trừ (Di chuyển & Đổi cỡ)";
+    } else {
+      titleEl.textContent = t("Ex_Title", currentLang === "en" ? "Excluded Applications" : "Ứng dụng loại trừ");
+    }
+  }
+  document.getElementById("inpManualExcluded").value = "";
+  modal.classList.remove("hidden");
+  post({ action: "getExcludedAppsData", context: currentExcludedContext });
+}
+
+function closeExcludedModal() {
+  document.getElementById("modalExcludedApps")?.classList.add("hidden");
+}
+
+function renderExcludedAppsData(data) {
+  const sel = document.getElementById("selRunningApps");
+  const list = document.getElementById("excludedAppsList");
+  if (!sel || !list) return;
+
+  const running = Array.isArray(data.running) ? data.running : [];
+  sel.innerHTML = "";
+  if (running.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = currentLang === "en" ? "(No running apps found)" : "(Không tìm thấy ứng dụng đang chạy)";
+    sel.appendChild(opt);
+  } else {
+    running.forEach(item => {
+      const opt = document.createElement("option");
+      opt.value = item.proc;
+      opt.textContent = item.display || item.proc;
+      sel.appendChild(opt);
+    });
+  }
+
+  const excluded = Array.isArray(data.excluded) ? data.excluded : [];
+  list.innerHTML = "";
+  if (excluded.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.className = "row-sub";
+    td.style.padding = "14px 10px";
+    td.style.textAlign = "center";
+    td.textContent = currentLang === "en" ? "No excluded applications yet." : "Chưa có ứng dụng nào trong danh sách loại trừ.";
+    tr.appendChild(td);
+    list.appendChild(tr);
+    return;
+  }
+  excluded.forEach((proc, idx) => {
+    const tr = document.createElement("tr");
+
+    const tdNum = document.createElement("td");
+    tdNum.className = "col-num";
+    tdNum.textContent = String(idx + 1);
+
+    const tdProc = document.createElement("td");
+    tdProc.className = "cell-ellipsis";
+    tdProc.textContent = proc;
+
+    const tdAct = document.createElement("td");
+    tdAct.className = "col-act";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-xs";
+    btn.textContent = currentLang === "en" ? "Remove" : "Xóa";
+    btn.addEventListener("click", () => {
+      post({ action: "removeExcludedApp", context: currentExcludedContext, proc });
+    });
+    tdAct.appendChild(btn);
+
+    tr.appendChild(tdNum);
+    tr.appendChild(tdProc);
+    tr.appendChild(tdAct);
+    list.appendChild(tr);
+  });
+}
+
+document.getElementById("btnCloseExcludedModal").addEventListener("click", closeExcludedModal);
+document.getElementById("modalExcludedApps").addEventListener("click", (e) => {
+  if (e.target.id === "modalExcludedApps") closeExcludedModal();
+});
+document.getElementById("btnRefreshRunningApps").addEventListener("click", () => {
+  post({ action: "refreshRunningApps", context: currentExcludedContext });
+});
+document.getElementById("btnAddRunningApp").addEventListener("click", () => {
+  const proc = document.getElementById("selRunningApps").value;
+  if (proc) post({ action: "addExcludedApp", context: currentExcludedContext, proc });
+});
+document.getElementById("btnAddManualExcluded").addEventListener("click", () => {
+  const inp = document.getElementById("inpManualExcluded");
+  const proc = (inp.value || "").trim();
+  if (!proc) return;
+  post({ action: "addExcludedApp", context: currentExcludedContext, proc });
+  inp.value = "";
+});
+document.getElementById("inpManualExcluded").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") document.getElementById("btnAddManualExcluded").click();
+});
+document.getElementById("btnBrowseExcluded").addEventListener("click", () => {
+  post({ action: "browseExcludedApp", context: currentExcludedContext });
+});
+
+// ========================================================
+// MODAL: POPUP BLOCKER
+// ========================================================
+let popupEditIndex = 0;
+let popupLastData = { rules: [], logs: [], blockedCount: 0, activeRuleCount: 0 };
+
+function openPopupModal() {
+  const modal = document.getElementById("modalPopupBlocker");
+  if (!modal) return;
+  switchPopupModalView("rules");
+  modal.classList.remove("hidden");
+  post({ action: "getPopupBlockerData" });
+}
+
+function closePopupModal() {
+  document.getElementById("modalPopupBlocker")?.classList.add("hidden");
+}
+
+function switchPopupModalView(view) {
+  const paneRules = document.getElementById("pmPaneRules");
+  const paneLogs = document.getElementById("pmPaneLogs");
+  if (paneRules) paneRules.classList.toggle("hidden", view !== "rules");
+  if (paneLogs) paneLogs.classList.toggle("hidden", view !== "logs");
+  document.querySelectorAll("#popupModalTabs .modal-tab-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.pmtab === view);
+  });
+}
+
+function closePopupRuleEditor() {
+  document.getElementById("modalPopupRuleEditor")?.classList.add("hidden");
+}
+
+function renderPopupBlockerData(data) {
+  popupLastData = data || popupLastData;
+  const stats = document.getElementById("popupModalStats");
+  if (stats) {
+    const rCnt = data.activeRuleCount ?? 0;
+    const bCnt = data.blockedCount ?? 0;
+    stats.textContent = currentLang === "en"
+      ? `${rCnt} active rules • ${bCnt} blocked`
+      : `${rCnt} quy tắc bật • Đã chặn ${bCnt}`;
+  }
+
+  const rulesList = document.getElementById("popupRulesList");
+  if (rulesList) {
+    rulesList.innerHTML = "";
+    const rules = Array.isArray(data.rules) ? data.rules : [];
+    if (rules.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "row-sub";
+      td.style.padding = "14px 10px";
+      td.style.textAlign = "center";
+      td.textContent = currentLang === "en" ? "No rules yet." : "Chưa có quy tắc nào.";
+      tr.appendChild(td);
+      rulesList.appendChild(tr);
+    } else {
+      rules.forEach((r, i) => {
+        const idx = i + 1;
+        const tr = document.createElement("tr");
+
+        const tdChk = document.createElement("td");
+        tdChk.className = "col-chk";
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = !!r.enabled;
+        chk.addEventListener("change", () => post({ action: "togglePopupRule", index: idx }));
+        tdChk.appendChild(chk);
+
+        const tdName = document.createElement("td");
+        tdName.className = "cell-ellipsis";
+        tdName.textContent = r.name || r.process;
+        tdName.title = r.title || r.name || "";
+
+        const tdProc = document.createElement("td");
+        tdProc.className = "cell-ellipsis";
+        tdProc.textContent = r.process || "";
+
+        const tdActName = document.createElement("td");
+        tdActName.textContent = r.action || "Close";
+
+        const tdBtns = document.createElement("td");
+        tdBtns.className = "col-act";
+        const btnEdit = document.createElement("button");
+        btnEdit.type = "button";
+        btnEdit.className = "btn btn-xs";
+        btnEdit.textContent = currentLang === "en" ? "Edit" : "Sửa";
+        btnEdit.addEventListener("click", () => openPopupRuleEditor(idx, r));
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn btn-xs";
+        btnDel.style.marginLeft = "4px";
+        btnDel.textContent = "✕";
+        btnDel.addEventListener("click", () => post({ action: "deletePopupRule", index: idx }));
+        tdBtns.appendChild(btnEdit);
+        tdBtns.appendChild(btnDel);
+
+        tr.appendChild(tdChk);
+        tr.appendChild(tdName);
+        tr.appendChild(tdProc);
+        tr.appendChild(tdActName);
+        tr.appendChild(tdBtns);
+        rulesList.appendChild(tr);
+      });
+    }
+  }
+
+  const logsList = document.getElementById("popupLogsList");
+  if (logsList) {
+    logsList.innerHTML = "";
+    const logs = Array.isArray(data.logs) ? data.logs : [];
+    if (logs.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "row-sub";
+      td.style.padding = "14px 10px";
+      td.style.textAlign = "center";
+      td.textContent = currentLang === "en" ? "No blocked popups logged." : "Chưa có nhật ký chặn popup.";
+      tr.appendChild(td);
+      logsList.appendChild(tr);
+    } else {
+      logs.forEach(lg => {
+        const tr = document.createElement("tr");
+        const tdTime = document.createElement("td");
+        tdTime.textContent = lg.time || "";
+        const tdProc = document.createElement("td");
+        tdProc.className = "cell-ellipsis";
+        tdProc.textContent = lg.proc || "";
+        const tdTitle = document.createElement("td");
+        tdTitle.className = "cell-ellipsis";
+        tdTitle.textContent = lg.title || "";
+        tdTitle.title = lg.title || "";
+        const tdAct = document.createElement("td");
+        tdAct.textContent = lg.action || "";
+        tr.appendChild(tdTime);
+        tr.appendChild(tdProc);
+        tr.appendChild(tdTitle);
+        tr.appendChild(tdAct);
+        logsList.appendChild(tr);
+      });
+    }
+  }
+}
+
+function openPopupRuleEditor(idx, rule) {
+  popupEditIndex = idx || 0;
+  const r = rule || {};
+  const titleEl = document.getElementById("pmEditorTitle");
+  if (titleEl) {
+    titleEl.textContent = popupEditIndex > 0
+      ? (currentLang === "en" ? "Edit Rule" : "Sửa quy tắc")
+      : (currentLang === "en" ? "Add Rule" : "Thêm quy tắc mới");
+  }
+  document.getElementById("pmEdName").value = r.name || "";
+  document.getElementById("pmEdProc").value = r.process || "";
+  document.getElementById("pmEdClass").value = r.class || "";
+  document.getElementById("pmEdTitle").value = r.title || "";
+  document.getElementById("pmEdText").value = r.text || "";
+  document.getElementById("pmEdAction").value = r.action || "Close";
+  document.getElementById("pmEdButton").value = r.button || "";
+  document.getElementById("pmEdEnabled").checked = (r.enabled !== undefined) ? !!r.enabled : true;
+  document.getElementById("pmEdError").textContent = "";
+  syncPmEdButtonVisibility();
+  document.getElementById("modalPopupRuleEditor")?.classList.remove("hidden");
+  setTimeout(() => document.getElementById("pmEdName").focus(), 20);
+}
+
+function syncPmEdButtonVisibility() {
+  const act = document.getElementById("pmEdAction").value;
+  document.getElementById("pmEdBtnGroup").style.opacity = (act === "Click") ? "1" : "0.45";
+  document.getElementById("pmEdButton").disabled = (act !== "Click");
+}
+
+function onPopupPickedWindow(msg) {
+  const modal = document.getElementById("modalPopupBlocker");
+  if (modal && modal.classList.contains("hidden")) {
+    modal.classList.remove("hidden");
+    post({ action: "getPopupBlockerData" });
+  }
+  if (!msg.data) {
+    if (msg.mode === "web") document.getElementById("modalPopupRuleEditor")?.classList.remove("hidden");
+    return;
+  }
+  const d = msg.data;
+  if (msg.mode === "quick") {
+    openPopupRuleEditor(0, {
+      name: d.name || "",
+      process: d.process || "",
+      class: d.class || "",
+      title: d.title || "",
+      text: d.text || "",
+      action: "Close",
+      button: (Array.isArray(d.buttons) && d.buttons[0]) ? d.buttons[0] : "",
+      enabled: true
+    });
+  } else {
+    document.getElementById("pmEdProc").value = d.process || "";
+    document.getElementById("pmEdClass").value = d.class || "";
+    document.getElementById("pmEdTitle").value = d.title || "";
+    if (!document.getElementById("pmEdName").value)
+      document.getElementById("pmEdName").value = d.name || "";
+    if (d.text) document.getElementById("pmEdText").value = d.text;
+    if (Array.isArray(d.buttons) && d.buttons.length > 0 && !document.getElementById("pmEdButton").value)
+      document.getElementById("pmEdButton").value = d.buttons[0];
+    document.getElementById("modalPopupRuleEditor")?.classList.remove("hidden");
+  }
+}
+
+document.getElementById("btnClosePopupModal").addEventListener("click", closePopupModal);
+document.getElementById("modalPopupBlocker").addEventListener("click", (e) => {
+  if (e.target.id === "modalPopupBlocker") closePopupModal();
+});
+document.getElementById("btnClosePmEditor").addEventListener("click", closePopupRuleEditor);
+document.getElementById("modalPopupRuleEditor").addEventListener("click", (e) => {
+  if (e.target.id === "modalPopupRuleEditor") closePopupRuleEditor();
+});
+document.querySelectorAll("#popupModalTabs .modal-tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchPopupModalView(btn.dataset.pmtab));
+});
+document.getElementById("btnPopupNewRule").addEventListener("click", () => openPopupRuleEditor(0, null));
+document.getElementById("btnPopupPickWin").addEventListener("click", () => {
+  popupEditIndex = 0;
+  post({ action: "startPopupPickerWeb" });
+});
+document.getElementById("btnPopupResetDefaults").addEventListener("click", () => {
+  post({ action: "resetPopupDefaults" });
+  showToast();
+});
+document.getElementById("btnPopupClearLogs").addEventListener("click", () => {
+  post({ action: "clearPopupLogs" });
+});
+document.getElementById("pmEdAction").addEventListener("change", syncPmEdButtonVisibility);
+document.getElementById("btnPmEditorPick").addEventListener("click", () => post({ action: "startPopupPickerWeb" }));
+document.getElementById("btnPmEditorCancel").addEventListener("click", closePopupRuleEditor);
+document.getElementById("btnPmEditorSave").addEventListener("click", () => {
+  const proc = (document.getElementById("pmEdProc").value || "").trim();
+  if (!proc) {
+    document.getElementById("pmEdError").textContent = currentLang === "en" ? "Process name (.exe) is required." : "Vui lòng nhập tên tiến trình (.exe).";
+    document.getElementById("pmEdProc").focus();
+    return;
+  }
+  post({
+    action: "savePopupRule",
+    index: popupEditIndex,
+    name: document.getElementById("pmEdName").value.trim(),
+    process: proc,
+    class: document.getElementById("pmEdClass").value.trim(),
+    title: document.getElementById("pmEdTitle").value.trim(),
+    text: document.getElementById("pmEdText").value.trim(),
+    ruleAction: document.getElementById("pmEdAction").value,
+    button: document.getElementById("pmEdButton").value.trim(),
+    enabled: document.getElementById("pmEdEnabled").checked
+  });
+  closePopupRuleEditor();
+  showToast();
+});
 document.getElementById("chkAllowSpace").addEventListener("change", (e) => sendChange({ action: "setAllowSpace", value: e.target.checked }));
 document.getElementById("chkAllowMedia").addEventListener("change", (e) => sendChange({ action: "setAllowMedia", value: e.target.checked }));
 document.getElementById("chkAllowNav").addEventListener("change", (e) => sendChange({ action: "setAllowNav", value: e.target.checked }));

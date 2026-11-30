@@ -6,6 +6,7 @@ global SettingsWV := ""
 global SettingsInitialTab := "general"
 global SettingsWebReady := false
 global SettingsTheme := "system"
+global PendingWebModalMsg := ""
 
 LoadSettingsTheme() {
     try {
@@ -136,6 +137,7 @@ OnSettingsGuiSize(guiObj, minMax, width, height) {
 
 OnSettingsGuiClose(guiObj) {
     global SettingsWV
+    CancelInlineHotkeyCapture()
     if (IsObject(SettingsWV))
         SettingsWV.SetVisible(false)
     guiObj.Hide()
@@ -190,7 +192,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     if (!IsObject(SettingsWV))
         return
 
-    activeTab := (tab != "") ? tab : SettingsInitialTab
+    activeTab := tab
     priv := A_IsAdmin ? "admin" : (HasUIAccessOrAdmin() ? "uiaccess" : "standard")
     autoStart := IsAutoStartEnabled() ? "true" : "false"
     gestEnabled := GestureScrollEnabled ? "true" : "false"
@@ -288,7 +290,8 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
 }
 
 OnSettingsWebMessage(jsonStr) {
-    global SettingsWebReady, GestureScrollEnabled, ScrollStyle, SettingsGui
+    global SettingsWebReady, SettingsWV, PendingWebModalMsg, GestureScrollEnabled, ScrollStyle, SettingsGui
+    global ExcludedStores, PopupRules
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, MoveResizeShowOSD
     global AOTEnabled, AOTBorderEnabled, AOTHotkey
     global WinMinRestoreEnabled, WinMinRestoreTrackManual, WinMinimizeHotkey, WinRestoreHotkey
@@ -297,7 +300,11 @@ OnSettingsWebMessage(jsonStr) {
     switch action {
         case "ready":
             SettingsWebReady := true
-            PushSettingsState("", true, true)
+            PushSettingsState(SettingsInitialTab, true, true)
+            if (PendingWebModalMsg != "" && IsObject(SettingsWV)) {
+                try SettingsWV.PostWebMessageAsJson(PendingWebModalMsg)
+                PendingWebModalMsg := ""
+            }
 
         case "refreshMicDevices":
             PushSettingsState("", false, true)
@@ -391,16 +398,7 @@ OnSettingsWebMessage(jsonStr) {
             RefreshAllAOTBorders()
 
         case "pickAotHotkey":
-            ShowHotkeyPickerDialog({
-                title: L("AOT_ChangeHotkeyBtn"),
-                prompt: L("AOT_HotkeyPrompt"),
-                current: AOTHotkey,
-                default: "^!t",
-                id: "aot",
-                allowClear: true,
-                allowMouse: true,
-                onSave: OnSaveAotHotkey
-            })
+            StartSettingsInlineHotkey("aot", AOTHotkey, "^!t", OnSaveAotHotkey)
 
         case "unpinAllAot":
             UnpinAllAlwaysOnTop()
@@ -418,28 +416,10 @@ OnSettingsWebMessage(jsonStr) {
             UpdateMinimizeRestoreHook()
 
         case "pickWinMinimizeHotkey":
-            ShowHotkeyPickerDialog({
-                title: L("Min_ChangeHotkeyBtn"),
-                prompt: L("Min_HotkeyPrompt"),
-                current: WinMinimizeHotkey,
-                default: "#!Down",
-                id: "winMin",
-                allowClear: true,
-                allowMouse: true,
-                onSave: OnSaveWinMinHotkey
-            })
+            StartSettingsInlineHotkey("winMin", WinMinimizeHotkey, "#!Down", OnSaveWinMinHotkey)
 
         case "pickWinRestoreHotkey":
-            ShowHotkeyPickerDialog({
-                title: L("Rest_ChangeHotkeyBtn"),
-                prompt: L("Rest_HotkeyPrompt"),
-                current: WinRestoreHotkey,
-                default: "#!Up",
-                id: "winRest",
-                allowClear: true,
-                allowMouse: true,
-                onSave: OnSaveWinRestHotkey
-            })
+            StartSettingsInlineHotkey("winRest", WinRestoreHotkey, "#!Up", OnSaveWinRestHotkey)
 
         case "setAwsEnabled":
             val := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -454,11 +434,11 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickAwsFwdHotkey":
             global AppWinSwitchHotkey
-            ShowHotkeyPickerDialog({ title: L("AWS_ChangeFwdBtn"), prompt: L("AWS_FwdPrompt"), current: AppWinSwitchHotkey, default: "!vkC0", id: "awsFwd", allowClear: true, allowMouse: true, onSave: OnSaveAwsFwdHk })
+            StartSettingsInlineHotkey("awsFwd", AppWinSwitchHotkey, "!vkC0", OnSaveAwsFwdHk)
 
         case "pickAwsBackHotkey":
             global AppWinSwitchBackHotkey
-            ShowHotkeyPickerDialog({ title: L("AWS_ChangeBackBtn"), prompt: L("AWS_BackPrompt"), current: AppWinSwitchBackHotkey, default: "!+vkC0", id: "awsBack", allowClear: true, allowMouse: true, onSave: OnSaveAwsBackHk })
+            StartSettingsInlineHotkey("awsBack", AppWinSwitchBackHotkey, "!+vkC0", OnSaveAwsBackHk)
 
         case "setMicEnabled":
             global MicMuteEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -469,11 +449,11 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickMicToggleHotkey":
             global MicMuteHotkey
-            ShowHotkeyPickerDialog({ title: L("Mic_HotkeyDlgTitle"), prompt: L("Mic_HotkeyPrompt"), current: MicMuteHotkey, default: "#!m", id: "micToggle", allowClear: true, allowMouse: true, onSave: OnSaveMicToggleHk })
+            StartSettingsInlineHotkey("micToggle", MicMuteHotkey, "#!m", OnSaveMicToggleHk)
 
         case "pickMicPttHotkey":
             global MicPttHotkey
-            ShowHotkeyPickerDialog({ title: L("Mic_HotkeyDlgTitle"), prompt: L("Mic_PttPrompt"), current: MicPttHotkey, default: "RCtrl", id: "micPtt", allowClear: true, allowMouse: true, onSave: OnSaveMicPttHk })
+            StartSettingsInlineHotkey("micPtt", MicPttHotkey, "RCtrl", OnSaveMicPttHk, true)
 
         case "setMicPttInvert":
             global MicPttInvert := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -529,7 +509,7 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickScreenOffHotkey":
             global ScreenOffHotkey
-            ShowHotkeyPickerDialog({ title: L("ScreenOff_ChangeHotkeyBtn"), prompt: L("ScreenOff_HotkeyPrompt"), current: ScreenOffHotkey, default: "^!o", id: "screenOff", allowClear: true, allowMouse: true, onSave: OnSaveScreenOffHk })
+            StartSettingsInlineHotkey("screenOff", ScreenOffHotkey, "^!o", OnSaveScreenOffHk)
 
         case "triggerScreenOff":
             TurnOffMonitor(false)
@@ -542,10 +522,164 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickPopupHotkey":
             global PopupPickHotkey
-            ShowHotkeyPickerDialog({ title: L("Popup_PickHotkeyLbl"), prompt: L("Mic_HotkeyPrompt"), current: PopupPickHotkey, default: "^!p", id: "popupPick", allowClear: true, allowMouse: true, onSave: OnSavePopupPickHk })
+            StartSettingsInlineHotkey("popupPick", PopupPickHotkey, "^!p", OnSavePopupPickHk)
+
+        case "cancelInlineHotkey":
+            SetTimer(CancelInlineHotkeyCapture, -1)
+
+        case "hotkeyModalSave":
+            SetTimer(CommitInlineHotkeyCapture, -1)
+
+        case "hotkeyModalReset":
+            global InlineHpOptions
+            if (IsObject(InlineHpOptions) && InlineHpOptions.HasProp("default")) {
+                defHk := InlineHpOptions.default
+                SetTimer(() => SetInlineHotkeyValue(defHk), -1)
+            }
+
+        case "hotkeyModalClear":
+            SetTimer(() => SetInlineHotkeyValue(""), -1)
 
         case "openPopupManager":
-            OpenPopupBlockerGui()
+            PushPopupBlockerData()
+
+        case "getExcludedAppsData":
+            ctx := JsonGetStr(jsonStr, "context")
+            if (ctx != "MoveResize")
+                ctx := "Gesture"
+            PushExcludedAppsData(ctx, true)
+
+        case "refreshRunningApps":
+            ctx := JsonGetStr(jsonStr, "context")
+            if (ctx != "MoveResize")
+                ctx := "Gesture"
+            PushExcludedAppsData(ctx, true)
+
+        case "browseExcludedApp":
+            ctx := JsonGetStr(jsonStr, "context")
+            if (ctx != "MoveResize")
+                ctx := "Gesture"
+            selPath := FileSelect(1, , L("Ex_BtnBrowse"), "Executable (*.exe)")
+            if (selPath != "") {
+                SplitPath(selPath, &fileName)
+                proc := Trim(StrLower(fileName))
+                if (proc != "" && ExcludedStores.Has(ctx)) {
+                    store := ExcludedStores[ctx]
+                    if (!store.map.Has(proc)) {
+                        store.list.Push(proc)
+                        store.map[proc] := 1
+                        store.count++
+                        SaveExcludedApps(ctx)
+                    }
+                }
+                PushExcludedAppsData(ctx, false)
+            }
+
+        case "addExcludedApp":
+            ctx := JsonGetStr(jsonStr, "context")
+            if (ctx != "MoveResize")
+                ctx := "Gesture"
+            proc := Trim(StrLower(JsonGetStr(jsonStr, "proc")))
+            if (proc != "" && ExcludedStores.Has(ctx)) {
+                if (SubStr(proc, -4) != ".exe")
+                    proc .= ".exe"
+                store := ExcludedStores[ctx]
+                if (!store.map.Has(proc)) {
+                    store.list.Push(proc)
+                    store.map[proc] := 1
+                    store.count++
+                    SaveExcludedApps(ctx)
+                }
+            }
+            PushExcludedAppsData(ctx, false)
+
+        case "removeExcludedApp":
+            ctx := JsonGetStr(jsonStr, "context")
+            if (ctx != "MoveResize")
+                ctx := "Gesture"
+            proc := Trim(StrLower(JsonGetStr(jsonStr, "proc")))
+            if (proc != "" && ExcludedStores.Has(ctx)) {
+                store := ExcludedStores[ctx]
+                if (store.map.Has(proc)) {
+                    store.map.Delete(proc)
+                    newList := []
+                    for _, item in store.list {
+                        if (item != proc)
+                            newList.Push(item)
+                    }
+                    store.list := newList
+                    store.count := store.list.Length
+                    SaveExcludedApps(ctx)
+                }
+            }
+            PushExcludedAppsData(ctx, false)
+
+        case "getPopupBlockerData":
+            PushPopupBlockerData()
+
+        case "togglePopupRule":
+            idx := JsonGetInt(jsonStr, "index", 0)
+            if (idx >= 1 && idx <= PopupRules.Length) {
+                PopupRules[idx].enabled := PopupRules[idx].enabled ? 0 : 1
+                SavePopupRules()
+                RebuildPopupRulesIndex()
+                ApplyPopupBlockerState()
+            }
+            PushPopupBlockerData()
+
+        case "deletePopupRule":
+            idx := JsonGetInt(jsonStr, "index", 0)
+            if (idx >= 1 && idx <= PopupRules.Length) {
+                PopupRules.RemoveAt(idx)
+                SavePopupRules()
+                RebuildPopupRulesIndex()
+                ApplyPopupBlockerState()
+            }
+            PushPopupBlockerData()
+
+        case "savePopupRule":
+            idx := JsonGetInt(jsonStr, "index", 0)
+            rName := Trim(JsonGetStr(jsonStr, "name"))
+            rProc := Trim(JsonGetStr(jsonStr, "process"))
+            rClass := Trim(JsonGetStr(jsonStr, "class"))
+            rTitle := Trim(JsonGetStr(jsonStr, "title"))
+            rText := Trim(JsonGetStr(jsonStr, "text"))
+            rAct := Trim(JsonGetStr(jsonStr, "ruleAction"))
+            rBtn := Trim(JsonGetStr(jsonStr, "button"))
+            rEn := JsonGetBool(jsonStr, "enabled") ? 1 : 0
+            if (rAct != "Hide" && rAct != "Minimize" && rAct != "Click")
+                rAct := "Close"
+            if (rProc != "") {
+                if (rName = "")
+                    rName := rProc . (rTitle != "" ? " - " . SubStr(rTitle, 1, 28) : "")
+                ruleObj := {
+                    enabled: rEn, name: rName, process: rProc, class: rClass,
+                    title: rTitle, text: rText, action: rAct, button: rBtn,
+                    _cClass: "", _cTitle: "", _cText: ""
+                }
+                if (idx >= 1 && idx <= PopupRules.Length)
+                    PopupRules[idx] := ruleObj
+                else
+                    PopupRules.Push(ruleObj)
+                SavePopupRules()
+                RebuildPopupRulesIndex()
+                ApplyPopupBlockerState()
+            }
+            PushPopupBlockerData()
+
+        case "resetPopupDefaults":
+            CreateDefaultPopupRules()
+            SavePopupRules()
+            RebuildPopupRulesIndex()
+            ApplyPopupBlockerState()
+            PushPopupBlockerData()
+
+        case "clearPopupLogs":
+            global PopupBlockerLogs := []
+            PushPopupBlockerData()
+
+        case "startPopupPickerWeb":
+            StartPopupWindowPicker("web")
 
         case "setLockKeyboard":
             global lockKeyboardEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -606,6 +740,14 @@ OnSettingsWebMessage(jsonStr) {
         case "changeUnlockCode":
             ShowChangeUnlockCodeDialog()
 
+        case "saveUnlockCode":
+            newCode := JsonGetStr(jsonStr, "code")
+            if (StrLen(newCode) >= 3) {
+                global UNLOCK_KEYWORD := newCode
+                global KEYWORD_LENGTH := StrLen(UNLOCK_KEYWORD)
+                try RegWrite(UNLOCK_KEYWORD, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "UnlockKeyword")
+            }
+
         case "openLockCenter":
             OpenLockCenterFromUI(SettingsGui)
 
@@ -621,6 +763,105 @@ OnSettingsWebMessage(jsonStr) {
             if (IsObject(SettingsGui))
                 OnSettingsGuiClose(SettingsGui)
     }
+}
+
+StartSettingsInlineHotkey(id, currentHk, defaultHk, onSave, allowSingleMod := false) {
+    opts := {
+        id: id,
+        current: currentHk,
+        default: defaultHk,
+        previewOnly: true,
+        allowSingleModifier: allowSingleMod,
+        allowMouse: true,
+        onPreview: OnInlineHotkeyPreview,
+        onSave: onSave,
+        onDone: OnInlineHotkeyDone
+    }
+    SetTimer(() => StartInlineHotkeyCapture(opts), -1)
+}
+
+OnInlineHotkeyPreview(id, formattedTxt, rawHk, conflictWith) {
+    global SettingsWV, SettingsWebReady
+    if (!SettingsWebReady || !IsObject(SettingsWV))
+        return
+    msg := '{"type":"hotkeyPreview","id":"' . EscapeJsonStr(id) . '","text":"' . EscapeJsonStr(formattedTxt) . '","conflict":"' . EscapeJsonStr(conflictWith) . '"}'
+    try SettingsWV.PostWebMessageAsJson(msg)
+}
+
+OpenSettingsPopupBlocker() {
+    global SettingsWV, SettingsWebReady, PendingWebModalMsg
+    OpenSettings("utils")
+    msg := '{"type":"openPopupModal"}'
+    if (SettingsWebReady && IsObject(SettingsWV)) {
+        try SettingsWV.PostWebMessageAsJson(msg)
+    } else {
+        PendingWebModalMsg := msg
+    }
+}
+
+NotifyWebViewPopupPicked(mode, pickedData) {
+    global SettingsWV, SettingsWebReady, PendingWebModalMsg
+    if (IsObject(pickedData)) {
+        btnsJson := ""
+        for i, b in pickedData.buttons
+            btnsJson .= (i > 1 ? "," : "") . '"' . EscapeJsonStr(b) . '"'
+        dataJson := '{"name":"' . EscapeJsonStr(pickedData.name) . '","process":"' . EscapeJsonStr(pickedData.process) . '","class":"' . EscapeJsonStr(pickedData.class) . '","title":"' . EscapeJsonStr(pickedData.title) . '","text":"' . EscapeJsonStr(pickedData.text) . '","buttons":[' . btnsJson . ']}'
+    } else {
+        dataJson := "null"
+    }
+    msg := '{"type":"popupPickedWindow","mode":"' . EscapeJsonStr(mode) . '","data":' . dataJson . '}'
+    if (SettingsWebReady && IsObject(SettingsWV)) {
+        try SettingsWV.PostWebMessageAsJson(msg)
+    } else {
+        PendingWebModalMsg := msg
+    }
+}
+
+PushExcludedAppsData(ctx, rescan := false) {
+    global SettingsWV, SettingsWebReady, ExcludedStores, AllRunningAppsData
+    if (!SettingsWebReady || !IsObject(SettingsWV) || !ExcludedStores.Has(ctx))
+        return
+    if (rescan)
+        ScanAllRunningApps()
+    exJson := ""
+    for i, p in ExcludedStores[ctx].list
+        exJson .= (i > 1 ? "," : "") . '"' . EscapeJsonStr(p) . '"'
+    runJson := ""
+    for i, item in AllRunningAppsData
+        runJson .= (i > 1 ? "," : "") . '{"proc":"' . EscapeJsonStr(item.proc) . '","display":"' . EscapeJsonStr(item.display) . '"}'
+    msg := '{"type":"excludedAppsData","context":"' . EscapeJsonStr(ctx) . '","excluded":[' . exJson . '],"running":[' . runJson . ']}'
+    try SettingsWV.PostWebMessageAsJson(msg)
+}
+
+PushPopupBlockerData() {
+    global SettingsWV, SettingsWebReady, PopupRules, PopupBlockerLogs, PopupBlockerEnabled, PopupBlockerBlockedCount, PopupActiveRuleCount
+    if (!SettingsWebReady || !IsObject(SettingsWV))
+        return
+    rulesJson := ""
+    for i, r in PopupRules {
+        rulesJson .= (i > 1 ? "," : "") . '{"enabled":' . (r.enabled ? "true" : "false")
+            . ',"name":"' . EscapeJsonStr(r.name) . '","process":"' . EscapeJsonStr(r.process)
+            . '","class":"' . EscapeJsonStr(r.class) . '","title":"' . EscapeJsonStr(r.title)
+            . '","text":"' . EscapeJsonStr(r.text) . '","action":"' . EscapeJsonStr(r.action)
+            . '","button":"' . EscapeJsonStr(r.button) . '"}'
+    }
+    logsJson := ""
+    for i, lg in PopupBlockerLogs {
+        logsJson .= (i > 1 ? "," : "") . '{"time":"' . EscapeJsonStr(lg.time) . '","proc":"' . EscapeJsonStr(lg.proc)
+            . '","title":"' . EscapeJsonStr(lg.title) . '","action":"' . EscapeJsonStr(lg.action) . '"}'
+    }
+    msg := '{"type":"popupBlockerData","enabled":' . (PopupBlockerEnabled ? "true" : "false")
+        . ',"blockedCount":' . PopupBlockerBlockedCount . ',"activeRuleCount":' . PopupActiveRuleCount
+        . ',"rules":[' . rulesJson . '],"logs":[' . logsJson . ']}'
+    try SettingsWV.PostWebMessageAsJson(msg)
+}
+
+OnInlineHotkeyDone(id, cancelled, conflictWith) {
+    global SettingsWV, SettingsWebReady
+    if (!SettingsWebReady || !IsObject(SettingsWV))
+        return
+    msg := '{"type":"inlineHotkeyDone","id":"' . EscapeJsonStr(id) . '","cancelled":' . (cancelled ? "true" : "false") . ',"conflict":"' . EscapeJsonStr(conflictWith) . '"}'
+    try SettingsWV.PostWebMessageAsJson(msg)
 }
 
 OnSaveAotHotkey(newHk) {

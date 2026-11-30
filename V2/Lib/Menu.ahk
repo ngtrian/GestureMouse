@@ -241,7 +241,10 @@ MenuActionTogglePopupBlocker(*) {
 }
 
 MenuActionOpenPopupBlocker(*) {
-    OpenPopupBlockerGui()
+    if (IsSet(OpenSettingsPopupBlocker) && OpenSettingsPopupBlocker is Func)
+        SetTimer(() => OpenSettingsPopupBlocker(), -30)
+    else
+        OpenPopupBlockerGui()
 }
 
 MenuActionQuickPickPopup(*) {
@@ -249,8 +252,7 @@ MenuActionQuickPickPopup(*) {
 }
 
 MenuActionLockCenter(*) {
-    Sleep(150)
-    OpenLockCenterFromUI()
+    SetTimer(() => OpenLockCenterFromUI(), -1)
 }
 
 SetLangVI(*) {

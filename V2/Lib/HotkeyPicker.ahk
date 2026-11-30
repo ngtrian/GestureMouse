@@ -11,6 +11,12 @@ global HpInputHook      := ""
 global HpPreviewCtrl    := 0
 global HpConflictCtrl   := 0
 
+global InlineHpCapturing  := false
+global InlineHpOptions    := {}
+global InlineHpPendingMod := ""
+global InlineHpInputHook  := ""
+global InlineHpCaptured   := ""
+
 ; Chuyển đổi chuỗi phím tắt AHK (vd: ^!t, #!m, RCtrl, XButton1) sang dạng dễ đọc
 FormatHotkeyText(hk) {
     static sideNames := Map(
@@ -387,4 +393,189 @@ CloseHotkeyPickerDlg(*) {
         HpConflictCtrl   := 0
     }
     RestoreAppHotkeysAfterPicker()
+}
+
+; ========================================================
+; INLINE HOTKEY RECORDING (KHÔNG CẦN MỞ CỬA SỔ MỚI)
+; ========================================================
+StartInlineHotkeyCapture(opts) {
+    global InlineHpCapturing, InlineHpOptions, InlineHpPendingMod, InlineHpInputHook, InlineHpCaptured, hSettingsGui
+
+    if (InlineHpCapturing)
+        StopInlineHotkeyCapture(true)
+
+    InlineHpOptions    := IsObject(opts) ? opts : {}
+    InlineHpCaptured   := InlineHpOptions.HasProp("current") ? InlineHpOptions.current : ""
+    InlineHpPendingMod := ""
+    InlineHpCapturing  := true
+    SuspendAppHotkeysForPicker()
+
+    InlineHpInputHook := InputHook("L0")
+    InlineHpInputHook.KeyOpt("{All}", "N S")
+    InlineHpInputHook.OnKeyDown := OnInlineHpKeyDown
+    InlineHpInputHook.OnKeyUp   := OnInlineHpKeyUp
+    InlineHpInputHook.Start()
+
+    OnMessage(0x0006, OnInlineHpActivate)
+    if (!InlineHpOptions.HasProp("allowMouse") || InlineHpOptions.allowMouse)
+        ToggleInlineMouseHotkeys(true)
+
+    NotifyInlineHpPreview()
+}
+
+NotifyInlineHpPreview() {
+    global InlineHpCapturing, InlineHpOptions, InlineHpCaptured
+    if (!InlineHpCapturing)
+        return
+    id := InlineHpOptions.HasProp("id") ? InlineHpOptions.id : ""
+    conflictWith := CheckHotkeyConflict(InlineHpCaptured, id)
+    if (InlineHpOptions.HasProp("onPreview") && IsObject(InlineHpOptions.onPreview))
+        InlineHpOptions.onPreview.Call(id, FormatHotkeyText(InlineHpCaptured), InlineHpCaptured, conflictWith)
+}
+
+SetInlineHotkeyValue(newHk) {
+    global InlineHpCapturing, InlineHpPendingMod, InlineHpCaptured
+    if (!InlineHpCapturing)
+        return
+    InlineHpPendingMod := ""
+    InlineHpCaptured := newHk
+    NotifyInlineHpPreview()
+}
+
+CommitInlineHotkeyCapture() {
+    global InlineHpCapturing, InlineHpCaptured
+    if (!InlineHpCapturing)
+        return
+    StopInlineHotkeyCapture(false, InlineHpCaptured)
+}
+
+IsSettingsWindowForeground() {
+    global hSettingsGui
+    if (!IsSet(hSettingsGui) || !hSettingsGui)
+        return false
+    return (WinActive("ahk_id " hSettingsGui) || DllCall("GetForegroundWindow", "Ptr") = hSettingsGui)
+}
+
+ToggleInlineMouseHotkeys(enable) {
+    global InlineHpCapturing
+    HotIf((*) => InlineHpCapturing && IsSettingsWindowForeground())
+    for btn in ["*MButton", "*XButton1", "*XButton2"] {
+        try Hotkey(btn, OnInlineHpMouseHotkey, enable ? "On" : "Off")
+    }
+    HotIf()
+}
+
+StopInlineHotkeyCapture(cancelled := false, capturedHk := "") {
+    global InlineHpCapturing, InlineHpOptions, InlineHpPendingMod, InlineHpInputHook
+
+    if (!InlineHpCapturing)
+        return
+
+    InlineHpCapturing  := false
+    InlineHpPendingMod := ""
+    if (IsObject(InlineHpInputHook)) {
+        InlineHpInputHook.Stop()
+        InlineHpInputHook := ""
+    }
+    OnMessage(0x0006, OnInlineHpActivate, 0)
+    ToggleInlineMouseHotkeys(false)
+
+    opts := InlineHpOptions
+    InlineHpOptions := {}
+    RestoreAppHotkeysAfterPicker()
+
+    conflictWith := ""
+    id := opts.HasProp("id") ? opts.id : ""
+    if (!cancelled) {
+        if (opts.HasProp("onSave") && IsObject(opts.onSave))
+            opts.onSave.Call(capturedHk)
+        conflictWith := CheckHotkeyConflict(capturedHk, id)
+    }
+    if (opts.HasProp("onDone") && IsObject(opts.onDone))
+        opts.onDone.Call(id, cancelled, conflictWith)
+}
+
+CancelInlineHotkeyCapture(*) {
+    StopInlineHotkeyCapture(true)
+}
+
+OnInlineHpActivate(wParam, lParam, msg, hwnd) {
+    global hSettingsGui, InlineHpCapturing
+    if (!InlineHpCapturing || !IsSet(hSettingsGui) || !hSettingsGui || hwnd != hSettingsGui)
+        return
+    if ((wParam & 0xFFFF) = 0)
+        SetTimer(CheckInlineHpStillActive, -50)
+}
+
+CheckInlineHpStillActive() {
+    global InlineHpCapturing
+    if (InlineHpCapturing && !IsSettingsWindowForeground())
+        StopInlineHotkeyCapture(true)
+}
+
+OnInlineHpKeyDown(ih, vk, sc) {
+    global InlineHpCapturing, InlineHpOptions, InlineHpPendingMod, InlineHpCaptured
+    if (!InlineHpCapturing || !IsSettingsWindowForeground())
+        return
+
+    modName := HpGetSideModifierFromVK(vk)
+    if (modName != "") {
+        if (InlineHpOptions.HasProp("allowSingleModifier") && InlineHpOptions.allowSingleModifier)
+            InlineHpPendingMod := modName
+        return
+    }
+
+    InlineHpPendingMod := ""
+    if (vk = 27) { ; Esc để hủy ghi
+        SetTimer(() => StopInlineHotkeyCapture(true), -1)
+        return
+    }
+
+    keyName := GetKeyName(Format("vk{:02X}", vk))
+    if (keyName = "")
+        keyName := GetKeyName(Format("sc{:03X}", sc))
+    if (keyName = "")
+        return
+
+    captured := HpGetCurrentModsPrefix() . keyName
+    if (InlineHpOptions.HasProp("previewOnly") && InlineHpOptions.previewOnly) {
+        InlineHpCaptured := captured
+        SetTimer(NotifyInlineHpPreview, -1)
+    } else {
+        SetTimer(() => StopInlineHotkeyCapture(false, captured), -1)
+    }
+}
+
+OnInlineHpKeyUp(ih, vk, sc) {
+    global InlineHpCapturing, InlineHpOptions, InlineHpPendingMod, InlineHpCaptured
+    if (!InlineHpCapturing)
+        return
+    if (!InlineHpOptions.HasProp("allowSingleModifier") || !InlineHpOptions.allowSingleModifier)
+        return
+
+    modName := HpGetSideModifierFromVK(vk)
+    if (modName != "" && InlineHpPendingMod != "" && modName = InlineHpPendingMod) {
+        InlineHpPendingMod := ""
+        if (InlineHpOptions.HasProp("previewOnly") && InlineHpOptions.previewOnly) {
+            InlineHpCaptured := modName
+            SetTimer(NotifyInlineHpPreview, -1)
+        } else {
+            SetTimer(() => StopInlineHotkeyCapture(false, modName), -1)
+        }
+    }
+}
+
+OnInlineHpMouseHotkey(ThisHotkey) {
+    global InlineHpCapturing, InlineHpPendingMod, InlineHpOptions, InlineHpCaptured
+    if (!InlineHpCapturing)
+        return
+    InlineHpPendingMod := ""
+    btnName := RegExReplace(ThisHotkey, "^\*")
+    captured := HpGetCurrentModsPrefix() . btnName
+    if (InlineHpOptions.HasProp("previewOnly") && InlineHpOptions.previewOnly) {
+        InlineHpCaptured := captured
+        SetTimer(NotifyInlineHpPreview, -1)
+    } else {
+        SetTimer(() => StopInlineHotkeyCapture(false, captured), -1)
+    }
 }

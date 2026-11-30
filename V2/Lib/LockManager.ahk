@@ -85,6 +85,7 @@ global CenterMinutesInputCtrl := "", CenterMinutesUpDownCtrl := "", CenterMinUni
 global CenterPreset5Ctrl := "", CenterPreset15Ctrl := "", CenterPreset30Ctrl := "", CenterPreset60Ctrl := "", CenterRepeatCheckCtrl := ""
 global CenterFocusInfoGroupCtrl := "", CenterFocusSelectLblCtrl := "", CenterFocusWndChoiceCtrl := "", CenterFocusInfoTxtCtrl := ""
 global CenterAuthGroupCtrl := "", CenterAuthInputCtrl := "", CenterAuthBtnCtrl := ""
+global CenterTimerCardCtrls := [], CenterFocusCardCtrls := []
 global CenterBtnApplyCtrl := "", CenterBtnCancelTimerCtrl := "", CenterBtnCloseCtrl := ""
 
 ; ========================================================
@@ -317,7 +318,7 @@ OpenLockCenterFromUI(hideOwnerGui := "") {
     }
     if (IsObject(hideOwnerGui)) {
         hideOwnerGui.Hide()
-        Sleep(150)
+        Sleep(20)
     }
     candHwnd := FindBestFocusTarget(WinExist("A"))
     hPendingFocusWnd := candHwnd
@@ -510,8 +511,10 @@ ShowLockCenterGUI() {
     global CenterMinutesInputCtrl, CenterMinutesUpDownCtrl, CenterMinUnitTxtCtrl
     global CenterPreset5Ctrl, CenterPreset15Ctrl, CenterPreset30Ctrl, CenterPreset60Ctrl, CenterRepeatCheckCtrl
     global CenterFocusInfoGroupCtrl, CenterFocusSelectLblCtrl, CenterFocusWndChoiceCtrl, CenterFocusInfoTxtCtrl
+    global CenterTimerCardCtrls, CenterFocusCardCtrls
     global CenterAuthGroupCtrl, CenterAuthInputCtrl, CenterAuthBtnCtrl
     global CenterBtnApplyCtrl, CenterBtnCancelTimerCtrl, CenterBtnCloseCtrl
+    global CenterTimerCardCtrls, CenterFocusCardCtrls
 
     if (IsSet(InitLanguage) && (!IsSet(LangTable) || !LangTable.Has("en")))
         InitLanguage()
@@ -526,15 +529,33 @@ ShowLockCenterGUI() {
     if (IsObject(LockCenterGuiObj))
         try LockCenterGuiObj.Destroy()
 
+    prevWinDelay := SetWinDelay(-1)
+    prevCtrlDelay := SetControlDelay(-1)
+
+    isDark := (IsSet(ResolveSettingsIsDark) && ResolveSettingsIsDark is Func) ? ResolveSettingsIsDark() : false
+    bgHex      := isDark ? "181A20" : "F5F6FA"
+    cardHex    := isDark ? "21242C" : "FFFFFF"
+    borderHex  := isDark ? "2F3542" : "CFD7E6"
+    textHex    := isDark ? "EDF2F7" : "161E2B"
+    mutedHex   := isDark ? "939EB0" : "566376"
+    accentHex  := isDark ? "FACC15" : "EAB308"
+    accentTxt  := isDark ? "FACC15" : "A16207"
+    bannerBg   := isDark ? "2A2515" : "FEF9C3"
+
     LockCenterGuiObj := Gui("-MaximizeBox -MinimizeBox", L("LC_Title"))
     hLockCenterGui := LockCenterGuiObj.Hwnd
     SetGuiYellowIcon(hLockCenterGui)
+    LockCenterGuiObj.BackColor := bgHex
+    if (IsSet(ApplySettingsWindowTheme) && ApplySettingsWindowTheme is Func)
+        ApplySettingsWindowTheme(hLockCenterGui, isDark)
 
     isLockCenterBuilding := 1
     LockCenterTooltips := Map()
     LastLockCenterTipHwnd := 0
+    CenterTimerCardCtrls := []
+    CenterFocusCardCtrls := []
 
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    LockCenterGuiObj.SetFont("s9.5 Norm c" . textHex, "Segoe UI")
 
     centerEditUnlocked := (lockTimerActive && requireCodeForTimerEdit && !windowsLogonOnly) ? 0 : 1
 
@@ -549,101 +570,100 @@ ShowLockCenterGUI() {
     chkTimeNow := (dispTiming == 0) ? 1 : 0
     chkTimeSet := (dispTiming == 1) ? 1 : 0
 
-    yOffset := 12
+    yOffset := 14
 
     if (lockTimerActive) {
-        LockCenterGuiObj.AddProgress("x15 y12 w440 h36 BackgroundE5F1FB cE5F1FB -Theme Disabled", 100)
-        LockCenterGuiObj.AddProgress("x15 y12 w4 h36 Background0067C0 c0067C0 -Theme Disabled", 100)
-        LockCenterGuiObj.SetFont("s9.5 Bold c004499", "Segoe UI")
-        CenterActiveBannerCtrl := LockCenterGuiObj.AddText("x28 y12 w420 h36 +0x200 +0x80 +BackgroundTrans", "⏱️ " . GetActiveTimerStatusText())
-        LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
-        yOffset := 58
+        LockCenterGuiObj.AddProgress("x16 y14 w446 h38 Background" . borderHex . " c" . borderHex . " -Theme Disabled", 100)
+        LockCenterGuiObj.AddProgress("x17 y15 w444 h36 Background" . bannerBg . " c" . bannerBg . " -Theme Disabled", 100)
+        LockCenterGuiObj.AddProgress("x16 y14 w4 h38 Background" . accentHex . " c" . accentHex . " -Theme Disabled", 100)
+        LockCenterGuiObj.SetFont("s9.5 Bold c" . accentTxt, "Segoe UI")
+        CenterActiveBannerCtrl := LockCenterGuiObj.AddText("x28 y14 w424 h38 +0x200 +0x80 +BackgroundTrans", GetActiveTimerStatusText())
+        LockCenterGuiObj.SetFont("s9.5 Norm c" . textHex, "Segoe UI")
+        yOffset := 62
     } else {
         CenterActiveBannerCtrl := ""
     }
 
-    LockCenterGuiObj.SetFont("s9.5 Bold c222222", "Segoe UI")
-    LockCenterGuiObj.AddGroupBox("x15 y" . yOffset . " w440 h118", "  🔐 " . L("LC_GroupMode"))
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    ; Card 1: Chế độ khóa
+    AddLockCenterCard(LockCenterGuiObj, 16, yOffset, 446, 122, L("LC_GroupMode"), cardHex, borderHex, textHex)
 
-    yR1 := yOffset + 26, yR1Btn := yOffset + 24, yR1Icon := yOffset + 27
-    yR2 := yOffset + 55, yR3 := yOffset + 84
+    yR1 := yOffset + 32, yR1Btn := yOffset + 30, yR1Icon := yOffset + 33
+    yR2 := yOffset + 62, yR3 := yOffset + 92
 
-    CenterType0Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR1 . " w232 h22 Group Checked" . chkType0, "🔒 " . L("LC_ModeFull"))
-    CenterType1Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR2 . " w410 h22 Checked" . chkType1, "🖥️ " . L("LC_ModeScreen"))
-    CenterType2Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR3 . " w410 h22 Checked" . chkType2, "🎯 " . L("LC_ModeFocus"))
+    CenterType0Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR1 . " w232 h22 Group Background" . cardHex . " Checked" . chkType0, L("LC_ModeFull"))
+    CenterType1Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR2 . " w414 h22 Background" . cardHex . " Checked" . chkType1, L("LC_ModeScreen"))
+    CenterType2Ctrl := LockCenterGuiObj.AddRadio("x30 y" . yR3 . " w414 h22 Background" . cardHex . " Checked" . chkType2, L("LC_ModeFocus"))
     CenterType0Ctrl.OnEvent("Click", OnLockCenterTypeChange)
     CenterType1Ctrl.OnEvent("Click", OnLockCenterTypeChange)
     CenterType2Ctrl.OnEvent("Click", OnLockCenterTypeChange)
 
-    CenterIconKBCtrl := LockCenterGuiObj.AddPicture("x266 y" . yR1Icon . " w20 h20 +0x100 Icon28", A_WinDir . "\System32\ddores.dll")
-    CenterIconMouseCtrl := LockCenterGuiObj.AddPicture("x292 y" . yR1Icon . " w20 h20 +0x100 Icon32", A_WinDir . "\System32\ddores.dll")
-    CenterIconWarnCtrl := LockCenterGuiObj.AddPicture("x266 y" . yR1Icon . " w20 h20 +0x100 Icon2", A_WinDir . "\System32\user32.dll")
+    CenterIconKBCtrl := LockCenterGuiObj.AddPicture("x266 y" . yR1Icon . " w20 h20 +0x100 +BackgroundTrans Icon28", A_WinDir . "\System32\ddores.dll")
+    CenterIconMouseCtrl := LockCenterGuiObj.AddPicture("x292 y" . yR1Icon . " w20 h20 +0x100 +BackgroundTrans Icon32", A_WinDir . "\System32\ddores.dll")
+    CenterIconWarnCtrl := LockCenterGuiObj.AddPicture("x266 y" . yR1Icon . " w20 h20 +0x100 +BackgroundTrans Icon2", A_WinDir . "\System32\user32.dll")
     LockCenterTooltips[CenterIconKBCtrl.Hwnd] := L("LC_TipIconKB")
     LockCenterTooltips[CenterIconMouseCtrl.Hwnd] := L("LC_TipIconMouse")
     LockCenterTooltips[CenterIconWarnCtrl.Hwnd] := L("LC_TipNoDevice")
 
-    LockCenterGuiObj.SetFont("s8.5 Norm", "Segoe UI")
-    CenterBtnLockSettingsCtrl := LockCenterGuiObj.AddButton("x324 y" . yR1Btn . " w118 h24", "⚙️ " . L("LC_BtnSettings"))
+    LockCenterGuiObj.SetFont("s8.5 Norm c" . textHex, "Segoe UI")
+    CenterBtnLockSettingsCtrl := LockCenterGuiObj.AddButton("x326 y" . yR1Btn . " w120 h25", L("LC_BtnSettings"))
     CenterBtnLockSettingsCtrl.OnEvent("Click", OnOpenLockSettingsFromCenter)
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    LockCenterGuiObj.SetFont("s9.5 Norm c" . textHex, "Segoe UI")
 
     focusData := PopulateFocusCandidates(hPendingFocusWnd)
 
-    ySec2 := yOffset + 128
-    LockCenterGuiObj.SetFont("s9.5 Bold c222222", "Segoe UI")
-    CenterTimerGroupCtrl := LockCenterGuiObj.AddGroupBox("x15 y" . ySec2 . " w440 h148", "  ⏱️ " . L("LC_GroupTiming"))
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    ySec2 := yOffset + 134
+    ; Card 2A: Thời gian & Hẹn giờ
+    CenterTimerCardCtrls := AddLockCenterCard(LockCenterGuiObj, 16, ySec2, 446, 152, L("LC_GroupTiming"), cardHex, borderHex, textHex)
+    CenterTimerGroupCtrl := ""
 
-    yT1 := ySec2 + 28, yT2 := ySec2 + 58, yPre := ySec2 + 89, yRep := ySec2 + 119
+    yT1 := ySec2 + 32, yT2 := ySec2 + 62, yPre := ySec2 + 94, yRep := ySec2 + 124
 
-    CenterTimingNowCtrl := LockCenterGuiObj.AddRadio("x30 y" . yT1 . " w410 h22 Group Checked" . chkTimeNow, "⚡ " . L("LC_TimingNow"))
-    CenterTimingTimerCtrl := LockCenterGuiObj.AddRadio("x30 y" . yT2 . " w165 h24 Checked" . chkTimeSet, "⏱️ " . L("LC_TimingTimer"))
+    CenterTimingNowCtrl := LockCenterGuiObj.AddRadio("x30 y" . yT1 . " w414 h22 Group Background" . cardHex . " Checked" . chkTimeNow, L("LC_TimingNow"))
+    CenterTimingTimerCtrl := LockCenterGuiObj.AddRadio("x30 y" . yT2 . " w168 h24 Background" . cardHex . " Checked" . chkTimeSet, L("LC_TimingTimer"))
     CenterTimingNowCtrl.OnEvent("Click", OnLockCenterTimingChange)
     CenterTimingTimerCtrl.OnEvent("Click", OnLockCenterTimingChange)
 
-    CenterMinutesInputCtrl := LockCenterGuiObj.AddEdit("x200 y" . yT2 . " w72 h24 Number")
+    CenterMinutesInputCtrl := LockCenterGuiObj.AddEdit("x202 y" . yT2 . " w72 h24 Number")
     CenterMinutesUpDownCtrl := LockCenterGuiObj.AddUpDown("Range1-1440", dispMinutes)
     CenterMinutesInputCtrl.OnEvent("Change", OnLockCenterMinEdit)
-    CenterMinUnitTxtCtrl := LockCenterGuiObj.AddText("x278 y" . yT2 . " w60 h24 +0x200", L("LC_UnitMin"))
+    CenterMinUnitTxtCtrl := LockCenterGuiObj.AddText("x280 y" . yT2 . " w60 h24 +0x200 +BackgroundTrans", L("LC_UnitMin"))
 
     presetUnit := L("LC_PresetSuffix")
-    LockCenterGuiObj.SetFont("s8.5 Norm", "Segoe UI")
-    CenterPreset5Ctrl  := LockCenterGuiObj.AddButton("x200 y" . yPre . " w46 h23", "5" . presetUnit)
-    CenterPreset15Ctrl := LockCenterGuiObj.AddButton("x252 y" . yPre . " w46 h23", "15" . presetUnit)
-    CenterPreset30Ctrl := LockCenterGuiObj.AddButton("x304 y" . yPre . " w46 h23", "30" . presetUnit)
-    CenterPreset60Ctrl := LockCenterGuiObj.AddButton("x356 y" . yPre . " w46 h23", "60" . presetUnit)
+    LockCenterGuiObj.SetFont("s8.5 Norm c" . textHex, "Segoe UI")
+    CenterPreset5Ctrl  := LockCenterGuiObj.AddButton("x202 y" . yPre . " w48 h24", "5" . presetUnit)
+    CenterPreset15Ctrl := LockCenterGuiObj.AddButton("x255 y" . yPre . " w48 h24", "15" . presetUnit)
+    CenterPreset30Ctrl := LockCenterGuiObj.AddButton("x308 y" . yPre . " w48 h24", "30" . presetUnit)
+    CenterPreset60Ctrl := LockCenterGuiObj.AddButton("x361 y" . yPre . " w48 h24", "60" . presetUnit)
     CenterPreset5Ctrl.OnEvent("Click", (*) => SetLockCenterPreset(5))
     CenterPreset15Ctrl.OnEvent("Click", (*) => SetLockCenterPreset(15))
     CenterPreset30Ctrl.OnEvent("Click", (*) => SetLockCenterPreset(30))
     CenterPreset60Ctrl.OnEvent("Click", (*) => SetLockCenterPreset(60))
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    LockCenterGuiObj.SetFont("s9.5 Norm c" . textHex, "Segoe UI")
 
-    CenterRepeatCheckCtrl := LockCenterGuiObj.AddCheckbox("x30 y" . yRep . " w410 h22 Checked" . dispRepeat, "🔁 " . L("LC_RepeatCheck"))
+    CenterRepeatCheckCtrl := LockCenterGuiObj.AddCheckbox("x30 y" . yRep . " w414 h22 Background" . cardHex . " Checked" . dispRepeat, L("LC_RepeatCheck"))
 
-    LockCenterGuiObj.SetFont("s9.5 Bold c222222", "Segoe UI")
-    CenterFocusInfoGroupCtrl := LockCenterGuiObj.AddGroupBox("x15 y" . ySec2 . " w440 h148", "  🎯 " . L("LC_GroupFocusInfo"))
-    LockCenterGuiObj.SetFont("s9 Norm c222222", "Segoe UI")
-    yFSel := ySec2 + 30, yFInfo := ySec2 + 66
-    CenterFocusSelectLblCtrl := LockCenterGuiObj.AddText("x30 y" . yFSel . " w115 h24 +0x200", L("LC_FocusSelectLabel"))
+    ; Card 2B: Khóa tập trung cửa sổ
+    CenterFocusCardCtrls := AddLockCenterCard(LockCenterGuiObj, 16, ySec2, 446, 152, L("LC_GroupFocusInfo"), cardHex, borderHex, textHex)
+    CenterFocusInfoGroupCtrl := ""
+    LockCenterGuiObj.SetFont("s9 Norm c" . textHex, "Segoe UI")
+    yFSel := ySec2 + 34, yFInfo := ySec2 + 70
+    CenterFocusSelectLblCtrl := LockCenterGuiObj.AddText("x30 y" . yFSel . " w115 h24 +0x200 +BackgroundTrans", L("LC_FocusSelectLabel"))
     hasFocusItems := (focusData.items.Length > 0)
     ddlOpt := hasFocusItems ? ("Choose" . focusData.sel) : "Disabled"
     ddlContent := hasFocusItems ? focusData.items : [L("LC_FocusNoTarget")]
-    CenterFocusWndChoiceCtrl := LockCenterGuiObj.AddDropDownList("x150 y" . yFSel . " w290 " . ddlOpt, ddlContent)
-    LockCenterGuiObj.SetFont("s8.5 Norm c555555", "Segoe UI")
-    CenterFocusInfoTxtCtrl := LockCenterGuiObj.AddText("x30 y" . yFInfo . " w410 h72", L("LC_FocusDesc"))
-    LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+    CenterFocusWndChoiceCtrl := LockCenterGuiObj.AddDropDownList("x150 y" . yFSel . " w296 " . ddlOpt, ddlContent)
+    LockCenterGuiObj.SetFont("s8.5 Norm c" . mutedHex, "Segoe UI")
+    CenterFocusInfoTxtCtrl := LockCenterGuiObj.AddText("x30 y" . yFInfo . " w416 h72 +BackgroundTrans", L("LC_FocusDesc"))
+    LockCenterGuiObj.SetFont("s9.5 Norm c" . textHex, "Segoe UI")
 
-    yNext := ySec2 + 158
+    yNext := ySec2 + 164
     if (lockTimerActive && requireCodeForTimerEdit && !windowsLogonOnly) {
-        LockCenterGuiObj.SetFont("s9.5 Bold c9C4A00", "Segoe UI")
-        CenterAuthGroupCtrl := LockCenterGuiObj.AddGroupBox("x15 y" . yNext . " w440 h86", "  🔑 " . L("LC_AuthPrompt"))
-        LockCenterGuiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
+        AddLockCenterCard(LockCenterGuiObj, 16, yNext, 446, 84, L("LC_AuthPrompt"), cardHex, borderHex, accentTxt)
         yAuthCtrl := yNext + 36
-        CenterAuthInputCtrl := LockCenterGuiObj.AddEdit("x30 y" . yAuthCtrl . " w285 h25 Password")
-        CenterAuthBtnCtrl := LockCenterGuiObj.AddButton("x325 y" . yAuthCtrl . " w115 h26 Default", L("LC_AuthUnlockBtn"))
+        CenterAuthInputCtrl := LockCenterGuiObj.AddEdit("x30 y" . yAuthCtrl . " w292 h26 Password")
+        CenterAuthBtnCtrl := LockCenterGuiObj.AddButton("x330 y" . yAuthCtrl . " w116 h26 Default", L("LC_AuthUnlockBtn"))
         CenterAuthBtnCtrl.OnEvent("Click", OnVerifyCenterAuth)
-        yBtn := yNext + 98
+        yBtn := yNext + 96
     } else {
         CenterAuthGroupCtrl := "", CenterAuthInputCtrl := "", CenterAuthBtnCtrl := ""
         yBtn := yNext
@@ -651,18 +671,29 @@ ShowLockCenterGUI() {
 
     if (lockTimerActive) {
         defOpt := centerEditUnlocked ? " Default" : ""
-        CenterBtnApplyCtrl := LockCenterGuiObj.AddButton("x130 y" . yBtn . " w100 h32" . defOpt, "✔ " . L("LC_BtnUpdate"))
-        CenterBtnCancelTimerCtrl := LockCenterGuiObj.AddButton("x238 y" . yBtn . " w115 h32", "⏹ " . L("LC_BtnCancelTimer"))
-        CenterBtnCloseCtrl := LockCenterGuiObj.AddButton("x361 y" . yBtn . " w94 h32", L("LC_BtnClose"))
+        CenterBtnApplyCtrl := LockCenterGuiObj.AddButton("x136 y" . yBtn . " w102 h32" . defOpt, L("LC_BtnUpdate"))
+        CenterBtnCancelTimerCtrl := LockCenterGuiObj.AddButton("x244 y" . yBtn . " w118 h32", L("LC_BtnCancelTimer"))
+        CenterBtnCloseCtrl := LockCenterGuiObj.AddButton("x368 y" . yBtn . " w94 h32", L("LC_BtnClose"))
         CenterBtnApplyCtrl.OnEvent("Click", OnLockCenterApply)
         CenterBtnCancelTimerCtrl.OnEvent("Click", OnLockCenterCancelTimer)
         CenterBtnCloseCtrl.OnEvent("Click", CloseLockCenterGui)
     } else {
-        CenterBtnApplyCtrl := LockCenterGuiObj.AddButton("x235 y" . yBtn . " w120 h32 Default", "🔒 " . L("LC_BtnStart"))
+        CenterBtnApplyCtrl := LockCenterGuiObj.AddButton("x242 y" . yBtn . " w120 h32 Default", L("LC_BtnStart"))
         CenterBtnCancelTimerCtrl := ""
-        CenterBtnCloseCtrl := LockCenterGuiObj.AddButton("x363 y" . yBtn . " w92 h32", L("LC_BtnCancel"))
+        CenterBtnCloseCtrl := LockCenterGuiObj.AddButton("x368 y" . yBtn . " w94 h32", L("LC_BtnCancel"))
         CenterBtnApplyCtrl.OnEvent("Click", OnLockCenterApply)
         CenterBtnCloseCtrl.OnEvent("Click", CloseLockCenterGui)
+    }
+
+    if (isDark) {
+        for ctrl in [CenterType0Ctrl, CenterType1Ctrl, CenterType2Ctrl, CenterTimingNowCtrl, CenterTimingTimerCtrl, CenterRepeatCheckCtrl] {
+            if (IsObject(ctrl))
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", "", "Str", "")
+        }
+        for ctrl in [CenterBtnLockSettingsCtrl, CenterPreset5Ctrl, CenterPreset15Ctrl, CenterPreset30Ctrl, CenterPreset60Ctrl, CenterBtnApplyCtrl, CenterBtnCancelTimerCtrl, CenterBtnCloseCtrl, CenterAuthBtnCtrl, CenterMinutesInputCtrl, CenterFocusWndChoiceCtrl, CenterAuthInputCtrl] {
+            if (IsObject(ctrl))
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
+        }
     }
 
     LockCenterGuiObj.OnEvent("Close", CloseLockCenterGui)
@@ -673,11 +704,22 @@ ShowLockCenterGUI() {
     UpdateLockCenterUIState()
 
     OnMessage(0x200, WM_MOUSEMOVE_LOCKCENTER)
-    LockCenterGuiObj.Show("w470 h" . totalH . " Center")
+    LockCenterGuiObj.Show("w478 h" . totalH . " Center")
     WinActivate("ahk_id " . hLockCenterGui)
+    SetWinDelay(prevWinDelay)
+    SetControlDelay(prevCtrlDelay)
 
     if (lockTimerActive && requireCodeForTimerEdit && !windowsLogonOnly && !centerEditUnlocked && IsObject(CenterAuthInputCtrl))
         CenterAuthInputCtrl.Focus()
+}
+
+AddLockCenterCard(guiObj, x, y, w, h, title, cardHex, borderHex, titleHex) {
+    cBorder := guiObj.AddProgress("x" . x . " y" . y . " w" . w . " h" . h . " Background" . borderHex . " c" . borderHex . " -Theme Disabled", 100)
+    cFill   := guiObj.AddProgress("x" . (x + 1) . " y" . (y + 1) . " w" . (w - 2) . " h" . (h - 2) . " Background" . cardHex . " c" . cardHex . " -Theme Disabled", 100)
+    guiObj.SetFont("s9.5 Bold c" . titleHex, "Segoe UI")
+    cTitle  := guiObj.AddText("x" . (x + 14) . " y" . (y + 8) . " w" . (w - 28) . " h20 +BackgroundTrans", title)
+    guiObj.SetFont("s9.5 Norm c" . titleHex, "Segoe UI")
+    return [cBorder, cFill, cTitle]
 }
 
 UpdateLockCenterDeviceStatusIcons(showIcons) {
@@ -751,6 +793,7 @@ UpdateLockCenterUIState() {
     global CenterBtnLockSettingsCtrl, CenterTimerGroupCtrl, CenterMinutesInputCtrl, CenterMinutesUpDownCtrl, CenterMinUnitTxtCtrl
     global CenterPreset5Ctrl, CenterPreset15Ctrl, CenterPreset30Ctrl, CenterPreset60Ctrl, CenterRepeatCheckCtrl
     global CenterFocusInfoGroupCtrl, CenterFocusSelectLblCtrl, CenterFocusWndChoiceCtrl, CenterFocusInfoTxtCtrl
+    global CenterTimerCardCtrls, CenterFocusCardCtrls
     global CenterBtnApplyCtrl, CenterBtnCancelTimerCtrl
 
     selType := CenterType2Ctrl.Value ? 2 : (CenterType1Ctrl.Value ? 1 : 0)
@@ -761,11 +804,19 @@ UpdateLockCenterUIState() {
 
     UpdateLockCenterDeviceStatusIcons(true)
 
-    for c in [CenterTimerGroupCtrl, CenterTimingNowCtrl, CenterTimingTimerCtrl, CenterMinutesInputCtrl, CenterMinutesUpDownCtrl, CenterMinUnitTxtCtrl, CenterPreset5Ctrl, CenterPreset15Ctrl, CenterPreset30Ctrl, CenterPreset60Ctrl, CenterRepeatCheckCtrl]
-        c.Visible := !isFocus
+    for c in [CenterTimingNowCtrl, CenterTimingTimerCtrl, CenterMinutesInputCtrl, CenterMinutesUpDownCtrl, CenterMinUnitTxtCtrl, CenterPreset5Ctrl, CenterPreset15Ctrl, CenterPreset30Ctrl, CenterPreset60Ctrl, CenterRepeatCheckCtrl]
+        if (IsObject(c))
+            c.Visible := !isFocus
+    for c in CenterTimerCardCtrls
+        if (IsObject(c))
+            c.Visible := !isFocus
 
-    for c in [CenterFocusInfoGroupCtrl, CenterFocusSelectLblCtrl, CenterFocusWndChoiceCtrl, CenterFocusInfoTxtCtrl]
-        c.Visible := isFocus
+    for c in [CenterFocusSelectLblCtrl, CenterFocusWndChoiceCtrl, CenterFocusInfoTxtCtrl]
+        if (IsObject(c))
+            c.Visible := isFocus
+    for c in CenterFocusCardCtrls
+        if (IsObject(c))
+            c.Visible := isFocus
 
     CenterType0Ctrl.Enabled := canEdit
     CenterType1Ctrl.Enabled := canEdit

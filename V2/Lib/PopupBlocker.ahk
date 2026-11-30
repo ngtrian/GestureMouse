@@ -734,7 +734,7 @@ StartPopupWindowPicker(mode := "editor") {
         try PopupRuleGuiObj.Hide()
     if (IsObject(PopupMgrGuiObj))
         try PopupMgrGuiObj.Hide()
-    if (mode = "quick" && IsObject(SettingsGui) && hSettingsGui && WinExist("ahk_id " . hSettingsGui))
+    if ((mode = "quick" || mode = "web") && IsObject(SettingsGui) && hSettingsGui && WinExist("ahk_id " . hSettingsGui))
         SettingsGui.Hide()
 
     hCross := DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr")
@@ -860,13 +860,11 @@ FinishPopupWindowPicker(confirmed) {
         }
     }
 
-    if (PopupPickerMode = "quick") {
-        if (IsObject(SettingsGui) && hSettingsGui && WinExist("ahk_id " . hSettingsGui))
-            SettingsGui.Show()
-        if (IsObject(PopupMgrGuiObj))
-            PopupMgrGuiObj.Show()
-        if (IsObject(pickedData))
-            OpenPopupRuleEditor(0, pickedData)
+    if (PopupPickerMode = "quick" || PopupPickerMode = "web") {
+        if (IsSet(OpenSettings) && OpenSettings is Func)
+            OpenSettings("utils")
+        if (IsSet(NotifyWebViewPopupPicked) && NotifyWebViewPopupPicked is Func)
+            NotifyWebViewPopupPicked(PopupPickerMode, pickedData)
         return
     }
 

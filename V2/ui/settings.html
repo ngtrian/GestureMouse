@@ -69,48 +69,48 @@
             <span id="quickTogglesTitle">Điều khiển nhanh</span>
           </div>
           <div class="quick-grid">
-            <label class="quick-tile">
+            <div class="quick-tile" data-target-tab="scroll">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameGesture">Cuộn &amp; Cử chỉ</span>
                 <span class="quick-tile-sub" id="qtSubGesture">Right-drag scroll</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtGesture" /><span class="slider"></span></label>
-            </label>
-            <label class="quick-tile">
+            </div>
+            <div class="quick-tile" data-target-tab="windows" data-target-card="chkMrEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameMr">Move &amp; Resize</span>
                 <span class="quick-tile-sub" id="qtSubMr">Alt/Win + Drag</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtMr" /><span class="slider"></span></label>
-            </label>
-            <label class="quick-tile">
+            </div>
+            <div class="quick-tile" data-target-tab="windows" data-target-card="chkAotEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameAot">Always On Top</span>
                 <span class="quick-tile-sub" id="qtSubAot">Pin windows</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtAot" /><span class="slider"></span></label>
-            </label>
-            <label class="quick-tile">
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkMicEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameMic">Microphone</span>
                 <span class="quick-tile-sub" id="qtSubMic">Mute / PTT</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtMic" /><span class="slider"></span></label>
-            </label>
-            <label class="quick-tile">
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkPopupEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNamePopup">Popup Blocker</span>
                 <span class="quick-tile-sub" id="qtSubPopup">Auto-close ads</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtPopup" /><span class="slider"></span></label>
-            </label>
-            <label class="quick-tile">
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkAwsEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameAws">App Switcher</span>
                 <span class="quick-tile-sub" id="qtSubAws">Same-app cycle</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtAws" /><span class="slider"></span></label>
-            </label>
+            </div>
           </div>
         </div>
 
@@ -290,7 +290,6 @@
               </div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickAotHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearAotHk" data-clear-hk="aot" title="Clear">&times;</button>
               </div>
             </div>
           </div>
@@ -322,7 +321,6 @@
               </div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickWinMinHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearWinMinHk" data-clear-hk="winMin" title="Clear">&times;</button>
               </div>
             </div>
             <div class="row">
@@ -332,7 +330,6 @@
               </div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickWinRestHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearWinRestHk" data-clear-hk="winRest" title="Clear">&times;</button>
               </div>
             </div>
           </div>
@@ -364,14 +361,12 @@
               <div><div class="row-label" data-i18n="AWS_FwdHotkeyLbl">Tiến:</div><div class="row-sub" id="lblAwsFwd">Alt + `</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickAwsFwd" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearAwsFwd" data-clear-hk="awsFwd" title="Clear">&times;</button>
               </div>
             </div>
             <div class="row">
               <div><div class="row-label" data-i18n="AWS_BackHotkeyLbl">Lùi:</div><div class="row-sub" id="lblAwsBack">Alt + Shift + `</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickAwsBack" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearAwsBack" data-clear-hk="awsBack" title="Clear">&times;</button>
               </div>
             </div>
           </div>
@@ -397,14 +392,12 @@
               <div><div class="row-label" data-i18n="Mic_ToggleHkLbl">Tắt/Bật mic:</div><div class="row-sub" id="lblMicToggle">Win + Alt + M</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickMicToggle" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearMicToggle" data-clear-hk="micToggle" title="Clear">&times;</button>
               </div>
             </div>
             <div class="row">
               <div><div class="row-label" data-i18n="Mic_PttHkLbl">Push-to-Talk:</div><div class="row-sub" id="lblMicPtt">RCtrl</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickMicPtt" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearMicPtt" data-clear-hk="micPtt" title="Clear">&times;</button>
               </div>
             </div>
             <div class="row">
@@ -463,7 +456,6 @@
               <div><div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div><div class="row-sub" id="lblScreenOffHk">Ctrl + Alt + O</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickScreenOff" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearScreenOff" data-clear-hk="screenOff" title="Clear">&times;</button>
               </div>
             </div>
           </div>
@@ -489,7 +481,6 @@
               <div><div class="row-label" data-i18n="Popup_PickHotkeyLbl">Phím chọn nhanh popup:</div><div class="row-sub" id="lblPopupPickHk">Ctrl + Alt + P</div></div>
               <div class="inline-controls">
                 <button class="btn" id="btnPickPopupHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-                <button class="btn btn-icon btn-clear-hk" id="btnClearPopupHk" data-clear-hk="popupPick" title="Clear">&times;</button>
               </div>
             </div>
           </div>
@@ -721,6 +712,212 @@
   </main>
 
   <div class="toast" id="saveToast"></div>
+
+  <!-- Modal: Đổi mã mở khóa -->
+  <div class="modal-backdrop hidden" id="modalUnlockCode">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title" data-i18n="Set_ChangeUnlockBtn">Đổi mã mở khóa</h3>
+        <button class="btn" id="btnCloseUnlockModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="inpUnlockNew" data-i18n="Unlock_PromptNew">Nhập mã mở khóa mới (ít nhất 3 ký tự):</label>
+          <input type="password" id="inpUnlockNew" autocomplete="off">
+        </div>
+        <div class="field-group">
+          <label for="inpUnlockConfirm" data-i18n="Unlock_PromptConfirm">Nhập lại mã mở khóa:</label>
+          <input type="password" id="inpUnlockConfirm" autocomplete="off">
+        </div>
+        <div class="form-error" id="errUnlockCode"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="btnCancelUnlockModal" type="button" data-i18n="LC_BtnCancel">Hủy</button>
+        <button class="btn btn-primary" id="btnSaveUnlockModal" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ứng dụng loại trừ -->
+  <div class="modal-backdrop hidden" id="modalExcludedApps">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h3 class="modal-title" id="excludedModalTitle">Ứng dụng loại trừ</h3>
+        <button class="btn" id="btnCloseExcludedModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-toolbar">
+          <select id="selRunningApps" style="flex:1;min-width:180px;"></select>
+          <button class="btn" id="btnRefreshRunningApps" type="button" title="Làm mới">↻</button>
+          <button class="btn btn-primary" id="btnAddRunningApp" type="button">+</button>
+        </div>
+        <div class="modal-toolbar">
+          <input type="text" id="inpManualExcluded" placeholder="notepad.exe...">
+          <button class="btn" id="btnAddManualExcluded" type="button" data-i18n="Ex_BtnAdd">Thêm</button>
+          <button class="btn" id="btnBrowseExcluded" type="button" data-i18n="Ex_BtnBrowse">Chọn file...</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th id="thExcludedProc">Ứng dụng (.exe)</th>
+                <th class="col-act"></th>
+              </tr>
+            </thead>
+            <tbody id="excludedAppsList"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quản lý Popup Blocker -->
+  <div class="modal-backdrop hidden" id="modalPopupBlocker">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" data-i18n="Popup_MgrTitle">Quản lý chặn Popup</h3>
+          <div class="row-sub" id="popupModalStats">0 rules • 0 blocked</div>
+        </div>
+        <button class="btn" id="btnClosePopupModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs" id="popupModalTabs">
+          <button class="modal-tab-btn active" data-pmtab="rules" type="button" id="pmTabRules">Quy tắc</button>
+          <button class="modal-tab-btn" data-pmtab="logs" type="button" id="pmTabLogs">Nhật ký</button>
+        </div>
+
+        <!-- View: Danh sách quy tắc -->
+        <div id="pmPaneRules">
+          <div class="modal-toolbar" style="margin-bottom:8px;">
+            <button class="btn btn-primary" id="btnPopupNewRule" type="button">+ Thêm mới</button>
+            <button class="btn" id="btnPopupPickWin" type="button">🎯 Chọn cửa sổ</button>
+            <button class="btn" id="btnPopupResetDefaults" type="button">Khôi phục mặc định</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-chk"></th>
+                  <th id="thPmRuleName">Quy tắc</th>
+                  <th id="thPmRuleProc">Tiến trình</th>
+                  <th id="thPmRuleAct">Hành động</th>
+                  <th class="col-act"></th>
+                </tr>
+              </thead>
+              <tbody id="popupRulesList"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- View: Nhật ký -->
+        <div id="pmPaneLogs" class="hidden">
+          <div class="modal-toolbar" style="margin-bottom:8px;justify-content:flex-end;">
+            <button class="btn" id="btnPopupClearLogs" type="button">Xóa nhật ký</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th id="thPmLogTime">Thời gian</th>
+                  <th id="thPmLogProc">Tiến trình</th>
+                  <th id="thPmLogTitle">Tiêu đề</th>
+                  <th id="thPmLogAct">Hành động</th>
+                </tr>
+              </thead>
+              <tbody id="popupLogsList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popover Modal: Thêm / Sửa quy tắc Popup Blocker -->
+  <div class="modal-backdrop hidden modal-top" id="modalPopupRuleEditor">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h3 class="modal-title" id="pmEditorTitle">Thêm / Sửa quy tắc</h3>
+        <button class="btn" id="btnClosePmEditor" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="field-group">
+            <label for="pmEdName">Tên quy tắc</label>
+            <input type="text" id="pmEdName">
+          </div>
+          <div class="field-group">
+            <label for="pmEdProc">Tiến trình (.exe) *</label>
+            <input type="text" id="pmEdProc" placeholder="app.exe">
+          </div>
+          <div class="field-group">
+            <label for="pmEdClass">Class cửa sổ</label>
+            <input type="text" id="pmEdClass">
+          </div>
+          <div class="field-group">
+            <label for="pmEdTitle">Tiêu đề chứa</label>
+            <input type="text" id="pmEdTitle">
+          </div>
+          <div class="field-group">
+            <label for="pmEdText">Nội dung chứa</label>
+            <input type="text" id="pmEdText">
+          </div>
+          <div class="field-group">
+            <label for="pmEdAction">Hành động</label>
+            <select id="pmEdAction">
+              <option value="Close">Close</option>
+              <option value="Hide">Hide</option>
+              <option value="Minimize">Minimize</option>
+              <option value="Click">Click Button</option>
+            </select>
+          </div>
+          <div class="field-group" id="pmEdBtnGroup">
+            <label for="pmEdButton">Nút bấm (nếu Click)</label>
+            <input type="text" id="pmEdButton" placeholder="Close, Cancel, OK...">
+          </div>
+          <div class="field-group" style="justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+              <input type="checkbox" id="pmEdEnabled" checked> Bật quy tắc này
+            </label>
+          </div>
+        </div>
+        <div class="form-error" id="pmEdError"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <button class="btn" id="btnPmEditorPick" type="button">🎯 Chọn cửa sổ</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="btnPmEditorCancel" type="button">Hủy</button>
+          <button class="btn btn-primary" id="btnPmEditorSave" type="button">Lưu quy tắc</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Đổi phím tắt -->
+  <div class="modal-backdrop hidden modal-top" id="modalHotkeyPicker">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="hkModalTitle">Đổi phím tắt</h3>
+        <button class="btn" id="btnCloseHkModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-sub" id="hkModalPrompt">Nhấn tổ hợp phím hoặc nút chuột mới (Esc để hủy)...</div>
+        <div class="hk-preview-box" id="hkModalPreview">...</div>
+        <div class="form-error" id="hkModalConflict" style="color:var(--warn);"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnHkModalReset" type="button" data-i18n="Mic_ResetBtn">Mặc định</button>
+          <button class="btn" id="btnHkModalClear" type="button">Bỏ gán</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnHkModalCancel" type="button" data-i18n="LC_BtnCancel">Hủy</button>
+          <button class="btn btn-primary" id="btnHkModalSave" type="button">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="settings.js"></script>
 </body>
