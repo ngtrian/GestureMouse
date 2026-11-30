@@ -31,7 +31,7 @@ InitBrightnessGui() {
     global BrightnessBarX, BrightnessBarW, BrightnessOsdDragging
     global BrightnessGdipModule, BrightnessGdipToken
 
-    if (!BrightnessPercent)
+    if (!IsSet(BrightnessPercent) || !BrightnessPercent)
         BrightnessPercent := 100
     Brightness := 0
     GuiOn := false
