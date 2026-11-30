@@ -24,6 +24,7 @@ FormatHotkeyText(hk) {
         "RShift", "Right Shift", "LShift", "Left Shift",
         "RAlt", "Right Alt", "LAlt", "Left Alt",
         "LWin", "Left Win", "RWin", "Right Win",
+        "Escape", "Esc",
         "Up", "↑", "Down", "↓", "Left", "←", "Right", "→"
     )
 
@@ -110,6 +111,10 @@ CheckHotkeyConflict(hk, excludeId := "") {
     if (excludeId != "winrestore" && IsSet(WinMinRestoreEnabled) && WinMinRestoreEnabled && IsSet(WinRestoreHotkey) && WinRestoreHotkey != "") {
         if (NormalizeHotkeyForCompare(WinRestoreHotkey) = norm)
             return hasL ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
+    }
+    if (excludeId != "lockCenter" && IsSet(LockCenterHotkey) && LockCenterHotkey != "") {
+        if (NormalizeHotkeyForCompare(LockCenterHotkey) = norm)
+            return hasL ? L("LC_Title") : "Lock Center"
     }
     return ""
 }
@@ -213,7 +218,7 @@ UpdateHpPreviewAndConflict() {
 
 SuspendAppHotkeysForPicker() {
     global AOTHotkey, MicMuteRegToggleHk, MicMuteRegPttDownHk, MicMuteRegPttUpHk, ScreenOffRegHk
-    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk, WinMinRegHk, WinRestRegHk
+    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk, WinMinRegHk, WinRestRegHk, LockCenterRegHk
     if (IsSet(AOTHotkey) && AOTHotkey != "")
         try Hotkey(AOTHotkey, , "Off")
     if (IsSet(MicMuteRegToggleHk) && MicMuteRegToggleHk != "")
@@ -232,6 +237,8 @@ SuspendAppHotkeysForPicker() {
         try Hotkey(WinMinRegHk, , "Off")
     if (IsSet(WinRestRegHk) && WinRestRegHk != "")
         try Hotkey(WinRestRegHk, , "Off")
+    if (IsSet(LockCenterRegHk) && LockCenterRegHk != "")
+        try Hotkey(LockCenterRegHk, , "Off")
 }
 
 RestoreAppHotkeysAfterPicker() {
@@ -245,6 +252,8 @@ RestoreAppHotkeysAfterPicker() {
         ApplyAppWindowSwitcherHotkeys()
     if (IsSet(ApplyMinimizeRestoreHotkeys) && ApplyMinimizeRestoreHotkeys is Func)
         ApplyMinimizeRestoreHotkeys()
+    if (IsSet(ApplyLockCenterHotkey) && ApplyLockCenterHotkey is Func)
+        ApplyLockCenterHotkey()
 }
 
 OnHpActivate(wParam, lParam, msg, hwnd) {

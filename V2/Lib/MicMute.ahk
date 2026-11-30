@@ -2,8 +2,8 @@
 #Requires AutoHotkey v2.0
 
 global MicMuteEnabled := 1
-global MicMuteHotkey := "#!m"
-global MicPttHotkey := "RCtrl"
+global MicMuteHotkey := "^!m"
+global MicPttHotkey := "CapsLock"
 global MicPttInvert := 1
 global MicMuteAllDevices := 1
 global MicTargetDeviceId := ""
@@ -16,6 +16,7 @@ global MicMuteRegToggleHk := ""
 global MicMuteRegPttDownHk := ""
 global MicMuteRegPttUpHk := ""
 global MicPttKeyHeld := false
+global MicPttCapsPressTick := 0
 global MicPttActionMode := ""
 global MicPttLastActionMode := ""
 global MicMutePendingRelease := false
@@ -43,8 +44,8 @@ InitMicMute() {
     global MicGdipModule, MicGdipToken
 
     MicMuteEnabled       := 1
-    MicMuteHotkey        := "#!m"
-    MicPttHotkey         := "RCtrl"
+    MicMuteHotkey        := "^!m"
+    MicPttHotkey         := "CapsLock"
     MicPttInvert         := 1
     MicMuteAllDevices    := 1
     MicTargetDeviceId    := ""
@@ -233,10 +234,11 @@ MicPttKeyUpHandler(*) {
 }
 
 HandleMicPttKeyDown() {
-    global MicMuteEnabled, MicPttInvert, MicPttKeyHeld, MicPttActionMode, MicPttLastActionMode, MicMutePendingRelease, MicMuteOsdEnabled
+    global MicMuteEnabled, MicPttInvert, MicPttKeyHeld, MicPttCapsPressTick, MicPttActionMode, MicPttLastActionMode, MicMutePendingRelease, MicMuteOsdEnabled
     if (!MicMuteEnabled || MicPttKeyHeld)
         return
     MicPttKeyHeld := true
+    MicPttCapsPressTick := A_TickCount
 
     if (MicMutePendingRelease) {
         SetTimer(MicMutePttReleaseTimer, 0)
@@ -267,11 +269,16 @@ HandleMicPttKeyDown() {
 }
 
 HandleMicPttKeyUp() {
-    global MicPttKeyHeld, MicPttActionMode, MicPttLastActionMode, MicMuteReleaseDelay, MicMutePendingRelease
+    global MicPttKeyHeld, MicPttCapsPressTick, MicPttHotkey, MicPttActionMode, MicPttLastActionMode, MicMuteReleaseDelay, MicMutePendingRelease
     if (!MicPttKeyHeld)
         return
     MicPttKeyHeld := false
     SetTimer(MicMuteWatchKeyUpTimer, 0)
+
+    ; Nếu Push-to-Talk dùng CapsLock: nhấn nhả nhanh (< 250ms) vẫn bật/tắt CapsLock bình thường
+    if (MicPttHotkey ~= "i)^CapsLock$" && (A_TickCount - MicPttCapsPressTick) < 250) {
+        try SetCapsLockState(!GetKeyState("CapsLock", "T"))
+    }
 
     MicPttLastActionMode := MicPttActionMode
     if (MicPttActionMode = "talk") {

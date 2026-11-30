@@ -28,12 +28,12 @@ A_MenuMaskKey := "vkE8"
 ;@Ahk2Exe-SetOrigFilename GestureMouse.exe
 ;@Ahk2Exe-SetDescription Ứng dụng hỗ trợ cử chỉ chuột
 ;@Ahk2Exe-SetCompanyName NGUYENTRIAN
-;@Ahk2Exe-SetVersion 1.1.0
+;@Ahk2Exe-SetVersion 1.2.0
 ;@Ahk2Exe-SetCopyright © 2026 NGUYENTRIAN. All rights reserved.
 
 ; Khai báo phiên bản ứng dụng (Nguồn chân lý duy nhất cho toàn bộ hệ thống)
-global AppVersion := "1.1.0"
-global AppReleaseDate := "03/11/2026"
+global AppVersion := "1.2.0"
+global AppReleaseDate := "30/11/2026"
 global AppGitHubRepo := "ngtrian/GestureMouse"
 
 ; Khai báo biến toàn cục

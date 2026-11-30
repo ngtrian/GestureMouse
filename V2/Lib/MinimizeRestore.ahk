@@ -6,7 +6,7 @@
 ; ========================================================
 InitMinimizeRestore() {
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey, WinMinRestoreTrackManual
-    global WinMinRegHk, WinRestRegHk, MinimizedWinStack, hMinWinEventHook, pMinWinEventCb
+    global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk, MinimizedWinStack, hMinWinEventHook, pMinWinEventCb
 
     WinMinRestoreEnabled     := 1
     WinMinimizeHotkey        := "#!Down" ; Mặc định: Win + Alt + ↓
@@ -14,6 +14,8 @@ InitMinimizeRestore() {
     WinMinRestoreTrackManual := 1
     WinMinRegHk              := ""
     WinRestRegHk             := ""
+    WinMinWheelRegHk         := ""
+    WinRestWheelRegHk        := ""
     MinimizedWinStack        := []
     hMinWinEventHook         := 0
     pMinWinEventCb           := 0
@@ -59,7 +61,7 @@ SaveMinimizeRestoreSettings() {
 ; ========================================================
 ApplyMinimizeRestoreHotkeys() {
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
-    global WinMinRegHk, WinRestRegHk
+    global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk
 
     if (WinMinRegHk != "") {
         try Hotkey(WinMinRegHk, WinMinimizeHotkeyHandler, "Off")
@@ -68,6 +70,14 @@ ApplyMinimizeRestoreHotkeys() {
     if (WinRestRegHk != "") {
         try Hotkey(WinRestRegHk, WinRestoreHotkeyHandler, "Off")
         WinRestRegHk := ""
+    }
+    if (WinMinWheelRegHk != "") {
+        try Hotkey(WinMinWheelRegHk, WinMinimizeHotkeyHandler, "Off")
+        WinMinWheelRegHk := ""
+    }
+    if (WinRestWheelRegHk != "") {
+        try Hotkey(WinRestWheelRegHk, WinRestoreHotkeyHandler, "Off")
+        WinRestWheelRegHk := ""
     }
 
     if (WinMinRestoreEnabled) {
@@ -82,6 +92,15 @@ ApplyMinimizeRestoreHotkeys() {
                 Hotkey(WinRestoreHotkey, WinRestoreHotkeyHandler, "On")
                 WinRestRegHk := WinRestoreHotkey
             }
+        }
+        ; Hỗ trợ thêm Win + Alt + WheelDown / WheelUp để thu nhỏ / phục hồi nhanh
+        try {
+            Hotkey("#!WheelDown", WinMinimizeHotkeyHandler, "On")
+            WinMinWheelRegHk := "#!WheelDown"
+        }
+        try {
+            Hotkey("#!WheelUp", WinRestoreHotkeyHandler, "On")
+            WinRestWheelRegHk := "#!WheelUp"
         }
     }
 }

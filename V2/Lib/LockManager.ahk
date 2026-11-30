@@ -87,6 +87,8 @@ global CenterFocusInfoGroupCtrl := "", CenterFocusSelectLblCtrl := "", CenterFoc
 global CenterAuthGroupCtrl := "", CenterAuthInputCtrl := "", CenterAuthBtnCtrl := ""
 global CenterTimerCardCtrls := [], CenterFocusCardCtrls := []
 global CenterBtnApplyCtrl := "", CenterBtnCancelTimerCtrl := "", CenterBtnCloseCtrl := ""
+global LockCenterHotkey := "^!l"
+global LockCenterRegHk := ""
 
 ; ========================================================
 ; KHỞI TẠO & ĐỌC CẤU HÌNH TỪ REGISTRY
@@ -95,14 +97,44 @@ InitLockManager() {
     LoadLockSettings()
     InitAutoLockTimer()
     ResumePendingRepeatIfNeeded()
-    try Hotkey("^!l", LockCenterHotkeyHandler, "On")
+    ApplyLockCenterHotkey()
     OnExit(LockCleanup)
 }
 
+ApplyLockCenterHotkey() {
+    global LockCenterHotkey, LockCenterRegHk
+    if (LockCenterRegHk != "") {
+        try Hotkey(LockCenterRegHk, LockCenterHotkeyHandler, "Off")
+        LockCenterRegHk := ""
+    }
+    if (LockCenterHotkey != "") {
+        try {
+            Hotkey(LockCenterHotkey, LockCenterHotkeyHandler, "On")
+            LockCenterRegHk := LockCenterHotkey
+        }
+    }
+}
+
+SaveLockCenterHotkey() {
+    global LockCenterHotkey
+    try RegWrite(LockCenterHotkey, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "LockCenterHotkey")
+}
+
 LockCenterHotkeyHandler(*) {
-    KeyWait("Ctrl")
-    KeyWait("Alt")
-    KeyWait("l")
+    global LockCenterHotkey
+    if (InStr(LockCenterHotkey, "^"))
+        KeyWait("Ctrl")
+    if (InStr(LockCenterHotkey, "!"))
+        KeyWait("Alt")
+    if (InStr(LockCenterHotkey, "+"))
+        KeyWait("Shift")
+    if (InStr(LockCenterHotkey, "#")) {
+        KeyWait("LWin")
+        KeyWait("RWin")
+    }
+    keyPart := RegExReplace(LockCenterHotkey, "^[*~$#!^+<>]+", "")
+    if (keyPart != "")
+        try KeyWait(keyPart)
     HandleLockCenterHotkey()
 }
 
@@ -113,8 +145,16 @@ LoadLockSettings() {
     global preventScreenOff, preventSleep, preventSleepUnlimited, preventSleepHours, preventSleepMinutes
     global requireCodeForTimerEdit, windowsLogonOnly, alwaysShowLockToast
     global centerLockType, centerUseTimer, centerTimerMinutes, centerRepeat
+    global LockCenterHotkey
 
     regPath := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+
+    try {
+        savedLcHk := RegRead(regPath, "LockCenterHotkey")
+        LockCenterHotkey := savedLcHk
+    } catch {
+        LockCenterHotkey := "^!l"
+    }
 
     lockKeyboardEnabled := RegReadInt(regPath, "LockKeyboard", 1)
     mouseLockEnabled    := RegReadInt(regPath, "mouseLockEnabled", 1)

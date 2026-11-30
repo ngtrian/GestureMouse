@@ -1,7 +1,37 @@
 ﻿#Requires AutoHotkey v2.0
 
-; Các phím tắt tiện ích (chỉ hoạt động khi bật Cử chỉ & Phím tắt)
-#HotIf GestureScrollEnabled
+global PastePlainEnabled       := 1
+global SysMuteEnabled          := 1
+global BrightnessHotkeyEnabled := 1
+global VolumeControlEnabled    := 1
+
+InitUtilityHotkeys() {
+    global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+    try {
+        v := RegRead(regKey, "PastePlainEnabled")
+        if (v != "")
+            PastePlainEnabled := v ? 1 : 0
+    }
+    try {
+        v := RegRead(regKey, "SysMuteEnabled")
+        if (v != "")
+            SysMuteEnabled := v ? 1 : 0
+    }
+    try {
+        v := RegRead(regKey, "BrightnessHotkeyEnabled")
+        if (v != "")
+            BrightnessHotkeyEnabled := v ? 1 : 0
+    }
+    try {
+        v := RegRead(regKey, "VolumeControlEnabled")
+        if (v != "")
+            VolumeControlEnabled := v ? 1 : 0
+    }
+}
+
+; Các phím tắt tiện ích (chỉ hoạt động khi bật Cử chỉ & Phím tắt + tùy chọn tương ứng)
+#HotIf (GestureScrollEnabled && PastePlainEnabled)
 
 ; Paste (dán) văn bản mà không định dạng, không có khoảng trắng, không có \r, \n
 $^+v:: {
@@ -14,6 +44,8 @@ $^+v:: {
     Sleep(50)                    ; Đợi ngắn
     A_Clipboard := ClipSaved     ; Khôi phục clipboard gốc
 }
+
+#HotIf (GestureScrollEnabled && SysMuteEnabled)
 
 ; Bật/tắt âm thanh hệ thống
 ^+m:: {

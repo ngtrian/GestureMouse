@@ -58,12 +58,12 @@ InitBrightnessGui() {
 ; ========================================================
 ; PHÍM TẮT TĂNG / GIẢM ĐỘ SÁNG (BƯỚC NHẢY 5%)
 ; ========================================================
-#HotIf GestureScrollEnabled
-; Phím F9: Giảm độ sáng 5%
-F9::SetBrightnessPercent(BrightnessPercent - 5)
+#HotIf (GestureScrollEnabled && BrightnessHotkeyEnabled)
+; Phím Alt + F1: Giảm độ sáng 5%
+!F1::SetBrightnessPercent(BrightnessPercent - 5)
 
-; Phím F10: Tăng độ sáng 5%
-F10::SetBrightnessPercent(BrightnessPercent + 5)
+; Phím Alt + F2: Tăng độ sáng 5%
+!F2::SetBrightnessPercent(BrightnessPercent + 5)
 
 #HotIf BrightnessOsdVisible && IsCursorOverBrightnessOsd()
 WheelUp::SetBrightnessPercent(BrightnessPercent + 5)

@@ -184,7 +184,8 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global MicMuteEnabled, MicMuteHotkey, MicPttHotkey, MicPttInvert, MicMuteReleaseDelay
     global MicMuteAllDevices, MicTargetDeviceId, MicMuteOsdEnabled, MicMuteOsdDuration, MicMuteBadgeEnabled, MicMuteBeepEnabled
     global ScreenOffEnabled, ScreenOffHotkey
-    global PopupBlockerEnabled, PopupPickHotkey
+    global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
+    global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
@@ -196,8 +197,8 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     priv := A_IsAdmin ? "admin" : (HasUIAccessOrAdmin() ? "uiaccess" : "standard")
     autoStart := IsAutoStartEnabled() ? "true" : "false"
     gestEnabled := GestureScrollEnabled ? "true" : "false"
-    ver := (IsSet(AppVersion) && AppVersion != "") ? AppVersion : "1.1.0"
-    relDate := (IsSet(AppReleaseDate) && AppReleaseDate != "") ? AppReleaseDate : "03/11/2026"
+    ver := (IsSet(AppVersion) && AppVersion != "") ? AppVersion : "1.2.0"
+    relDate := (IsSet(AppReleaseDate) && AppReleaseDate != "") ? AppReleaseDate : "30/11/2026"
     stringsProp := includeStrings ? ('"strings":' . GetLangJson() . ',') : ""
 
     aotHkTxt := (AOTHotkey != "") ? FormatAOTHotkeyText(AOTHotkey) : L("AOT_NoHotkey")
@@ -209,6 +210,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     micPttTxt := (MicPttHotkey != "") ? FormatMicHotkeyText(MicPttHotkey) : L("AOT_NoHotkey")
     screenOffTxt := (ScreenOffHotkey != "") ? FormatScreenOffHotkeyText(ScreenOffHotkey) : L("AOT_NoHotkey")
     popupPickTxt := (PopupPickHotkey != "") ? FormatPopupPickHotkeyText(PopupPickHotkey) : L("AOT_NoHotkey")
+    lockCenterTxt := (LockCenterHotkey != "") ? FormatHotkeyText(LockCenterHotkey) : L("AOT_NoHotkey")
     aotCount := IsObject(AOTPinnedWindows) ? AOTPinnedWindows.Count : 0
 
     micDevsProp := ""
@@ -270,6 +272,11 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"screenOffHotkey":"' . EscapeJsonStr(screenOffTxt) . '",'
             . '"popupEnabled":' . (PopupBlockerEnabled ? "true" : "false") . ','
             . '"popupPickHotkey":"' . EscapeJsonStr(popupPickTxt) . '",'
+            . '"pastePlainEnabled":' . (PastePlainEnabled ? "true" : "false") . ','
+            . '"sysMuteEnabled":' . (SysMuteEnabled ? "true" : "false") . ','
+            . '"brightnessHotkeyEnabled":' . (BrightnessHotkeyEnabled ? "true" : "false") . ','
+            . '"volumeControlEnabled":' . (VolumeControlEnabled ? "true" : "false") . ','
+            . '"lockCenterHotkey":"' . EscapeJsonStr(lockCenterTxt) . '",'
             . '"lockKeyboard":' . (lockKeyboardEnabled ? "true" : "false") . ','
             . '"lockMouse":' . (mouseLockEnabled ? "true" : "false") . ','
             . '"idleLockEnabled":' . (autoLockIdleEnabled ? "true" : "false") . ','
@@ -449,11 +456,11 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickMicToggleHotkey":
             global MicMuteHotkey
-            StartSettingsInlineHotkey("micToggle", MicMuteHotkey, "#!m", OnSaveMicToggleHk)
+            StartSettingsInlineHotkey("micToggle", MicMuteHotkey, "^!m", OnSaveMicToggleHk)
 
         case "pickMicPttHotkey":
             global MicPttHotkey
-            StartSettingsInlineHotkey("micPtt", MicPttHotkey, "RCtrl", OnSaveMicPttHk, true)
+            StartSettingsInlineHotkey("micPtt", MicPttHotkey, "CapsLock", OnSaveMicPttHk, true)
 
         case "setMicPttInvert":
             global MicPttInvert := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -509,7 +516,7 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickScreenOffHotkey":
             global ScreenOffHotkey
-            StartSettingsInlineHotkey("screenOff", ScreenOffHotkey, "^!o", OnSaveScreenOffHk)
+            StartSettingsInlineHotkey("screenOff", ScreenOffHotkey, "#Esc", OnSaveScreenOffHk)
 
         case "triggerScreenOff":
             TurnOffMonitor(false)
@@ -523,6 +530,25 @@ OnSettingsWebMessage(jsonStr) {
         case "pickPopupHotkey":
             global PopupPickHotkey
             StartSettingsInlineHotkey("popupPick", PopupPickHotkey, "^!p", OnSavePopupPickHk)
+
+        case "setPastePlainEnabled":
+            global PastePlainEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(PastePlainEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "PastePlainEnabled")
+
+        case "setSysMuteEnabled":
+            global SysMuteEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(SysMuteEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "SysMuteEnabled")
+
+        case "setBrightnessHotkeyEnabled":
+            global BrightnessHotkeyEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(BrightnessHotkeyEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "BrightnessHotkeyEnabled")
+
+        case "setVolumeControlEnabled":
+            global VolumeControlEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(VolumeControlEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "VolumeControlEnabled")
+
+        case "resetAllHotkeys":
+            ResetAllHotkeysToDefaults()
 
         case "cancelInlineHotkey":
             SetTimer(CancelInlineHotkeyCapture, -1)
@@ -751,6 +777,10 @@ OnSettingsWebMessage(jsonStr) {
         case "openLockCenter":
             OpenLockCenterFromUI(SettingsGui)
 
+        case "pickLockCenterHotkey":
+            global LockCenterHotkey
+            StartSettingsInlineHotkey("lockCenter", LockCenterHotkey, "^!l", OnSaveLockCenterHk)
+
         case "checkUpdates":
             CheckUpdates(false)
 
@@ -935,6 +965,58 @@ OnSavePopupPickHk(newHk) {
     PopupPickHotkey := newHk
     SavePopupBlockerSettings()
     ApplyPopupPickHotkey()
+    RebuildTrayMenu()
+    PushSettingsState()
+}
+
+OnSaveLockCenterHk(newHk) {
+    global LockCenterHotkey
+    LockCenterHotkey := newHk
+    SaveLockCenterHotkey()
+    ApplyLockCenterHotkey()
+    RebuildTrayMenu()
+    PushSettingsState()
+}
+
+ResetAllHotkeysToDefaults() {
+    global AOTHotkey, WinMinimizeHotkey, WinRestoreHotkey
+    global AppWinSwitchHotkey, AppWinSwitchBackHotkey
+    global MicMuteHotkey, MicPttHotkey, ScreenOffHotkey, PopupPickHotkey, LockCenterHotkey
+
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+
+    AOTHotkey := "^!t"
+    try RegWrite(AOTHotkey, "REG_SZ", regKey, "AOTHotkey")
+    ApplyAOTHotkey()
+
+    WinMinimizeHotkey := "#!Down"
+    WinRestoreHotkey := "#!Up"
+    SaveMinimizeRestoreSettings()
+    ApplyMinimizeRestoreHotkeys()
+
+    AppWinSwitchHotkey := "!vkC0"
+    AppWinSwitchBackHotkey := "!+vkC0"
+    try RegWrite(AppWinSwitchHotkey, "REG_SZ", regKey, "AppWinSwitchHotkey")
+    try RegWrite(AppWinSwitchBackHotkey, "REG_SZ", regKey, "AppWinSwitchBackHotkey")
+    ApplyAppWindowSwitcherHotkeys()
+
+    MicMuteHotkey := "^!m"
+    MicPttHotkey := "CapsLock"
+    SaveMicMuteSettings()
+    ApplyMicMuteHotkey()
+
+    ScreenOffHotkey := "#Esc"
+    SaveScreenOffSettings()
+    ApplyScreenOffHotkey()
+
+    PopupPickHotkey := "^!p"
+    SavePopupBlockerSettings()
+    ApplyPopupPickHotkey()
+
+    LockCenterHotkey := "^!l"
+    SaveLockCenterHotkey()
+    ApplyLockCenterHotkey()
+
     RebuildTrayMenu()
     PushSettingsState()
 }

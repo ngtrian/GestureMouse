@@ -15,6 +15,7 @@ InitMenu() {
     ; Khởi tạo ngôn ngữ và các module nền
     InitLanguage()
     InitGestureScroll()
+    InitUtilityHotkeys()
     InitExcludedApps()
     InitScreenOff()
     InitAlwaysOnTop()
@@ -131,7 +132,8 @@ RebuildTrayMenu() {
     A_TrayMenu.Add(menuGestureText, MenuActionToggleGesture)
     A_TrayMenu.Add()
     A_TrayMenu.Add(L("Tray_Settings"), MenuActionSettings)
-    A_TrayMenu.Add(L("Sub_LockCenter"), MenuActionLockCenter)
+    lockCenterMenuTxt := RegExReplace(L("Sub_LockCenter"), "\t.*$", "") . ((IsSet(LockCenterHotkey) && LockCenterHotkey != "") ? ("`t" . FormatHotkeyText(LockCenterHotkey)) : "")
+    A_TrayMenu.Add(lockCenterMenuTxt, MenuActionLockCenter)
 
     ; Mục Cài đặt vào hệ thống (chỉ hiển thị khi file .exe chưa nằm trong Program Files)
     isInstalledDir := (InStr(A_ScriptDir, "Program Files") > 0)
@@ -428,7 +430,7 @@ TrustEmbeddedCertificate(exePath) {
 CheckUpdates(silentIfLatest := false) {
     global AppVersion, AppGitHubRepo
     repo := (IsSet(AppGitHubRepo) && AppGitHubRepo != "") ? AppGitHubRepo : "ngtrian/GestureMouse"
-    currVer := (IsSet(AppVersion) && AppVersion != "") ? AppVersion : "1.1.0"
+    currVer := (IsSet(AppVersion) && AppVersion != "") ? AppVersion : "1.2.0"
     url := "https://api.github.com/repos/" . repo . "/releases/latest"
 
     try {

@@ -11,6 +11,8 @@
   --accent: #eab308;
   --accent-strong: #a16207;
   --accent-soft: rgba(234, 179, 8, 0.16);
+  --tile-active-bg: #edf1f7;
+  --tile-active-border: #b8c4d6;
   --ok: #15803d;
   --ok-soft: rgba(21, 128, 61, 0.13);
   --warn: #b45309;
@@ -33,6 +35,8 @@
     --accent: #facc15;
     --accent-strong: #eab308;
     --accent-soft: rgba(250, 204, 21, 0.14);
+    --tile-active-bg: #2a2f3a;
+    --tile-active-border: #4a5263;
     --ok: #4ade80;
     --ok-soft: rgba(74, 222, 128, 0.14);
     --warn: #fbbf24;
@@ -54,6 +58,8 @@
   --accent: #facc15;
   --accent-strong: #eab308;
   --accent-soft: rgba(250, 204, 21, 0.14);
+  --tile-active-bg: #2a2f3a;
+  --tile-active-border: #4a5263;
   --ok: #4ade80;
   --ok-soft: rgba(74, 222, 128, 0.14);
   --warn: #fbbf24;
@@ -465,8 +471,8 @@ select:focus, input[type="number"]:focus { border-color: var(--accent-strong); }
 
 .radio-card:hover { background: var(--card-hover); }
 .radio-card.selected {
-  border-color: var(--accent-strong);
-  background: var(--accent-soft);
+  border-color: var(--tile-active-border);
+  background: var(--tile-active-bg);
 }
 .radio-card input { margin: 0; accent-color: var(--accent-strong); flex-shrink: 0; }
 .radio-body { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -524,7 +530,7 @@ select:focus, input[type="number"]:focus { border-color: var(--accent-strong); }
 }
 
 .quick-tile:hover { background: var(--card-hover); border-color: var(--muted); }
-.quick-tile.active { border-color: var(--accent-strong); background: var(--accent-soft); }
+.quick-tile.active { border-color: var(--tile-active-border); background: var(--tile-active-bg); }
 .quick-tile-info { display: flex; flex-direction: column; min-width: 0; }
 .quick-tile-name { font-weight: 500; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quick-tile-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

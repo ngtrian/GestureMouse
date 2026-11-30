@@ -3,6 +3,7 @@ let strings = {};
 let currentTab = "general";
 let currentLang = "vi";
 let toastTimer = null;
+let latestState = {};
 
 const tabMeta = {
   general:   ["Set_HeaderGeneral", "Set_SubGeneral"],
@@ -176,6 +177,8 @@ function applyAboutLang() {
   setText("subTabBtnShortcuts", t("About_TabShortcuts", isEn ? "Shortcuts" : "Phím tắt"));
   setText("subTabBtnSystem", t("About_TabSystem", isEn ? "System & Tips" : "Hệ thống & Mẹo"));
 
+  renderAboutShortcuts();
+
   setHtml("aboutSystemContent", isEn ? `
     <div class="guide-box">
       <h4>System Permissions & Elevated Apps (UIPI)</h4>
@@ -235,9 +238,141 @@ function applyStrings() {
   setT("optThemeSystem", isEn ? "Follow Windows" : "Theo Windows");
   setT("optThemeLight", isEn ? "Light" : "Sáng (Light)");
   setT("optThemeDark", isEn ? "Dark" : "Tối (Dark)");
+  setT("lblWinWheelHint", isEn ? "Quick wheel minimize / restore" : "Cuộn chuột thu nhỏ / phục hồi nhanh");
+  setT("lblWinWheelSub", isEn ? "Win + Alt + Wheel Down (Minimize) / Wheel Up (Restore)" : "Win + Alt + Cuộn xuống (Thu nhỏ) / Cuộn lên (Phục hồi)");
+  setT("utilHotkeysTitle", isEn ? "Utility Shortcuts" : "Phím tắt tiện ích");
+  setT("subSysMute", isEn ? "Mute or unmute Windows master volume (Ctrl + Shift + M)" : "Tắt hoặc mở lại âm lượng tổng của Windows (Ctrl + Shift + M)");
+  setT("subBrightnessHk", isEn ? "Quickly decrease / increase screen brightness (Alt + F1 / Alt + F2)" : "Giảm / Tăng độ sáng màn hình nhanh (Alt + F1 / Alt + F2)");
+  setT("subVolumeCtrl", isEn ? "Win + Mouse Wheel, or scroll on Taskbar / screen edge" : "Win + Cuộn chuột, hoặc cuộn trên Taskbar / mép màn hình");
+  setT("btnResetAllHotkeys", isEn ? "Reset All Hotkeys" : "Khôi phục phím tắt mặc định");
+  setT("subWhitelistBtn", isEn ? "Allow specific keys or mouse actions while locked" : "Cho phép một số phím hoặc chuột hoạt động khi đang khóa");
+  setT("btnOpenWhitelist", isEn ? "Configure..." : "Cấu hình...");
+
+  // Modal: Hotkey Picker
+  setT("hkModalTitle", isEn ? "Change Hotkey" : "Đổi phím tắt");
+  setT("hkModalPrompt", isEn ? "Press a key combination or mouse button (Esc to cancel)..." : "Nhấn tổ hợp phím hoặc nút chuột mới (Esc để hủy)...");
+  setT("btnHkModalClear", isEn ? "Clear" : "Bỏ gán");
+
+  // Modal: Excluded Apps
+  setT("thExcludedProc", isEn ? "Application (.exe)" : "Ứng dụng (.exe)");
+  const btnRefApps = document.getElementById("btnRefreshRunningApps");
+  if (btnRefApps) btnRefApps.title = isEn ? "Refresh" : "Làm mới";
+
+  // Modal: Popup Blocker & Rule Editor
+  setT("pmTabRules", isEn ? "Rules" : "Quy tắc");
+  setT("pmTabLogs", isEn ? "Logs" : "Nhật ký");
+  setT("btnPopupNewRule", isEn ? "+ Add Rule" : "+ Thêm mới");
+  setT("btnPopupPickWin", isEn ? "🎯 Pick Window" : "🎯 Chọn cửa sổ");
+  setT("btnPopupResetDefaults", isEn ? "Restore Defaults" : "Khôi phục mặc định");
+  setT("btnPopupClearLogs", isEn ? "Clear Logs" : "Xóa nhật ký");
+  setT("thPmRuleName", isEn ? "Rule" : "Quy tắc");
+  setT("thPmRuleProc", isEn ? "Process" : "Tiến trình");
+  setT("thPmRuleAct", isEn ? "Action" : "Hành động");
+  setT("thPmLogTime", isEn ? "Time" : "Thời gian");
+  setT("thPmLogProc", isEn ? "Process" : "Tiến trình");
+  setT("thPmLogTitle", isEn ? "Title" : "Tiêu đề");
+  setT("thPmLogAct", isEn ? "Action" : "Hành động");
+  const setLabelFor = (forId, txt) => {
+    const lbl = document.querySelector(`label[for="${forId}"]`);
+    if (lbl) lbl.textContent = txt;
+  };
+  setLabelFor("pmEdName", isEn ? "Rule Name" : "Tên quy tắc");
+  setLabelFor("pmEdProc", isEn ? "Process (.exe) *" : "Tiến trình (.exe) *");
+  setLabelFor("pmEdClass", isEn ? "Window Class" : "Class cửa sổ");
+  setLabelFor("pmEdTitle", isEn ? "Title Contains" : "Tiêu đề chứa");
+  setLabelFor("pmEdText", isEn ? "Text Contains" : "Nội dung chứa");
+  setLabelFor("pmEdAction", isEn ? "Action" : "Hành động");
+  setLabelFor("pmEdButton", isEn ? "Button (if Click)" : "Nút bấm (nếu Click)");
+  const edEnLbl = document.getElementById("pmEdEnabled")?.parentElement;
+  if (edEnLbl && edEnLbl.lastChild) edEnLbl.lastChild.textContent = isEn ? " Enable this rule" : " Bật quy tắc này";
+  setT("btnPmEditorPick", isEn ? "🎯 Pick Window" : "🎯 Chọn cửa sổ");
+  setT("btnPmEditorCancel", isEn ? "Cancel" : "Hủy");
+  setT("btnPmEditorSave", isEn ? "Save Rule" : "Lưu quy tắc");
 
   applyAboutLang();
   applyTab(currentTab);
+}
+
+function renderAboutShortcuts() {
+  const list = document.getElementById("aboutShortcutsList");
+  if (!list) return;
+  const isEn = (currentLang === "en");
+  const st = latestState || {};
+  const emptyTxt = isEn ? "Not set" : "Chưa gán";
+  const fmt = (val, def) => (val && val !== emptyTxt) ? val : def;
+
+  const items = [
+    {
+      title: t("Set_PastePlain", isEn ? "Paste Plain Text" : "Dán văn bản thuần túy"),
+      desc: t("TT_PastePlain", isEn ? "Strips formatting, trims extra spaces & blank lines" : "Tự động xóa định dạng, khoảng trắng và dòng trống thừa"),
+      kbd: "Ctrl + Shift + V"
+    },
+    {
+      title: t("Set_Mute", isEn ? "System Mute / Unmute" : "Tắt/Bật âm thanh hệ thống"),
+      desc: isEn ? "Mute or unmute Windows master audio" : "Tắt hoặc mở lại âm lượng tổng của Windows",
+      kbd: "Ctrl + Shift + M"
+    },
+    {
+      title: t("Set_Brightness", isEn ? "Screen Brightness" : "Điều chỉnh độ sáng màn hình"),
+      desc: t("TT_13", isEn ? "Decrease / Increase screen brightness" : "Giảm / Tăng độ sáng màn hình nhanh"),
+      kbd: "Alt + F1 / Alt + F2"
+    },
+    {
+      title: t("Set_Volume", isEn ? "System Volume" : "Âm lượng hệ thống"),
+      desc: isEn ? "Win + Wheel, or scroll on Taskbar / screen edge" : "Win + Cuộn chuột, hoặc cuộn trên Taskbar / mép màn hình",
+      kbd: "Win + Wheel"
+    },
+    {
+      title: t("Set_GroupMoveResize", isEn ? "Move & Resize Windows" : "Di chuyển & Đổi kích thước cửa sổ"),
+      desc: t("MR_Desc", isEn ? "Hold modifier + drag left to move, right to resize" : "Giữ phím bổ trợ + kéo chuột trái để di chuyển, chuột phải để đổi kích thước"),
+      kbd: (st.mrModifier || "Alt") + " + Drag"
+    },
+    {
+      title: t("Set_GroupAOT", isEn ? "Always On Top" : "Ghim cửa sổ luôn trên cùng"),
+      desc: t("AOT_Desc", isEn ? "Pin/unpin the active window with an indicator border" : "Ghim/bỏ ghim cửa sổ hiện tại kèm viền nhận diện"),
+      kbd: fmt(st.aotHotkey, "Ctrl + Alt + T")
+    },
+    {
+      title: t("Set_GroupMinRestore", isEn ? "Minimize & Restore Window" : "Thu nhỏ & Phục hồi cửa sổ"),
+      desc: isEn ? "Minimize active window or restore last minimized (also Win + Alt + Wheel)" : "Thu nhỏ hoặc phục hồi cửa sổ gần nhất (hỗ trợ thêm Win + Alt + Wheel)",
+      kbd: `${fmt(st.winMinHotkey, "Win + Alt + ↓")} / ${fmt(st.winRestHotkey, "Win + Alt + ↑")}`
+    },
+    {
+      title: t("Set_GroupAppWinSwitch", isEn ? "App Window Switcher" : "Chuyển cửa sổ cùng ứng dụng"),
+      desc: isEn ? "Cycle between windows of the active application" : "Chuyển qua lại giữa các cửa sổ của cùng ứng dụng đang mở",
+      kbd: fmt(st.awsFwdHotkey, "Alt + `")
+    },
+    {
+      title: t("Set_GroupMic", isEn ? "Microphone (Mute & Push-to-Talk)" : "Microphone (Tắt/Bật & Push-to-Talk)"),
+      desc: isEn ? "Toggle mic mute or hold Push-to-Talk key" : "Tắt/bật micro nhanh hoặc giữ phím để nói",
+      kbd: `${fmt(st.micToggleHotkey, "Ctrl + Alt + M")} / ${fmt(st.micPttHotkey, "CapsLock")}`
+    },
+    {
+      title: t("Set_GroupScreenOff", isEn ? "Quick Screen Off" : "Tắt màn hình nhanh"),
+      desc: t("ScreenOff_Desc", isEn ? "Turn off monitor signal immediately" : "Tắt tín hiệu màn hình ngay lập tức"),
+      kbd: fmt(st.screenOffHotkey, "Win + Esc")
+    },
+    {
+      title: t("Set_GroupPopupBlocker", isEn ? "Popup Blocker Inspect" : "Chặn Popup (Chọn cửa sổ)"),
+      desc: isEn ? "Pick a popup window to create an auto-close rule" : "Chọn nhanh cửa sổ popup để tạo quy tắc tự động đóng",
+      kbd: fmt(st.popupPickHotkey, "Ctrl + Alt + P")
+    },
+    {
+      title: t("Set_GroupLock", isEn ? "Lock Keyboard & Mouse" : "Khóa bàn phím & chuột"),
+      desc: t("TT_14", isEn ? "Open Lock Center / Lock input devices" : "Mở Trung tâm Khóa / Khóa thiết bị nhập liệu"),
+      kbd: fmt(st.lockCenterHotkey, "Ctrl + Alt + L")
+    }
+  ];
+
+  list.innerHTML = items.map(it => `
+    <div class="guide-item">
+      <div>
+        <div class="guide-item-title">${it.title}</div>
+        <div class="guide-item-desc">${it.desc}</div>
+      </div>
+      <span class="kbd-pill">${it.kbd}</span>
+    </div>
+  `).join("");
 }
 
 function applyState(data) {
@@ -258,6 +393,7 @@ function applyState(data) {
   }
 
   const st = data.state || {};
+  latestState = st;
   document.getElementById("chkAutoStart").checked = !!st.autoStart;
   document.getElementById("chkGestureEnabled").checked = !!st.gestureEnabled;
 
@@ -352,6 +488,12 @@ function applyState(data) {
   renderHotkeyPills("lblScreenOffHk", st.screenOffHotkey, "btnClearScreenOff");
   document.getElementById("chkPopupEnabled").checked = !!st.popupEnabled;
   renderHotkeyPills("lblPopupPickHk", st.popupPickHotkey, "btnClearPopupHk");
+  document.getElementById("chkPastePlain").checked = (st.pastePlainEnabled !== undefined) ? !!st.pastePlainEnabled : true;
+  document.getElementById("chkSysMute").checked = (st.sysMuteEnabled !== undefined) ? !!st.sysMuteEnabled : true;
+  document.getElementById("chkBrightnessHk").checked = (st.brightnessHotkeyEnabled !== undefined) ? !!st.brightnessHotkeyEnabled : true;
+  document.getElementById("chkVolumeCtrl").checked = (st.volumeControlEnabled !== undefined) ? !!st.volumeControlEnabled : true;
+  renderHotkeyPills("lblLockCenterHk", st.lockCenterHotkey, "");
+  renderAboutShortcuts();
 
   document.getElementById("chkLockKB").checked = !!st.lockKeyboard;
   document.getElementById("chkLockMouse").checked = !!st.lockMouse;
@@ -396,8 +538,9 @@ const HOTKEY_BTN_MAP = {
   awsBack:   { btnId: "btnPickAwsBack",   action: "pickAwsBackHotkey" },
   micToggle: { btnId: "btnPickMicToggle", action: "pickMicToggleHotkey" },
   micPtt:    { btnId: "btnPickMicPtt",    action: "pickMicPttHotkey" },
-  screenOff: { btnId: "btnPickScreenOff", action: "pickScreenOffHotkey" },
-  popupPick: { btnId: "btnPickPopupHk",   action: "pickPopupHotkey" }
+  screenOff:  { btnId: "btnPickScreenOff",    action: "pickScreenOffHotkey" },
+  popupPick:  { btnId: "btnPickPopupHk",      action: "pickPopupHotkey" },
+  lockCenter: { btnId: "btnPickLockCenterHk", action: "pickLockCenterHotkey" }
 };
 
 function startInlineHotkey(id) {
@@ -587,6 +730,24 @@ document.querySelectorAll('input[name="scrollStyle"]').forEach(r => {
   });
 });
 document.getElementById("btnExcludedApps").addEventListener("click", () => openExcludedModal("Gesture"));
+document.getElementById("btnResetAllHotkeys").addEventListener("click", () => {
+  const msg = currentLang === "en"
+    ? "Reset all customizable hotkeys back to their default values?"
+    : "Khôi phục toàn bộ phím tắt tùy chỉnh về giá trị mặc định?";
+  if (!confirm(msg)) return;
+  post({ action: "resetAllHotkeys" });
+  showToast(currentLang === "en" ? "✓ Hotkeys reset to defaults" : "✓ Đã khôi phục phím tắt mặc định");
+});
+const modalWhitelist = document.getElementById("modalWhitelist");
+const closeWhitelistModal = () => modalWhitelist?.classList.add("hidden");
+document.getElementById("btnOpenWhitelist")?.addEventListener("click", () => modalWhitelist?.classList.remove("hidden"));
+document.getElementById("btnCloseWhitelistModal")?.addEventListener("click", closeWhitelistModal);
+document.getElementById("btnDoneWhitelistModal")?.addEventListener("click", closeWhitelistModal);
+modalWhitelist?.addEventListener("click", (e) => { if (e.target === modalWhitelist) closeWhitelistModal(); });
+document.getElementById("chkPastePlain").addEventListener("change", (e) => sendChange({ action: "setPastePlainEnabled", value: e.target.checked }));
+document.getElementById("chkSysMute").addEventListener("change", (e) => sendChange({ action: "setSysMuteEnabled", value: e.target.checked }));
+document.getElementById("chkBrightnessHk").addEventListener("change", (e) => sendChange({ action: "setBrightnessHotkeyEnabled", value: e.target.checked }));
+document.getElementById("chkVolumeCtrl").addEventListener("change", (e) => sendChange({ action: "setVolumeControlEnabled", value: e.target.checked }));
 document.getElementById("chkMrEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setMoveResizeEnabled", value: e.target.checked }); });
 document.getElementById("selMrMod").addEventListener("change", (e) => sendChange({ action: "setMoveResizeModifier", value: e.target.value }));
 document.getElementById("chkMrGameMode").addEventListener("change", (e) => sendChange({ action: "setMoveResizeGameMode", value: e.target.checked }));
@@ -630,6 +791,7 @@ document.getElementById("btnPickPopupHk").addEventListener("click", () => startI
 document.getElementById("btnOpenPopupMgr").addEventListener("click", openPopupModal);
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
+document.getElementById("btnPickLockCenterHk").addEventListener("click", () => startInlineHotkey("lockCenter"));
 document.getElementById("chkLockKB").addEventListener("change", (e) => sendChange({ action: "setLockKeyboard", value: e.target.checked }));
 document.getElementById("chkLockMouse").addEventListener("change", (e) => sendChange({ action: "setLockMouse", value: e.target.checked }));
 document.getElementById("chkAlwaysToast").addEventListener("change", (e) => sendChange({ action: "setAlwaysShowLockToast", value: e.target.checked }));
@@ -1072,6 +1234,6 @@ document.getElementById("btnCheckUpdate").addEventListener("click", () => post({
 document.getElementById("btnDonate").addEventListener("click", () => post({ action: "openExternal", url: "https://paypal.me/nguyentrian87" }));
 document.getElementById("btnGithub").addEventListener("click", () => post({ action: "openExternal", url: "https://github.com/ngtrian/GestureMouse" }));
 document.getElementById("btnEmail").addEventListener("click", () => post({ action: "openExternal", url: "mailto:nguyentrian87@gmail.com" }));
-document.getElementById("btnClose").addEventListener("click", () => post({ action: "closeSettings" }));
+document.getElementById("btnClose")?.addEventListener("click", () => post({ action: "closeSettings" }));
 
 post({ action: "ready" });

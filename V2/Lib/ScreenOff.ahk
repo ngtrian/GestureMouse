@@ -8,7 +8,7 @@ InitScreenOff() {
     global ScreenOffEnabled, ScreenOffHotkey, ScreenOffRegHk
 
     ScreenOffEnabled := 1
-    ScreenOffHotkey  := "#!s" ; Mặc định: Win + Alt + S
+    ScreenOffHotkey  := "#Esc" ; Mặc định: Win + Esc
     ScreenOffRegHk   := ""
 
     LoadScreenOffSettings()

@@ -134,6 +134,8 @@ CanMoveResize(reqMod) {
         return false
     if (reqMod = "Alt" && MR_AltTabSession)
         return false
+    if (IsSet(AppWinSwitchActive) && AppWinSwitchActive)
+        return false
     if (IsAltTabActive())
         return false
     if (MoveResizeDisableGameMode && IsWindowsGameModeActive())
@@ -141,6 +143,8 @@ CanMoveResize(reqMod) {
     if (IsSet(IsMoveResizeAppExcluded) && IsMoveResizeAppExcluded())
         return false
     MouseGetPos(, , &hoverHwnd)
+    if ((IsSet(hAppWinSwitchGui) && hoverHwnd = hAppWinSwitchGui) || (IsSet(hAppWinSwitchViewGui) && hoverHwnd = hAppWinSwitchViewGui))
+        return false
     if (IsSystemShellWindow(hoverHwnd))
         return false
     return true
