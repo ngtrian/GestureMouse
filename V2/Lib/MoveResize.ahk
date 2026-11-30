@@ -469,12 +469,14 @@ ShowOrUpdateMoveResizeOSD(winX, winY, winW, winH, mouseX, mouseY) {
     centerX := winX + (winW // 2)
     centerY := winY + (winH // 2)
     GetMonitorWorkAreaAtPoint(centerX, centerY, &mLeft, &mTop, &mRight, &mBottom)
-    osdX := Round(centerX - osdW / 2)
-    osdY := Round(centerY - osdH / 2)
-    if (osdX + osdW > mRight - 4)
-        osdX := mRight - osdW - 4
-    if (osdY + osdH > mBottom - 4)
-        osdY := mBottom - osdH - 4
+    scale := A_ScreenDPI / 96.0
+    realW := Round(osdW * scale), realH := Round(osdH * scale)
+    osdX := Round(centerX - realW / 2)
+    osdY := Round(centerY - realH / 2)
+    if (osdX + realW > mRight - 4)
+        osdX := mRight - realW - 4
+    if (osdY + realH > mBottom - 4)
+        osdY := mBottom - realH - 4
     if (osdX < mLeft + 4)
         osdX := mLeft + 4
     if (osdY < mTop + 4)

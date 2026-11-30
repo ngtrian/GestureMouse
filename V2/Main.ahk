@@ -686,41 +686,51 @@ ShowGestureHint(Gesture) {
     Gesture := CleanGesture(Gesture)
 
     static hintImages := Map("L", "L", "LD", "LD", "LU", "LU", "R", "R", "RD", "RD", "RU", "RU")
+    scale := A_ScreenDPI / 96.0
+    GuiWidth := Round(160 * scale)
+    GuiHeight := Round(140 * scale)
+    iconSize := Round(64 * scale)
+    iconX := Round((GuiWidth - iconSize) / 2)
+    iconY := Round(12 * scale)
+    textX := Round(10 * scale)
+    textW := GuiWidth - Round(20 * scale)
+    textH := Round(48 * scale)
+    textYValid := Round(80 * scale)
+    textYInvalid := Round((GuiHeight - textH) / 2)
+    cornerR := Round(40 * scale)
+
     ImageKey := hintImages.Has(Gesture) ? hintImages[Gesture] : ""
     hIcon := (ImageKey != "" && IconHandles.Has(ImageKey)) ? IconHandles[ImageKey] : ""
     CurrentText := GetGestureHintText(Gesture)
 
-    if (IsGestureHintVisible && MainHwnd && IsObject(GestureHintGui)) {
-        if (ImageKey != "" && CurrentText != "") {
-            GestureIconCtrl.Visible := true
-            GestureIconCtrl.Value := A_IsCompiled ? ("HICON:*" . hIcon) : hIcon
-            GestureTextCtrl.Value := CurrentText
-        } else {
-            GestureIconCtrl.Visible := false
-            GestureTextCtrl.Value := L("Hint_Invalid")
-            GestureTextCtrl.Move(10, 30, 130, 80)
-        }
-    } else {
-        GuiWidth := 150, GuiHeight := 140
-        CenterX := (A_ScreenWidth - GuiWidth) / 2
-        CenterY := (A_ScreenHeight - GuiHeight) / 2
-
-        GestureHintGui := Gui("+AlwaysOnTop -Caption +E0x08000000")
+    if (!IsObject(GestureHintGui) || !MainHwnd || !DllCall("IsWindow", "Ptr", MainHwnd)) {
+        GestureHintGui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000")
         MainHwnd := GestureHintGui.Hwnd
         GestureHintGui.BackColor := "010101"
         GestureHintGui.SetFont("s12 Bold", "Arial")
         WinSetTransparent(220, MainHwnd)
 
-        if (ImageKey != "" && CurrentText != "") {
-            iconVal := A_IsCompiled ? ("HICON:*" . hIcon) : hIcon
-            GestureIconCtrl := GestureHintGui.AddPicture("w64 h64 x43 y10", iconVal)
-            GestureTextCtrl := GestureHintGui.AddText("cFFFFFF x10 y80 w130 h50 Center", CurrentText)
-        } else {
-            GestureIconCtrl := GestureHintGui.AddPicture("w64 h64 x43 y10 Hidden")
-            GestureTextCtrl := GestureHintGui.AddText("cFFFFFF x10 y50 w130 h50 Center", L("Hint_Invalid"))
-        }
+        GestureIconCtrl := GestureHintGui.AddPicture("w" . iconSize . " h" . iconSize . " x" . iconX . " y" . iconY . " Hidden")
+        GestureTextCtrl := GestureHintGui.AddText("cFFFFFF x" . textX . " y" . textYValid . " w" . textW . " h" . textH . " Center", "")
+        WinSetRegion("0-0 w" . GuiWidth . " h" . GuiHeight . " R" . cornerR . "-" . cornerR, MainHwnd)
+        IsGestureHintVisible := 0
+    }
 
-        WinSetRegion("0-0 w150 h140 R45-45", MainHwnd)
+    if (ImageKey != "" && CurrentText != "") {
+        GestureIconCtrl.Value := A_IsCompiled ? ("HICON:*" . hIcon) : hIcon
+        GestureIconCtrl.Move(iconX, iconY, iconSize, iconSize)
+        GestureIconCtrl.Visible := true
+        GestureTextCtrl.Move(textX, textYValid, textW, textH)
+        GestureTextCtrl.Value := CurrentText
+    } else {
+        GestureIconCtrl.Visible := false
+        GestureTextCtrl.Move(textX, textYInvalid, textW, textH)
+        GestureTextCtrl.Value := L("Hint_Invalid")
+    }
+
+    if (!IsGestureHintVisible) {
+        CenterX := Round((A_ScreenWidth - GuiWidth) / 2)
+        CenterY := Round((A_ScreenHeight - GuiHeight) / 2)
         GestureHintGui.Show("x" . CenterX . " y" . CenterY . " w" . GuiWidth . " h" . GuiHeight . " NoActivate")
         IsGestureHintVisible := 1
     }

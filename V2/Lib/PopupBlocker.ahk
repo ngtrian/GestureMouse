@@ -782,7 +782,7 @@ ShowPopupPickHighlightFrame(x, y, w, h) {
     global PopupPickFrameGuiObj, hPopupPickFrame, PopupLastFrameW, PopupLastFrameH
     b := 3
     if (!IsObject(PopupPickFrameGuiObj) || !hPopupPickFrame || !WinExist("ahk_id " . hPopupPickFrame)) {
-        PopupPickFrameGuiObj := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20")
+        PopupPickFrameGuiObj := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x20")
         hPopupPickFrame := PopupPickFrameGuiObj.Hwnd
         PopupPickFrameGuiObj.BackColor := "FF5722"
         PopupLastFrameW := 0
