@@ -1,34 +1,20 @@
-﻿; AlwaysOnTop.ahk - Quản lý tính năng ghim cửa sổ luôn nổi (Always On Top) kèm viền GDI+ bo góc (AutoHotkey v2)
-#Requires AutoHotkey v2.0
-
-global AOTEnabled := 1
-global AOTHotkey := "^!t"
-global AOTBorderEnabled := 1
-global AOTBorderAlpha := 165
-global AOTBorderThickness := 1.3
-global AOTPinnedWindows := Map()
-global AOTBorderHwnds := Map()
-global AOTWinEventHooks := []
-global AOTWinEventCallback := 0
-global AOTGdipModule := 0
-global AOTGdipToken := 0
-global AOTLastSyncTick := 0
-global AOTSyncPending := false
-global AOTCachedAccentRgb := -1
+﻿; AlwaysOnTop.ahk - Quản lý tính năng ghim cửa sổ luôn nổi (Always On Top) kèm viền GDI+ bo góc
+#NoEnv
 
 ; Khởi tạo module Always On Top
 InitAlwaysOnTop() {
     global AOTEnabled, AOTHotkey, AOTBorderEnabled, AOTBorderAlpha, AOTBorderThickness
-    global AOTPinnedWindows, AOTBorderHwnds, AOTWinEventHooks, AOTWinEventCallback
-    global AOTGdipModule, AOTGdipToken, AOTLastSyncTick, AOTSyncPending, AOTCachedAccentRgb
+    global AOTPinnedWindows, AOTGuiCounter, AOTWinEventHooks, AOTWinEventCallback
+    global AOTGdipModule, AOTGdipToken, AOTLastSyncTick, AOTSyncPending, AOTCachedAccentRgb, AOTBorderHwnds
 
     AOTEnabled := 1
-    AOTHotkey := "^!t"
+    AOTHotkey := "^!t" ; Mặc định: Ctrl + Alt + T
     AOTBorderEnabled := 1
-    AOTBorderAlpha := 165
-    AOTBorderThickness := 1.3
-    AOTPinnedWindows := Map()
-    AOTBorderHwnds := Map()
+    AOTBorderAlpha := 165 ; Độ mờ dịu (~65% opacity) cho nét vẽ 1px khử răng cưa
+    AOTBorderThickness := 1.3 ; Viền siêu mảnh ~1px
+    AOTPinnedWindows := {}
+    AOTBorderHwnds := {}
+    AOTGuiCounter := 0
     AOTWinEventHooks := []
     AOTWinEventCallback := 0
     AOTGdipModule := 0
@@ -36,45 +22,41 @@ InitAlwaysOnTop() {
     AOTLastSyncTick := 0
     AOTSyncPending := false
     AOTCachedAccentRgb := ReadWindowsAccentRgb()
+    OnMessage(0x0320, "OnAOTDwmColorChanged") ; WM_DWMCOLORIZATIONCOLORCHANGED
 
-    OnMessage(0x0320, OnAOTDwmColorChanged) ; WM_DWMCOLORIZATIONCOLORCHANGED
+    RegRead, valEnabled, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, AOTEnabled
+    if (!ErrorLevel && valEnabled != "")
+        AOTEnabled := valEnabled ? 1 : 0
 
-    try {
-        valEnabled := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTEnabled")
-        if (valEnabled != "")
-            AOTEnabled := valEnabled ? 1 : 0
-    }
-    try {
-        valHotkey := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTHotkey")
-        if (valHotkey != "")
-            AOTHotkey := valHotkey
-    }
-    try {
-        valBorder := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTBorderEnabled")
-        if (valBorder != "")
-            AOTBorderEnabled := valBorder ? 1 : 0
-    }
+    RegRead, valHotkey, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, AOTHotkey
+    if (!ErrorLevel && valHotkey != "")
+        AOTHotkey := valHotkey
+
+    RegRead, valBorder, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, AOTBorderEnabled
+    if (!ErrorLevel && valBorder != "")
+        AOTBorderEnabled := valBorder ? 1 : 0
 
     ApplyAOTHotkey()
-    OnMessage(0x0003, OnAOTOwnGuiMove) ; WM_MOVE
-    OnMessage(0x0232, OnAOTOwnGuiExitSizeMove) ; WM_EXITSIZEMOVE
-    OnExit(CleanupAlwaysOnTop)
+    OnMessage(0x0003, "OnAOTOwnGuiMove") ; WM_MOVE: bám viền tức thì cho GUI nội bộ (như Settings) khi được ghim
+    OnMessage(0x0232, "OnAOTOwnGuiExitSizeMove") ; WM_EXITSIZEMOVE: đồng bộ lại vùng cắt khi thả chuột sau khi kéo GUI nội bộ
+    OnExit("CleanupAlwaysOnTop")
 }
 
 OnAOTOwnGuiMove(wParam, lParam, msg, hwnd) {
     global AOTPinnedWindows
-    hwnd := Integer(hwnd)
-    if (AOTPinnedWindows.Has(hwnd))
+    hwnd := hwnd + 0
+    if (AOTPinnedWindows.HasKey(hwnd))
         TryFastMoveAOTBorder(hwnd)
 }
 
 OnAOTOwnGuiExitSizeMove(wParam, lParam, msg, hwnd) {
     global AOTPinnedWindows
-    hwnd := Integer(hwnd)
-    if (AOTPinnedWindows.Has(hwnd))
+    hwnd := hwnd + 0
+    if (AOTPinnedWindows.HasKey(hwnd))
         ScheduleAOTSync(15)
 }
 
+; Lấy màu Accent từ cache (tự cập nhật khi Windows đổi màu Accent qua WM_DWMCOLORIZATIONCOLORCHANGED)
 GetWindowsAccentRgb() {
     global AOTCachedAccentRgb
     if (AOTCachedAccentRgb < 0)
@@ -82,37 +64,33 @@ GetWindowsAccentRgb() {
     return AOTCachedAccentRgb
 }
 
-OnAOTDwmColorChanged(wParam, lParam, msg, hwnd) {
+OnAOTDwmColorChanged(wParam, lParam) {
     global AOTCachedAccentRgb, AOTPinnedWindows
     AOTCachedAccentRgb := ReadWindowsAccentRgb()
-    if (AOTPinnedWindows.Count > 0)
+    if (AOTPinnedWindows.Count())
         ScheduleAOTSync(30)
 }
 
 ReadWindowsAccentRgb() {
-    try {
-        accentAbgr := RegRead("HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor")
-        if (accentAbgr != "") {
-            accentAbgr := Integer(accentAbgr)
-            r := accentAbgr & 0xFF
-            g := (accentAbgr >> 8) & 0xFF
-            b := (accentAbgr >> 16) & 0xFF
-            return (r << 16) | (g << 8) | b
-        }
+    RegRead, accentAbgr, HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM, AccentColor
+    if (!ErrorLevel && accentAbgr != "") {
+        r := accentAbgr & 0xFF
+        g := (accentAbgr >> 8) & 0xFF
+        b := (accentAbgr >> 16) & 0xFF
+        return (r << 16) | (g << 8) | b
     }
-    try {
-        colorArgb := RegRead("HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "ColorizationColor")
-        if (colorArgb != "")
-            return Integer(colorArgb) & 0xFFFFFF
-    }
+    RegRead, colorArgb, HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM, ColorizationColor
+    if (!ErrorLevel && colorArgb != "")
+        return colorArgb & 0xFFFFFF
     return 0xFFB900
 }
 
+; Khởi tạo/giải phóng phiên GDI+ dùng cho vẽ viền bo góc
 EnsureAOTGdip() {
     global AOTGdipModule, AOTGdipToken
     if (AOTGdipToken)
         return true
-    return GdipBeginSession(&AOTGdipModule, &AOTGdipToken)
+    return GdipBeginSession(AOTGdipModule, AOTGdipToken)
 }
 
 ReleaseAOTGdip() {
@@ -124,28 +102,31 @@ ReleaseAOTGdip() {
     }
 }
 
+; Đăng ký hoặc hủy đăng ký phím tắt Always On Top
 ApplyAOTHotkey() {
-    global AllHotkeysEnabled, AOTEnabled, AOTHotkey
+    global AOTEnabled, AOTHotkey
     static registeredHotkey := ""
 
     if (registeredHotkey != "") {
-        try Hotkey(registeredHotkey, ToggleAlwaysOnTopHotkey, "Off")
+        try Hotkey, %registeredHotkey%, ToggleAlwaysOnTopLabel, Off
         registeredHotkey := ""
     }
 
-    if (AllHotkeysEnabled && AOTEnabled && AOTHotkey != "") {
+    if (AOTEnabled && AOTHotkey != "") {
         try {
-            Hotkey(AOTHotkey, ToggleAlwaysOnTopHotkey, "On")
+            Hotkey, %AOTHotkey%, ToggleAlwaysOnTopLabel, On
             registeredHotkey := AOTHotkey
         }
     }
 }
 
-ToggleAlwaysOnTopHotkey(*) {
-    Send("{Blind}{vkE8}")
+ToggleAlwaysOnTopLabel:
+    ; Gửi phím nhả {Blind}{vkE8} để triệt tiêu việc Windows kích hoạt thanh menu (Alt key menu activation)
+    Send, {Blind}{vkE8}
     ToggleAlwaysOnTop()
-}
+return
 
+; Bật/Tắt ghim Always On Top cho cửa sổ đang active (hoặc hWnd chỉ định)
 ToggleAlwaysOnTop(hWnd := 0) {
     global AOTEnabled, AOTPinnedWindows
 
@@ -154,88 +135,93 @@ ToggleAlwaysOnTop(hWnd := 0) {
 
     if (!hWnd)
         hWnd := WinExist("A")
-    hWnd := Integer(hWnd)
+    hWnd := hWnd + 0
     if (!hWnd || !IsAOTAllowedWindow(hWnd))
         return
 
-    exStyle := GetWindowLongPtrCompat(hWnd, -20)
+    exStyle := GetWindowLongPtrCompat(hWnd, -20) ; GWL_EXSTYLE
     isTopmost := (exStyle & 0x8) != 0
 
-    if (AOTPinnedWindows.Has(hWnd) && isTopmost) {
+    if (AOTPinnedWindows.HasKey(hWnd) && isTopmost) {
         UnpinAlwaysOnTopWindow(hWnd)
     } else {
-        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
+        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE
         exStyleAfter := GetWindowLongPtrCompat(hWnd, -20)
         if (!(exStyleAfter & 0x8)) {
             ShowAOTFeedback(L("AOT_AdminError"))
             return
         }
 
-        if (!AOTPinnedWindows.Has(hWnd)) {
-            AOTPinnedWindows[hWnd] := { borderGui: "", borderHwnd: 0, x: -99999, y: -99999, w: 0, h: 0, visible: false, clipKey: "", accentRgb: -1, forceZ: false }
+        if (!AOTPinnedWindows.HasKey(hWnd)) {
+            AOTPinnedWindows[hWnd] := { borderName: "", borderHwnd: 0, x: -99999, y: -99999, w: 0, h: 0, visible: false, clipKey: "", accentRgb: -1, forceZ: false }
         }
         StartAOTTracking()
         SyncAllAOTBorders()
     }
 
-    if (IsSet(UpdateTrayTip))
+    if (IsFunc("UpdateTrayTip"))
         UpdateTrayTip()
 }
 
+; Lấy GWL_STYLE (-16) hoặc GWL_EXSTYLE (-20) trực tiếp qua Win32 API
 GetWindowLongPtrCompat(hWnd, idx) {
     if (A_PtrSize = 8)
         return DllCall("GetWindowLongPtr", "Ptr", hWnd, "Int", idx, "Ptr")
     return DllCall("GetWindowLong", "Ptr", hWnd, "Int", idx, "Int")
 }
 
+; Kiểm tra cửa sổ có hợp lệ để ghim không (loại trừ cửa sổ con, hệ thống, viền AOT, tooltip và cửa sổ kích thước 0)
 IsAOTAllowedWindow(hWnd) {
     global AOTBorderHwnds
     if (!hWnd || !DllCall("IsWindow", "Ptr", hWnd))
         return false
 
-    if (AOTBorderHwnds.Has(Integer(hWnd)))
+    ; Tuyệt đối không ghim chính các GUI viền AlwaysOnTop
+    if (AOTBorderHwnds.HasKey(hWnd + 0))
         return false
 
+    ; Bỏ qua cửa sổ con (WS_CHILD = 0x40000000)
     if (GetWindowLongPtrCompat(hWnd, -16) & 0x40000000)
         return false
 
-    winClass := ""
-    try winClass := WinGetClass("ahk_id " . hWnd)
-    static blockedClasses := Map(
-        "Progman", 1,
-        "WorkerW", 1,
-        "Shell_TrayWnd", 1,
-        "Shell_SecondaryTrayWnd", 1,
-        "Windows.UI.Core.CoreWindow", 1,
-        "MultitaskingViewFrame", 1,
-        "TaskListThumbnailWnd", 1,
-        "NotifyIconOverflowWindow", 1,
-        "#32768", 1,
-        "tooltips_class32", 1
-    )
+    WinGetClass, winClass, ahk_id %hWnd%
+    static blockedClasses := { "Progman": 1
+        , "WorkerW": 1
+        , "Shell_TrayWnd": 1
+        , "Shell_SecondaryTrayWnd": 1
+        , "Windows.UI.Core.CoreWindow": 1
+        , "MultitaskingViewFrame": 1
+        , "TaskListThumbnailWnd": 1
+        , "NotifyIconOverflowWindow": 1
+        , "#32768": 1
+        , "tooltips_class32": 1 }
 
-    if (blockedClasses.Has(winClass))
+    if (blockedClasses.HasKey(winClass))
         return false
 
-    if (!GetAOTWindowBounds(hWnd, &wx, &wy, &ww, &wh) || ww <= 0 || wh <= 0)
+    if (!GetAOTWindowBounds(hWnd, wx, wy, ww, wh) || ww <= 0 || wh <= 0)
         return false
 
     return true
 }
 
+; Đăng ký Win32 SetWinEventHook thu hẹp đúng các sự kiện cần thiết
 StartAOTTracking() {
     global AOTWinEventHooks, AOTWinEventCallback
 
     if (!AOTWinEventCallback)
-        AOTWinEventCallback := CallbackCreate(AOTWinEventProc, "Fast", 7)
+        AOTWinEventCallback := RegisterCallback("AOTWinEventProc")
 
-    if (AOTWinEventHooks.Length = 0 && AOTWinEventCallback) {
+    if (!AOTWinEventHooks.Length() && AOTWinEventCallback) {
+        ; Thuần event-driven qua SetWinEventHook (WINEVENT_SKIPOWNPROCESS = 2 để bỏ qua GUI viền của chính app):
+        ; Foreground (0x0003), Minimize (0x0016-0x0017), Destroy/Show/Hide/Reorder (0x8001-0x8004),
+        ; LocationChange (0x800B), Cloaked/Uncloaked (0x8017-0x8018)
         h1 := DllCall("SetWinEventHook", "UInt", 0x0003, "UInt", 0x0003, "Ptr", 0, "Ptr", AOTWinEventCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
         h2 := DllCall("SetWinEventHook", "UInt", 0x0016, "UInt", 0x0017, "Ptr", 0, "Ptr", AOTWinEventCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
         h3 := DllCall("SetWinEventHook", "UInt", 0x8001, "UInt", 0x8004, "Ptr", 0, "Ptr", AOTWinEventCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
         h4 := DllCall("SetWinEventHook", "UInt", 0x800B, "UInt", 0x800B, "Ptr", 0, "Ptr", AOTWinEventCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
         h5 := DllCall("SetWinEventHook", "UInt", 0x8017, "UInt", 0x8018, "Ptr", 0, "Ptr", AOTWinEventCallback, "UInt", 0, "UInt", 0, "UInt", 2, "Ptr")
-        for hHook in [h1, h2, h3, h4, h5] {
+        for _, hHook in [h1, h2, h3, h4, h5] {
             if (hHook)
                 AOTWinEventHooks.Push(hHook)
         }
@@ -244,9 +230,9 @@ StartAOTTracking() {
 
 StopAOTTracking() {
     global AOTWinEventHooks, AOTSyncPending
-    SetTimer(AOTSyncSoonTimer, 0)
+    SetTimer, AOTSyncSoonTimer, Off
     AOTSyncPending := false
-    for hHook in AOTWinEventHooks {
+    for _, hHook in AOTWinEventHooks {
         if (hHook)
             DllCall("UnhookWinEvent", "Ptr", hHook)
     }
@@ -258,26 +244,33 @@ AOTWinEventProc(hWinEventHook, event, hWnd, idObject, idChild, dwEventThread, dw
 
     if (event >= 0x8000 && idObject != 0)
         return
-    if (AOTPinnedWindows.Count = 0)
+    if (!AOTPinnedWindows.Count())
         return
 
+    SetBatchLines, -1
+
+    ; Đổi focus / thu nhỏ / phóng to / đổi thứ tự Z-order (EVENT_OBJECT_REORDER = 0x8004)
     if (event = 0x0003 || event = 0x0016 || event = 0x0017 || event = 0x8004) {
         ScheduleAOTSync(15)
         return
     }
 
-    hWnd := Integer(hWnd)
-    if (AOTPinnedWindows.Has(hWnd)) {
-        if (event = 0x800B) {
+    hWnd := hWnd + 0
+    if (AOTPinnedWindows.HasKey(hWnd)) {
+        if (event = 0x800B) { ; EVENT_OBJECT_LOCATIONCHANGE
+            ; Chỉ di chuyển tọa độ nhẹ (~0.03ms), không vẽ lại GDI+ đồng bộ để tránh làm khựng mouse hook
             movedOnly := TryFastMoveAOTBorder(hWnd)
-            if (!movedOnly || AOTPinnedWindows.Count > 1)
+            if (!movedOnly || AOTPinnedWindows.Count() > 1)
                 ScheduleAOTSync(30)
         } else if (event = 0x8001 || event = 0x8002 || event = 0x8003 || event = 0x8017 || event = 0x8018) {
+            ; Destroy / Show / Hide / Cloaked / Uncloaked (Virtual Desktop)
             ScheduleAOTSync(10)
         }
-    } else if (!AOTBorderHwnds.Has(hWnd) && (GetWindowLongPtrCompat(hWnd, -20) & 0x8)) {
-        if (event = 0x800B || event = 0x8002 || event = 0x8003 || event = 0x8017 || event = 0x8018)
+    } else if (!AOTBorderHwnds.HasKey(hWnd) && (GetWindowLongPtrCompat(hWnd, -20) & 0x8)) {
+        if (event = 0x800B || event = 0x8002 || event = 0x8003 || event = 0x8017 || event = 0x8018) {
+            ; Cửa sổ On Top từ app khác (vd: PowerToys) vừa di chuyển/ẩn/hiện -> đồng bộ lại vùng cắt
             ScheduleAOTSync(30)
+        }
     }
 }
 
@@ -286,23 +279,23 @@ ScheduleAOTSync(delayMs) {
     if (AOTSyncPending)
         return
     AOTSyncPending := true
-    SetTimer(AOTSyncSoonTimer, -delayMs)
+    SetTimer, AOTSyncSoonTimer, % -delayMs
 }
 
-AOTSyncSoonTimer() {
-    global AOTSyncPending
+AOTSyncSoonTimer:
     AOTSyncPending := false
     SyncAllAOTBorders()
-}
+return
 
+; Đường nhanh: chỉ dịch chuyển tọa độ (x, y) của viền ngay lập tức khi kéo mà kích thước giữ nguyên
 TryFastMoveAOTBorder(hWnd) {
     global AOTPinnedWindows, AOTBorderEnabled
-    if (!AOTBorderEnabled || !AOTPinnedWindows.Has(hWnd))
+    if (!AOTBorderEnabled)
         return false
     info := AOTPinnedWindows[hWnd]
     if (!info || !info.visible || !info.borderHwnd || !DllCall("IsWindow", "Ptr", info.borderHwnd))
         return false
-    if (!GetAOTWindowBounds(hWnd, &wx, &wy, &ww, &wh) || ww <= 0 || wh <= 0)
+    if (!GetAOTWindowBounds(hWnd, wx, wy, ww, wh) || ww <= 0 || wh <= 0)
         return false
     pad := 1
     bx := wx - pad
@@ -319,16 +312,17 @@ TryFastMoveAOTBorder(hWnd) {
     return true
 }
 
+; Gỡ ghim một cửa sổ cụ thể và hủy viền của nó
 UnpinAlwaysOnTopWindow(hWnd) {
     global AOTPinnedWindows
-    hWnd := Integer(hWnd)
+    hWnd := hWnd + 0
     if (DllCall("IsWindow", "Ptr", hWnd))
-        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
-    if (AOTPinnedWindows.Has(hWnd)) {
+        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_NOTOPMOST (-2)
+    if (AOTPinnedWindows.HasKey(hWnd)) {
         DestroyAOTBorderGui(AOTPinnedWindows[hWnd])
         AOTPinnedWindows.Delete(hWnd)
     }
-    if (AOTPinnedWindows.Count = 0) {
+    if (!AOTPinnedWindows.Count()) {
         StopAOTTracking()
         ReleaseAOTGdip()
     } else {
@@ -336,42 +330,41 @@ UnpinAlwaysOnTopWindow(hWnd) {
     }
 }
 
-UnpinAllAlwaysOnTop(*) {
+; Gỡ ghim tất cả cửa sổ đang ghim
+UnpinAllAlwaysOnTop() {
     global AOTPinnedWindows
     keys := []
     for hWnd in AOTPinnedWindows
         keys.Push(hWnd)
-    for hWnd in keys {
-        hWnd := Integer(hWnd)
+    for _, hWnd in keys {
+        hWnd := hWnd + 0
         if (DllCall("IsWindow", "Ptr", hWnd))
             DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
-        if (AOTPinnedWindows.Has(hWnd)) {
+        if (AOTPinnedWindows.HasKey(hWnd)) {
             DestroyAOTBorderGui(AOTPinnedWindows[hWnd])
             AOTPinnedWindows.Delete(hWnd)
         }
     }
     StopAOTTracking()
     ReleaseAOTGdip()
-    if (IsSet(UpdateTrayTip))
+    if (IsFunc("UpdateTrayTip"))
         UpdateTrayTip()
 }
 
-CleanupAlwaysOnTop(*) {
-    global AOTWinEventCallback
+; Dọn dẹp khi thoát GestureMouse: gỡ Always On Top cho mọi cửa sổ đã ghim
+CleanupAlwaysOnTop() {
     UnpinAllAlwaysOnTop()
-    if (AOTWinEventCallback) {
-        CallbackFree(AOTWinEventCallback)
-        AOTWinEventCallback := 0
-    }
     return 0
 }
 
+; Đồng bộ vị trí, trạng thái hiển thị, chống mất TOPMOST và cắt vùng viền bị che theo Z-order
 SyncAllAOTBorders() {
     global AOTPinnedWindows, AOTLastSyncTick, AOTSyncPending
+    SetBatchLines, -1
     AOTSyncPending := false
     AOTLastSyncTick := A_TickCount
 
-    if (AOTPinnedWindows.Count = 0) {
+    if (!AOTPinnedWindows.Count()) {
         StopAOTTracking()
         return
     }
@@ -388,69 +381,69 @@ SyncAllAOTBorders() {
         }
     }
 
-    for hWnd in toRemove {
-        if (AOTPinnedWindows.Has(hWnd)) {
+    for _, hWnd in toRemove {
+        if (AOTPinnedWindows.HasKey(hWnd)) {
             DestroyAOTBorderGui(AOTPinnedWindows[hWnd])
             AOTPinnedWindows.Delete(hWnd)
         }
     }
 
-    if (AOTPinnedWindows.Count = 0) {
+    if (!AOTPinnedWindows.Count()) {
         StopAOTTracking()
         ReleaseAOTGdip()
-        if (IsSet(UpdateTrayTip))
+        if (IsFunc("UpdateTrayTip"))
             UpdateTrayTip()
         return
     }
 
-    belowNormalList := []
-    topmostOccluders := Map()
-    zRanks := GetAOTPinnedZOrderRanks(&belowNormalList, &topmostOccluders)
+    zRanks := GetAOTPinnedZOrderRanks(belowNormalList, topmostOccluders)
     hMenu := WinExist("ahk_class #32768")
     menuOpen := (hMenu && DllCall("IsWindowVisible", "Ptr", hMenu)) ? true : false
     shellOverlay := IsAOTShellOverlayActive()
 
-    if (!menuOpen && !shellOverlay && belowNormalList.Length > 0) {
-        for hTarget in belowNormalList {
+    if (!menuOpen && !shellOverlay && belowNormalList.Length()) {
+        for _, hTarget in belowNormalList {
             DllCall("SetWindowPos", "Ptr", hTarget, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
-            if (AOTPinnedWindows.Has(hTarget))
+            if (AOTPinnedWindows.HasKey(hTarget))
                 AOTPinnedWindows[hTarget].forceZ := true
         }
-        zRanks := GetAOTPinnedZOrderRanks(&belowNormalList, &topmostOccluders)
+        zRanks := GetAOTPinnedZOrderRanks(belowNormalList, topmostOccluders)
     }
 
     if (shellOverlay) {
-        for _, info in AOTPinnedWindows
+        for hWnd, info in AOTPinnedWindows
             HideAOTBorderGui(info)
         return
     }
 
     accentRgb := GetWindowsAccentRgb()
     for hWnd in AOTPinnedWindows
-        UpdateAOTBorderForWindow(hWnd, zRanks, accentRgb, topmostOccluders.Has(hWnd) ? topmostOccluders[hWnd] : [])
+        UpdateAOTBorderForWindow(hWnd, zRanks, accentRgb, topmostOccluders[hWnd])
 }
 
+; Kiểm tra xem Start Menu / Search / Quick Settings của Windows có đang mở không
 IsAOTShellOverlayActive() {
     hFg := DllCall("GetForegroundWindow", "Ptr")
     if (!hFg)
         return false
-    fgProc := ""
-    fgClass := ""
-    try fgProc := StrLower(WinGetProcessName("ahk_id " . hFg))
+    WinGet, fgProc, ProcessName, ahk_id %hFg%
+    StringLower, fgProc, fgProc
     if (fgProc = "startmenuexperiencehost.exe" || fgProc = "searchhost.exe" || fgProc = "shellexperiencehost.exe" || fgProc = "searchapp.exe")
         return true
-    try fgClass := WinGetClass("ahk_id " . hFg)
+    WinGetClass, fgClass, ahk_id %hFg%
     if (fgClass = "Windows.UI.Core.CoreWindow")
         return true
     return false
 }
 
-GetAOTPinnedZOrderRanks(&belowNormalList := "", &topmostOccluders := "") {
+; Duyệt Z-order hệ thống từ trên xuống để xếp hạng cửa sổ ghim và thu thập MỌI cửa sổ TOPMOST nằm trên chúng
+; (bao gồm cả cửa sổ được ghim bởi app khác như PowerToys)
+GetAOTPinnedZOrderRanks(ByRef belowNormalList := "", ByRef topmostOccluders := "") {
     global AOTPinnedWindows, AOTBorderHwnds
-    ranks := Map()
+    ranks := {}
     belowNormalList := []
-    topmostOccluders := Map()
-    total := AOTPinnedWindows.Count
+    topmostOccluders := {}
+    total := AOTPinnedWindows.Count()
     if (!total)
         return ranks
 
@@ -459,12 +452,13 @@ GetAOTPinnedZOrderRanks(&belowNormalList := "", &topmostOccluders := "") {
     sawNormalWindow := false
     topmostAbove := []
     while (curr) {
-        currInt := Integer(curr)
-        if (AOTPinnedWindows.Has(currInt)) {
+        currInt := curr + 0
+        if (AOTPinnedWindows.HasKey(currInt)) {
             rank++
             ranks[currInt] := rank
+            ; Sao chép danh sách các cửa sổ TOPMOST đang nằm phía trên currInt
             occCopy := []
-            for hOcc in topmostAbove
+            for _, hOcc in topmostAbove
                 occCopy.Push(hOcc)
             topmostOccluders[currInt] := occCopy
 
@@ -473,47 +467,46 @@ GetAOTPinnedZOrderRanks(&belowNormalList := "", &topmostOccluders := "") {
             topmostAbove.Push(currInt)
             if (rank >= total)
                 break
-        } else if (!AOTBorderHwnds.Has(currInt) && DllCall("IsWindowVisible", "Ptr", curr)) {
+        } else if (!AOTBorderHwnds.HasKey(currInt) && DllCall("IsWindowVisible", "Ptr", curr)) {
             if (GetWindowLongPtrCompat(curr, -20) & 0x8) {
-                cls := ""
-                try cls := WinGetClass("ahk_id " . curr)
+                WinGetClass, cls, ahk_id %curr%
                 if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd")
                     topmostAbove.Push(currInt)
             } else {
                 sawNormalWindow := true
             }
         }
-        curr := DllCall("GetWindow", "Ptr", curr, "UInt", 2, "Ptr")
+        curr := DllCall("GetWindow", "Ptr", curr, "UInt", 2, "Ptr") ; GW_HWNDNEXT = 2
     }
     return ranks
 }
 
+; Cập nhật viền GDI+ bo góc cho 1 cửa sổ cụ thể
 UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
-    global AOTPinnedWindows, AOTBorderHwnds, AOTBorderEnabled, AOTBorderAlpha, AOTBorderThickness
+    global AOTPinnedWindows, AOTBorderHwnds, AOTBorderEnabled, AOTBorderAlpha, AOTBorderThickness, AOTGuiCounter
 
-    if (!AOTPinnedWindows.Has(hWnd))
-        return
     info := AOTPinnedWindows[hWnd]
+    if (!info)
+        return
 
     if (!AOTBorderEnabled) {
         HideAOTBorderGui(info)
         return
     }
 
-    minMax := 0
-    try minMax := WinGetMinMax("ahk_id " . hWnd)
+    WinGet, minMax, MinMax, ahk_id %hWnd%
     if (minMax = -1 || !DllCall("IsWindowVisible", "Ptr", hWnd)) {
         HideAOTBorderGui(info)
         return
     }
     cloaked := 0
-    DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4)
+    DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 14, "UInt*", cloaked, "UInt", 4)
     if (cloaked) {
         HideAOTBorderGui(info)
         return
     }
 
-    if (!GetAOTWindowBounds(hWnd, &wx, &wy, &ww, &wh) || ww <= 0 || wh <= 0) {
+    if (!GetAOTWindowBounds(hWnd, wx, wy, ww, wh) || ww <= 0 || wh <= 0) {
         HideAOTBorderGui(info)
         return
     }
@@ -523,6 +516,7 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
         return
     }
 
+    ; Mở rộng khung vẽ ra ngoài mép cửa sổ 1px để ôm khít viền bo góc Windows 11
     pad := 1
     bx := wx - pad
     by := wy - pad
@@ -532,24 +526,24 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
     if (accentRgb < 0)
         accentRgb := GetWindowsAccentRgb()
 
+    ; Thu thập vùng che khuất của MỌI cửa sổ TOPMOST nằm PHÍA TRÊN hWnd trong Z-order
     if (!IsObject(occList)) {
-        GetAOTPinnedZOrderRanks(&dummyBelow, &topmostOccluders)
-        occList := topmostOccluders.Has(hWnd) ? topmostOccluders[hWnd] : []
+        GetAOTPinnedZOrderRanks(dummyBelow, topmostOccluders)
+        occList := topmostOccluders.HasKey(hWnd) ? topmostOccluders[hWnd] : []
     }
     occluders := []
     clipKey := ""
-    for otherHwnd in occList {
+    for _, otherHwnd in occList {
         if (otherHwnd = hWnd)
             continue
-        oMinMax := 0
-        try oMinMax := WinGetMinMax("ahk_id " . otherHwnd)
+        WinGet, oMinMax, MinMax, ahk_id %otherHwnd%
         if (oMinMax = -1 || !DllCall("IsWindowVisible", "Ptr", otherHwnd))
             continue
         oCloaked := 0
-        DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", otherHwnd, "UInt", 14, "UInt*", &oCloaked, "UInt", 4)
+        DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", otherHwnd, "UInt", 14, "UInt*", oCloaked, "UInt", 4)
         if (oCloaked)
             continue
-        if (!GetAOTWindowBounds(otherHwnd, &ox, &oy, &ow, &oh) || ow <= 0 || oh <= 0)
+        if (!GetAOTWindowBounds(otherHwnd, ox, oy, ow, oh) || ow <= 0 || oh <= 0)
             continue
 
         rl := ox - bx
@@ -560,12 +554,15 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
         }
     }
 
+    ; Tạo GUI layered (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
     if (!info.borderHwnd || !DllCall("IsWindow", "Ptr", info.borderHwnd)) {
-        bGui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x20 +E0x80000 +E0x08000000")
-        bGui.Show("NoActivate Hide x" . bx . " y" . by . " w" . bw . " h" . bh)
-        info.borderGui := bGui
-        info.borderHwnd := bGui.Hwnd
-        AOTBorderHwnds[Integer(bGui.Hwnd)] := 1
+        AOTGuiCounter++
+        guiName := "AOTBorder_" . AOTGuiCounter
+        Gui, %guiName%:New, +AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x20 +E0x80000 +E0x08000000 +HwndhBorder
+        Gui, %guiName%:Show, NoActivate Hide x%bx% y%by% w%bw% h%bh%
+        info.borderName := guiName
+        info.borderHwnd := hBorder
+        AOTBorderHwnds[hBorder + 0] := 1
         info.x := -99999
         info.y := -99999
         info.w := 0
@@ -593,6 +590,7 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
             info.clipKey := clipKey
             info.accentRgb := accentRgb
             if (!info.visible || info.forceZ) {
+                ; SWP_NOSIZE (0x01) | SWP_NOMOVE (0x02) | SWP_NOACTIVATE (0x10) | SWP_SHOWWINDOW (0x40) = 0x0053
                 DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0053)
                 info.visible := true
                 info.forceZ := false
@@ -600,42 +598,44 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
         }
     } else if (posChanged || info.forceZ) {
         if (info.forceZ) {
-            DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", -1, "Int", bx, "Int", by, "Int", 0, "Int", 0, "UInt", 0x0051)
+            DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", -1, "Int", bx, "Int", by, "Int", 0, "Int", 0, "UInt", 0x0051) ; SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW
             info.forceZ := false
         } else {
-            DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", 0, "Int", bx, "Int", by, "Int", 0, "Int", 0, "UInt", 0x0055)
+            DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", 0, "Int", bx, "Int", by, "Int", 0, "Int", 0, "UInt", 0x0055) ; SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW
         }
         info.x := bx
         info.y := by
     }
 }
 
+; Xác định bán kính bo góc phù hợp với cửa sổ trên Windows 10/11
 GetAOTWindowCornerRadius(hWnd) {
     if (A_OSVersion != "" && SubStr(A_OSVersion, 1, 3) = "10.") {
-        ver := StrSplit(A_OSVersion, ".")
-        if (ver.Length >= 3 && Integer(ver[3]) < 22000)
+        StringSplit, ver, A_OSVersion, .
+        if (ver3 < 22000)
             return 0
     }
     cornerPref := 0
-    hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 33, "UInt*", &cornerPref, "UInt", 4)
+    hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 33, "UInt*", cornerPref, "UInt", 4) ; DWMWA_WINDOW_CORNER_PREFERENCE
     if (hr != 0)
         return 0
-    if (cornerPref = 1)
+    if (cornerPref = 1) ; DWMWCP_DONOTROUND
         return 0
-    if (cornerPref = 3)
+    if (cornerPref = 3) ; DWMWCP_ROUNDSMALL
         return 4 * (A_ScreenDPI / 96)
-    return 8 * (A_ScreenDPI / 96)
+    return 8 * (A_ScreenDPI / 96) ; DWMWCP_DEFAULT / DWMWCP_ROUND
 }
 
+; Vẽ viền bo góc khử răng cưa chuẩn PARGB (0xE200B) cho UpdateLayeredWindow
 DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     if (!EnsureAOTGdip() || bw <= 2 || bh <= 2)
         return false
 
     pBitmap := 0, pGraphics := 0
-    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", bw, "Int", bh, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", bw, "Int", bh, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", pBitmap) ; PixelFormat32bppPARGB
     if (!pBitmap)
         return false
-    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", pGraphics)
     if (!pGraphics) {
         DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
         return false
@@ -644,8 +644,8 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
     DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
 
-    for occ in occluders {
-        DllCall("gdiplus\GdipSetClipRect", "Ptr", pGraphics, "Float", occ.l, "Float", occ.t, "Float", occ.w, "Float", occ.h, "Int", 4)
+    for _, occ in occluders {
+        DllCall("gdiplus\GdipSetClipRect", "Ptr", pGraphics, "Float", occ.l, "Float", occ.t, "Float", occ.w, "Float", occ.h, "Int", 4) ; CombineModeExclude = 4
     }
 
     rx := 0.5
@@ -656,8 +656,9 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     if (radius > maxR)
         radius := maxR
 
-    pPath := 0, pPen := 0
-    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+    pPath := 0
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", pPath)
     if (pPath) {
         if (radius > 0.5) {
             d := radius * 2.0
@@ -670,7 +671,7 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
             DllCall("gdiplus\GdipAddPathRectangle", "Ptr", pPath, "Float", rx, "Float", ry, "Float", rw, "Float", rh)
         }
 
-        DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", penWidth, "Int", 2, "Ptr*", &pPen)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", penWidth, "Int", 2, "Ptr*", pPen) ; UnitPixel = 2
         if (pPen) {
             DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPen, "Ptr", pPath)
             DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
@@ -679,7 +680,7 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     }
 
     hBitmap := 0
-    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", hBitmap, "UInt", 0x00000000)
     GdipReleaseCanvas(pBitmap, pGraphics)
     if (!hBitmap)
         return false
@@ -688,12 +689,12 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
     oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", hBitmap, "Ptr")
 
-    ptDst := Buffer(8, 0), NumPut("Int", bx, "Int", by, ptDst)
-    sz := Buffer(8, 0), NumPut("Int", bw, "Int", bh, sz)
-    ptSrc := Buffer(8, 0)
-    blend := Buffer(4, 0), NumPut("UChar", 0, "UChar", 0, "UChar", 255, "UChar", 1, blend)
+    VarSetCapacity(ptDst, 8, 0), NumPut(bx, ptDst, 0, "Int"), NumPut(by, ptDst, 4, "Int")
+    VarSetCapacity(sz, 8, 0), NumPut(bw, sz, 0, "Int"), NumPut(bh, sz, 4, "Int")
+    VarSetCapacity(ptSrc, 8, 0)
+    VarSetCapacity(blend, 4, 0), NumPut(0, blend, 0, "UChar"), NumPut(0, blend, 1, "UChar"), NumPut(255, blend, 2, "UChar"), NumPut(1, blend, 3, "UChar")
 
-    ok := DllCall("UpdateLayeredWindow", "Ptr", hBorder, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+    ok := DllCall("UpdateLayeredWindow", "Ptr", hBorder, "Ptr", hdcScreen, "Ptr", &ptDst, "Ptr", &sz, "Ptr", hdcMem, "Ptr", &ptSrc, "UInt", 0, "Ptr", &blend, "UInt", 2)
 
     DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
     DllCall("DeleteObject", "Ptr", hBitmap)
@@ -702,11 +703,12 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
     return ok ? true : false
 }
 
-GetAOTWindowBounds(hWnd, &x, &y, &w, &h) {
-    rect := Buffer(16, 0)
-    hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 9, "Ptr", rect.Ptr, "UInt", 16)
+; Lấy tọa độ hiển thị thực tế qua DWMWA_EXTENDED_FRAME_BOUNDS (fallback sang GetWindowRect)
+GetAOTWindowBounds(hWnd, ByRef x, ByRef y, ByRef w, ByRef h) {
+    VarSetCapacity(rect, 16, 0)
+    hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hWnd, "UInt", 9, "Ptr", &rect, "UInt", 16)
     if (hr != 0) {
-        if (!DllCall("GetWindowRect", "Ptr", hWnd, "Ptr", rect.Ptr))
+        if (!DllCall("GetWindowRect", "Ptr", hWnd, "Ptr", &rect))
             return false
     }
     left := NumGet(rect, 0, "Int")
@@ -720,14 +722,15 @@ GetAOTWindowBounds(hWnd, &x, &y, &w, &h) {
     return true
 }
 
+; Kiểm tra cửa sổ có đang phủ toàn màn hình (Fullscreen) không
 IsAOTWindowFullscreen(hWnd, bx, by, bw, bh) {
-    hMon := DllCall("MonitorFromWindow", "Ptr", hWnd, "UInt", 2, "Ptr")
+    hMon := DllCall("MonitorFromWindow", "Ptr", hWnd, "UInt", 2, "Ptr") ; MONITOR_DEFAULTTONEAREST = 2
     if (!hMon)
         return false
 
-    mi := Buffer(40, 0)
-    NumPut("UInt", 40, mi, 0)
-    if (!DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", mi.Ptr))
+    VarSetCapacity(mi, 40, 0)
+    NumPut(40, mi, 0, "UInt")
+    if (!DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", &mi))
         return false
 
     monLeft   := NumGet(mi, 4, "Int")
@@ -740,18 +743,19 @@ IsAOTWindowFullscreen(hWnd, bx, by, bw, bh) {
 
 HideAOTBorderGui(info) {
     if (info && info.visible && info.borderHwnd) {
-        DllCall("ShowWindow", "Ptr", info.borderHwnd, "Int", 0)
+        DllCall("ShowWindow", "Ptr", info.borderHwnd, "Int", 0) ; SW_HIDE
         info.visible := false
     }
 }
 
 DestroyAOTBorderGui(info) {
     global AOTBorderHwnds
-    if (info && info.borderHwnd) {
-        AOTBorderHwnds.Delete(Integer(info.borderHwnd))
-        if (IsObject(info.borderGui))
-            try info.borderGui.Destroy()
-        info.borderGui := ""
+    if (info && info.borderName != "") {
+        if (info.borderHwnd)
+            AOTBorderHwnds.Delete(info.borderHwnd + 0)
+        guiName := info.borderName
+        try Gui, %guiName%:Destroy
+        info.borderName := ""
         info.borderHwnd := 0
         info.visible := false
         info.clipKey := ""
@@ -760,17 +764,24 @@ DestroyAOTBorderGui(info) {
     }
 }
 
+; Cập nhật hiển thị viền cho tất cả cửa sổ đang ghim khi bật/tắt tùy chọn viền trong Settings
 RefreshAllAOTBorders() {
     SyncAllAOTBorders()
 }
 
+; Chuyển đổi chuỗi phím tắt AHK (vd: ^!t) sang dạng dễ đọc (Ctrl + Alt + T)
 FormatAOTHotkeyText(hk) {
-    if (IsSet(FormatHotkeyText))
+    if (IsFunc("FormatHotkeyText"))
         return FormatHotkeyText(hk)
     return hk
 }
 
+; Hiển thị thông báo nhanh khi có lỗi quyền Admin
 ShowAOTFeedback(msg) {
-    ToolTip(msg)
-    SetTimer(() => ToolTip(), -1200)
+    ToolTip, %msg%
+    SetTimer, HideAOTFeedbackTimer, -1200
 }
+
+HideAOTFeedbackTimer:
+    ToolTip
+return

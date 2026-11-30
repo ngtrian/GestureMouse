@@ -1,22 +1,22 @@
-﻿; Language.ahk - Quản lý đa ngôn ngữ (Tiếng Việt & English)
-#NoEnv
+﻿; Language.ahk - Quản lý đa ngôn ngữ (Tiếng Việt & English) - AutoHotkey v2
+#Requires AutoHotkey v2.0
 
 global CurrentLang := "en"
-global LangTable := {}
+global LangTable := Map()
 
 ; Khởi tạo bảng ngôn ngữ và đọc cài đặt từ Registry
 InitLanguage() {
     global CurrentLang, LangTable, AppVersion, AppReleaseDate
-    LangTable["vi"] := {}
-    LangTable["en"] := {}
-    
+    LangTable["vi"] := Map()
+    LangTable["en"] := Map()
+
     ; Đọc ngôn ngữ đã lưu từ Registry
-    RegRead, savedLang, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, Language
+    savedLang := ""
+    try savedLang := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "Language")
     if (savedLang = "en" || savedLang = "vi")
         CurrentLang := savedLang
     else
         CurrentLang := "en"
-
     ; =============================================
     ; ĐỊNH NGHĨA CHUỖI TIẾNG VIỆT
     ; =============================================
@@ -48,7 +48,7 @@ InitLanguage() {
     v["Update_Available"]       := "Đã có phiên bản mới v{new} (bản hiện tại: v{curr})!`n`nBạn có muốn mở trang GitHub Releases để cập nhật không?"
     v["Update_Latest"]          := "Bạn đang sử dụng phiên bản mới nhất (v{ver})."
     v["Update_Failed"]          := "Không thể kiểm tra bản cập nhật. Vui lòng kiểm tra lại kết nối mạng."
-    v["Tip_Title"]              := "GestureMouse v" . (AppVersion ? AppVersion : "1.1.0") . "`n"
+    v["Tip_Title"]              := "GestureMouse v" . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . "`n"
     v["Tip_Gesture"]            := "Cử chỉ & phím tắt: "
     v["Tip_LockKB"]             := "Khóa bàn phím: "
     v["Tip_LockMouse"]          := "Khóa chuột: "
@@ -87,7 +87,7 @@ InitLanguage() {
     v["Set_MoveResizeGameMode"] := "Không kích hoạt khi Game Mode đang bật"
     v["Set_MoveResizeOSD"]      := "Hiển thị thông số X, Y && kích thước (OSD)"
     v["Ex_MoveResizeTitle"]     := "Ứng dụng loại trừ Move & Resize Windows"
-    v["Set_QuickTips"]          := "• Trong File Explorer, cử chỉ chỉ hoạt động khi không chọn file nào; nếu đang chọn file, kéo chuột sẽ thao tác bình thường.`n• Nhấp đúp icon khay hệ thống để mở nhanh Cài đặt; nhấp trái 1 lần để bật/tắt nhanh toàn bộ cử chỉ."
+    v["Set_QuickTips"]          := "• Trong File Explorer, cử chỉ chỉ hoạt động khi không chọn file nào; nếu đang chọn file, kéo chuột sẽ thao tác bình thường.`n• Nhấp chuột trái 1 lần vào icon khay hệ thống để mở nhanh Cài đặt; nhấp chuột phải vào icon để mở Trung tâm Khóa hoặc đổi ngôn ngữ."
     v["Set_GroupScroll"]        := "Phương pháp cuộn chuột"
     v["Set_ScrollMethodLabel"]  := "Áp dụng cho cuộn kéo chuột phải và cuộn quán tính:"
     v["Set_ScrollStyle1"]       := "Rê chuột để kéo nội dung (như trên màn hình cảm ứng)"
@@ -132,8 +132,8 @@ InitLanguage() {
     v["Set_VolUpBtn"]           := "Win + Cuộn ↑"
     v["Set_VolDownBtn"]         := "Win + Cuộn ↓"
     v["Set_Brightness"]         := "Độ sáng màn hình"
-    v["Set_BrightDownBtn"]      := "F9 (Tối hơn)"
-    v["Set_BrightUpBtn"]        := "F10 (Sáng hơn)"
+    v["Set_BrightDownBtn"]      := "Alt + F1 (Tối hơn)"
+    v["Set_BrightUpBtn"]        := "Alt + F2 (Sáng hơn)"
     v["Set_ShortcutsTip"]       := "• Mẹo: Nhấp trực tiếp vào nút phím tắt bất kỳ ở trên để thực thi thử ngay."
     v["Set_TrayToggleLabel"]    := "Bật / Tắt nhanh Cử chỉ && Cuộn"
     v["Set_TrayToggleBtn"]      := "Nhấp trái icon khay"
@@ -284,21 +284,21 @@ InitLanguage() {
     ; Tooltips trong Cài đặt
     v["TT_1"]                   := "Kéo chuột thủ công để cuộn nội dung"
     v["TT_2"]                   := "Vuốt và thả để cuộn tự động"
-    v["TT_3"]                   := "Cuộn từng trang bằng bánh xe chuột"
-    v["TT_MouseVolume"]          := "Giữ chuột trái và cuộn con lăn để tăng hoặc giảm âm lượng"
+    v["TT_3"]                   := "Giữ chuột phải và cuộn con lăn để nhảy từng trang (Page Up/Down)"
+    v["TT_MouseVolume"]          := "Giữ Win + cuộn con lăn, hoặc cuộn trực tiếp trên Taskbar / mép phải màn hình / mép dưới (khi Fullscreen)"
     v["TT_4"]                   := "Quay lại trang trước"
     v["TT_5"]                   := "Tiến tới trang tiếp theo"
-    v["TT_6"]                   := "Chuyển sang tab trước đó"
+    v["TT_6"]                   := "Giữ chuột phải vẽ chữ L sang trái rồi lên / xuống để chuyển tab"
     v["TT_7"]                   := "Chuyển sang tab tiếp theo"
-    v["TT_8"]                   := "Đóng tab hiện tại"
+    v["TT_8"]                   := "Giữ chuột phải vẽ chữ L sang phải rồi lên / xuống để đóng tab hoặc tải lại"
     v["TT_9"]                   := "Tải lại trang hiện tại"
     v["TT_10"]                  := "Tắt tiếng âm thanh"
     v["TT_11"]                  := "Hẹn giờ đếm ngược khóa màn hình"
     v["TT_12"]                  := "Tăng hoặc giảm âm lượng hệ thống bằng Win + Lăn chuột"
     v["TT_VolUp"]               := "Tăng âm lượng hệ thống (Win + Lăn chuột lên)"
     v["TT_VolDown"]             := "Giảm âm lượng hệ thống (Win + Lăn chuột xuống)"
-    v["TT_BrightUp"]            := "Tăng độ sáng màn hình (F10)"
-    v["TT_BrightDown"]          := "Giảm độ sáng màn hình (F9)"
+    v["TT_BrightUp"]            := "Tăng độ sáng màn hình (Alt + F2)"
+    v["TT_BrightDown"]          := "Giảm độ sáng màn hình (Alt + F1)"
     v["TT_13"]                  := "Điều chỉnh độ sáng màn hình"
     v["TT_14"]                  := "Khóa bàn phím và chuột (gõ 'unlock' để mở)"
     v["TT_15"]                  := "Chọn phương pháp cuộn chuột"
@@ -314,7 +314,7 @@ InitLanguage() {
     ; Giới thiệu - About
     v["About_Title"]            := "Giới thiệu về GestureMouse"
     v["About_Headline"]         := "Cuộn mượt, cử chỉ chuột, khóa thiết bị và phím tắt nhanh"
-    v["About_Version"]          := "Phiên bản: " . (AppVersion ? AppVersion : "1.1.0") . " | Ngày phát hành: " . (AppReleaseDate ? AppReleaseDate : "03/11/2026")
+    v["About_Version"]          := "Phiên bản: " . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . " | Ngày phát hành: " . (IsSet(AppReleaseDate) && AppReleaseDate != "" ? AppReleaseDate : "30/11/2026")
     v["About_GuideTitle"]       := "Hướng dẫn sử dụng:"
     v["About_Author"]           := "Tác giả: Nguyễn Tri Ân"
     v["About_Donate"]           := "Donate"
@@ -325,9 +325,9 @@ InitLanguage() {
     v["About_GroupDetails"]     := "Thông tin dự án && Liên hệ"
     v["About_ContactBtn"]       := "Liên hệ Email"
     v["About_DetailText"]       := "GestureMouse là công cụ nâng cao năng suất thao tác chuột trên Windows, hỗ trợ cuộn kéo quán tính mượt mà, cử chỉ điều hướng trực quan và khóa bảo vệ thiết bị.`r`n`r`nTác giả: Nguyễn Tri Ân (TRIAN)`r`nBản quyền: Giấy phép nguồn mở MIT License"
-    v["About_LinkEmail"]        := "Email: <a href=""mailto:nguyentrian87@gmail.com"">nguyentrian87@gmail.com</a>"
-    v["About_LinkRepo"]         := "Mã nguồn: <a href=""https://github.com/ngtrian/GestureMouse"">https://github.com/ngtrian/GestureMouse</a>"
-    v["About_HeroMeta"]         := "Phiên bản " . (AppVersion ? AppVersion : "1.1.0") . "  •  " . (AppReleaseDate ? AppReleaseDate : "03/11/2026") . "  •  MIT License"
+    v["About_LinkEmail"]        := "Email: <a href=`"mailto:nguyentrian87@gmail.com`">nguyentrian87@gmail.com</a>"
+    v["About_LinkRepo"]         := "Mã nguồn: <a href=`"https://github.com/ngtrian/GestureMouse`">https://github.com/ngtrian/GestureMouse</a>"
+    v["About_HeroMeta"]         := "Phiên bản " . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . "  •  " . (IsSet(AppReleaseDate) && AppReleaseDate != "" ? AppReleaseDate : "30/11/2026") . "  •  MIT License"
     v["About_ShortDesc"]        := "GestureMouse là công cụ nâng cao năng suất thao tác chuột trên Windows, hỗ trợ cuộn kéo quán tính mượt mà, cử chỉ điều hướng trực quan và khóa bảo vệ thiết bị."
     v["About_LblAuthor"]        := "Tác giả:"
     v["About_ValAuthor"]        := "Nguyễn Tri Ân (TRIAN)"
@@ -481,7 +481,7 @@ InitLanguage() {
     v["Nav_General"]            := "Chung"
     v["Nav_ScrollAndGesture"]   := "Cuộn && Cử chỉ"
     v["Nav_Lock"]               := "Khóa"
-    v["Nav_Shortcuts"]          := "Phím tắt"
+    v["Nav_Shortcuts"]          := "Tiện ích && Phím tắt"
     v["Nav_About"]              := "Thông tin"
     v["Set_HeaderGeneral"]      := "Cài đặt chung && Hệ thống"
     v["Set_SubGeneral"]         := "Tùy chỉnh khởi động cùng Windows, ngôn ngữ hiển thị và đặc quyền hệ thống"
@@ -489,8 +489,8 @@ InitLanguage() {
     v["Set_SubScrollGesture"]   := "Tùy chỉnh phương pháp cuộn, thao tác cử chỉ chuột và ứng dụng loại trừ"
     v["Set_HeaderLock"]         := "Cấu hình Khóa && Bảo mật"
     v["Set_SubLock"]            := "Thiết lập thiết bị khóa, tự động khóa khi rảnh và bảo mật mở khóa"
-    v["Set_HeaderShortcuts"]    := "Phím tắt && Tiện ích nhanh"
-    v["Set_SubShortcuts"]       := "Danh mục phím tắt tích hợp và thao tác nhanh trên khay hệ thống"
+    v["Set_HeaderShortcuts"]    := "Tiện ích && Phím tắt"
+    v["Set_SubShortcuts"]       := "Quản lý Microphone, tắt màn hình, chặn popup và các phím tắt tiện ích"
     v["Set_HeaderAbout"]        := "Thông tin && Bản quyền"
     v["Set_SubAbout"]           := "Thông tin phiên bản, tác giả, kiểm tra cập nhật và ủng hộ dự án"
     v["Set_SaveSuccess"]        := "Đã lưu cài đặt thành công!"
@@ -503,6 +503,37 @@ InitLanguage() {
     v["Hot_ErrTitle"]           := "Lỗi"
     v["Hot_ErrMsg"]             := "Vui lòng nhập thời gian lớn hơn 0 phút."
     v["Hot_Countdown"]          := "Màn hình sẽ khóa sau {time}"
+    v["Set_GroupMinRestore"]    := "Thu nhỏ && Phục hồi cửa sổ"
+    v["MinRestore_EnableChk"]   := "Bật thu nhỏ && phục hồi cửa sổ nhanh"
+    v["MinRestore_TrackManualChk"] := "Ghi nhớ cả cửa sổ thu nhỏ thủ công"
+    v["Min_HotkeyLbl"]          := "Thu nhỏ cửa sổ:"
+    v["Rest_HotkeyLbl"]         := "Phục hồi cửa sổ:"
+    v["AWS_EnableChk"]          := "Bật chuyển cửa sổ cùng ứng dụng"
+    v["Popup_PickHotkeyLbl"]    := "Phím chọn nhanh popup:"
+    v["Set_AlwaysShowToast"]    := "Luôn hiển thị thanh thông báo khi đang khóa"
+    v["Set_GroupLockIdlePower"] := "Tự động khóa && Nguồn"
+    v["Set_IdleLockChk"]        := "Tự động khóa khi không dùng máy (Idle)"
+    v["Set_IdleLockMins"]       := "Thời gian chờ tự khóa (phút):"
+    v["Set_PreventSleepChk"]    := "Ngăn máy tính vào chế độ Sleep khi đang khóa"
+    v["Set_PreventScreenOffChk"]:= "Ngăn tắt màn hình khi đang khóa"
+    v["Set_GroupUnlockAuth"]    := "Bảo mật mở khóa"
+    v["Set_ChangeUnlockBtn"]    := "Đổi mã mở khóa..."
+    v["Set_WinLogonOnlyChk"]    := "Chỉ mở khóa bằng màn hình đăng nhập Windows"
+    v["Set_WinLogonOnlyDesc"]   := "Vô hiệu hóa gõ mã mở khóa trực tiếp"
+    v["Set_GroupWhitelist"]     := "Ngoại lệ (Whitelist) khi đang khóa"
+    v["Set_AllowSpace"]         := "Cho phép phím Space (Tạm dừng/Phát video)"
+    v["Set_AllowMedia"]         := "Cho phép phím Media (Âm lượng, Next/Prev)"
+    v["Set_AllowNav"]           := "Cho phép phím điều hướng (Mũi tên, Enter, Esc)"
+    v["Set_AllowMouseMove"]     := "Cho phép di chuyển chuột"
+    v["Set_AllowMouseWheel"]    := "Cho phép cuộn con lăn chuột"
+    v["Set_PageScroll"]         := "Cuộn từng trang"
+    v["Set_GestureBack"]        := "Quay lại / Tiến tới (Trình duyệt && Explorer)"
+    v["Set_GesturePrevTab"]     := "Chuyển Tab trước / sau"
+    v["Set_GestureCloseTab"]    := "Đóng Tab / Tải lại trang"
+    v["Unlock_PromptNew"]       := "Nhập mã mở khóa mới (ít nhất 3 ký tự):"
+    v["Unlock_PromptConfirm"]   := "Nhập lại mã mở khóa:"
+    v["Ex_BtnAdd"]              := "Thêm"
+    v["Ex_BtnBrowse"]           := "Chọn file..."
 
 
     ; =============================================
@@ -536,7 +567,7 @@ InitLanguage() {
     e["Update_Available"]       := "A new version v{new} is available (current: v{curr})!`n`nWould you like to open GitHub Releases to download it?"
     e["Update_Latest"]          := "You are using the latest version (v{ver})."
     e["Update_Failed"]          := "Unable to check for updates. Please check your internet connection."
-    e["Tip_Title"]              := "GestureMouse v" . (AppVersion ? AppVersion : "1.1.0") . "`n"
+    e["Tip_Title"]              := "GestureMouse v" . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . "`n"
     e["Tip_Gesture"]            := "Gestures & Shortcuts: "
     e["Tip_LockKB"]             := "Lock Keyboard: "
     e["Tip_LockMouse"]          := "Lock Mouse: "
@@ -575,7 +606,7 @@ InitLanguage() {
     e["Set_MoveResizeGameMode"] := "Do not activate when Game Mode is on"
     e["Set_MoveResizeOSD"]      := "Show X, Y && size overlay (OSD)"
     e["Ex_MoveResizeTitle"]     := "Excluded Applications - Move & Resize Windows"
-    e["Set_QuickTips"]          := "• In File Explorer, gestures activate only when no files are selected; otherwise dragging moves files normally.`n• Double-click the tray icon to open Settings anytime; single-click to toggle gestures on/off quickly."
+    e["Set_QuickTips"]          := "• In File Explorer, gestures activate only when no files are selected; otherwise dragging moves files normally.`n• Click the tray icon to open Settings anytime; right-click the tray icon to open the Lock Center or switch language."
     e["Set_GroupScroll"]        := "Scroll Method"
     e["Set_ScrollMethodLabel"]  := "Applies to right-click drag-scroll and kinetic inertia:"
     e["Set_ScrollStyle1"]       := "Drag content up/down (touchscreen style)"
@@ -620,8 +651,8 @@ InitLanguage() {
     e["Set_VolUpBtn"]           := "Win + Scroll ↑"
     e["Set_VolDownBtn"]         := "Win + Scroll ↓"
     e["Set_Brightness"]         := "Screen Brightness"
-    e["Set_BrightDownBtn"]      := "F9 (Darker)"
-    e["Set_BrightUpBtn"]        := "F10 (Brighter)"
+    e["Set_BrightDownBtn"]      := "Alt + F1 (Darker)"
+    e["Set_BrightUpBtn"]        := "Alt + F2 (Brighter)"
     e["Set_ShortcutsTip"]       := "• Tip: Click any shortcut button above to trigger the action immediately."
     e["Set_TrayToggleLabel"]    := "Quick Toggle Gestures && Scroll"
     e["Set_TrayToggleBtn"]      := "Left-click Tray Icon"
@@ -772,21 +803,21 @@ InitLanguage() {
     ; Tooltips
     e["TT_1"]                   := "Manually drag mouse to scroll content"
     e["TT_2"]                   := "Flick and release to auto-scroll"
-    e["TT_3"]                   := "Scroll pages using mouse wheel"
-    e["TT_MouseVolume"]          := "Hold left click and scroll wheel to quickly adjust volume"
+    e["TT_3"]                   := "Hold right click and scroll wheel to jump pages (Page Up/Down)"
+    e["TT_MouseVolume"]          := "Hold Win + scroll wheel, or scroll directly on the Taskbar / right screen edge / bottom edge (in Fullscreen)"
     e["TT_4"]                   := "Go back to previous page"
     e["TT_5"]                   := "Go forward to next page"
-    e["TT_6"]                   := "Switch to previous tab"
+    e["TT_6"]                   := "Hold right click and draw an L-shape left then up / down to switch tabs"
     e["TT_7"]                   := "Switch to next tab"
-    e["TT_8"]                   := "Close current tab"
+    e["TT_8"]                   := "Hold right click and draw an L-shape right then up / down to close tab or reload"
     e["TT_9"]                   := "Reload current page"
     e["TT_10"]                  := "Mute / Unmute system sound"
     e["TT_11"]                  := "Screen lock countdown timer"
     e["TT_12"]                  := "Adjust volume up or down (Win + Scroll wheel)"
     e["TT_VolUp"]               := "Increase system volume (Win + Scroll Up)"
     e["TT_VolDown"]             := "Decrease system volume (Win + Scroll Down)"
-    e["TT_BrightUp"]            := "Increase screen brightness (F10)"
-    e["TT_BrightDown"]          := "Decrease screen brightness (F9)"
+    e["TT_BrightUp"]            := "Increase screen brightness (Alt + F2)"
+    e["TT_BrightDown"]          := "Decrease screen brightness (Alt + F1)"
     e["TT_13"]                  := "Adjust screen brightness"
     e["TT_14"]                  := "Lock keyboard and mouse (type 'unlock' to unlock)"
     e["TT_15"]                  := "Select mouse scroll method"
@@ -802,7 +833,7 @@ InitLanguage() {
     ; About
     e["About_Title"]            := "About GestureMouse"
     e["About_Headline"]         := "Smart scrolling, mouse gestures, device lock && hotkeys"
-    e["About_Version"]          := "Version: " . (AppVersion ? AppVersion : "1.1.0") . " | Release Date: " . (AppReleaseDate ? AppReleaseDate : "03/11/2026")
+    e["About_Version"]          := "Version: " . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . " | Release Date: " . (IsSet(AppReleaseDate) && AppReleaseDate != "" ? AppReleaseDate : "30/11/2026")
     e["About_GuideTitle"]       := "User Guide:"
     e["About_Author"]           := "Author: Nguyen Tri An"
     e["About_Donate"]           := "Donate"
@@ -813,9 +844,9 @@ InitLanguage() {
     e["About_GroupDetails"]     := "Project Info && Contact"
     e["About_ContactBtn"]       := "Contact Email"
     e["About_DetailText"]       := "GestureMouse is a Windows mouse productivity utility offering smooth kinetic drag-scrolling, intuitive navigation gestures, and device lock protection.`r`n`r`nAuthor: Nguyen Tri An (TRIAN)`r`nLicense: MIT License"
-    e["About_LinkEmail"]        := "Email: <a href=""mailto:nguyentrian87@gmail.com"">nguyentrian87@gmail.com</a>"
-    e["About_LinkRepo"]         := "Repository: <a href=""https://github.com/ngtrian/GestureMouse"">https://github.com/ngtrian/GestureMouse</a>"
-    e["About_HeroMeta"]         := "Version " . (AppVersion ? AppVersion : "1.1.0") . "  •  " . (AppReleaseDate ? AppReleaseDate : "03/11/2026") . "  •  MIT License"
+    e["About_LinkEmail"]        := "Email: <a href=`"mailto:nguyentrian87@gmail.com`">nguyentrian87@gmail.com</a>"
+    e["About_LinkRepo"]         := "Repository: <a href=`"https://github.com/ngtrian/GestureMouse`">https://github.com/ngtrian/GestureMouse</a>"
+    e["About_HeroMeta"]         := "Version " . (IsSet(AppVersion) && AppVersion != "" ? AppVersion : "1.2.0") . "  •  " . (IsSet(AppReleaseDate) && AppReleaseDate != "" ? AppReleaseDate : "30/11/2026") . "  •  MIT License"
     e["About_ShortDesc"]        := "GestureMouse is a Windows mouse productivity utility offering smooth kinetic drag-scrolling, intuitive navigation gestures, and device lock protection."
     e["About_LblAuthor"]        := "Author:"
     e["About_ValAuthor"]        := "Nguyen Tri An (TRIAN)"
@@ -969,7 +1000,7 @@ InitLanguage() {
     e["Nav_General"]            := "General"
     e["Nav_ScrollAndGesture"]   := "Scroll && Gestures"
     e["Nav_Lock"]               := "Lock"
-    e["Nav_Shortcuts"]          := "Shortcuts"
+    e["Nav_Shortcuts"]          := "Utilities && Shortcuts"
     e["Nav_About"]              := "About"
     e["Set_HeaderGeneral"]      := "General && System Settings"
     e["Set_SubGeneral"]         := "Configure Windows startup, display language, and system privilege"
@@ -977,8 +1008,8 @@ InitLanguage() {
     e["Set_SubScrollGesture"]   := "Customize scrolling behavior, mouse gestures, and excluded apps"
     e["Set_HeaderLock"]         := "Lock Security && Preferences"
     e["Set_SubLock"]            := "Configure locked devices, idle auto-lock, and unlock security"
-    e["Set_HeaderShortcuts"]    := "Shortcuts && Quick Utilities"
-    e["Set_SubShortcuts"]       := "Built-in shortcuts and quick system tray actions"
+    e["Set_HeaderShortcuts"]    := "Utilities && Shortcuts"
+    e["Set_SubShortcuts"]       := "Manage Microphone, screen off, popup blocker, and utility shortcuts"
     e["Set_HeaderAbout"]        := "Application Info && Credits"
     e["Set_SubAbout"]           := "Version info, author details, update check, and project support"
     e["Set_SaveSuccess"]        := "Settings saved successfully!"
@@ -991,43 +1022,100 @@ InitLanguage() {
     e["Hot_ErrTitle"]           := "Error"
     e["Hot_ErrMsg"]             := "Please enter a time greater than 0 minutes."
     e["Hot_Countdown"]          := "Screen will lock in {time}"
+    e["Set_GroupMinRestore"]    := "Minimize && Restore Windows"
+    e["MinRestore_EnableChk"]   := "Enable quick window minimize && restore"
+    e["MinRestore_TrackManualChk"] := "Track manually minimized windows"
+    e["Min_HotkeyLbl"]          := "Minimize window:"
+    e["Rest_HotkeyLbl"]         := "Restore window:"
+    e["AWS_EnableChk"]          := "Enable same-app window switcher"
+    e["Popup_PickHotkeyLbl"]    := "Quick popup inspect hotkey:"
+    e["Set_AlwaysShowToast"]    := "Always show status banner while locked"
+    e["Set_GroupLockIdlePower"] := "Auto Lock && Power"
+    e["Set_IdleLockChk"]        := "Auto lock when idle"
+    e["Set_IdleLockMins"]       := "Idle timeout before lock (minutes):"
+    e["Set_PreventSleepChk"]    := "Prevent PC from sleeping while locked"
+    e["Set_PreventScreenOffChk"]:= "Prevent screen from turning off while locked"
+    e["Set_GroupUnlockAuth"]    := "Unlock Security"
+    e["Set_ChangeUnlockBtn"]    := "Change Unlock Code..."
+    e["Set_WinLogonOnlyChk"]    := "Unlock with Windows Sign-in screen only"
+    e["Set_WinLogonOnlyDesc"]   := "Disable direct unlock code typing"
+    e["Set_GroupWhitelist"]     := "Whitelist Exceptions While Locked"
+    e["Set_AllowSpace"]         := "Allow Space key (Play/Pause video)"
+    e["Set_AllowMedia"]         := "Allow Media keys (Volume, Next/Prev)"
+    e["Set_AllowNav"]           := "Allow Navigation keys (Arrows, Enter, Esc)"
+    e["Set_AllowMouseMove"]     := "Allow mouse movement"
+    e["Set_AllowMouseWheel"]    := "Allow mouse wheel scrolling"
+    e["Set_PageScroll"]         := "Page Scrolling"
+    e["Set_GestureBack"]        := "Back / Forward (Browser && Explorer)"
+    e["Set_GesturePrevTab"]     := "Previous / Next Tab"
+    e["Set_GestureCloseTab"]    := "Close Tab / Reload Page"
+    e["Unlock_PromptNew"]       := "Enter new unlock code (at least 3 characters):"
+    e["Unlock_PromptConfirm"]   := "Confirm new unlock code:"
+    e["Ex_BtnAdd"]              := "Add"
+    e["Ex_BtnBrowse"]           := "Browse..."
 
 }
 
 ; Hàm tra cứu chuỗi theo key
 L(key) {
     global CurrentLang, LangTable
-    if (!LangTable || !LangTable.HasKey("vi"))
+    if (!LangTable.Has("vi"))
         InitLanguage()
-    if (LangTable[CurrentLang].HasKey(key))
+    if (LangTable.Has(CurrentLang) && LangTable[CurrentLang].Has(key))
         return LangTable[CurrentLang][key]
-    if (LangTable["vi"].HasKey(key))
+    if (LangTable["vi"].Has(key))
         return LangTable["vi"][key]
     return key
 }
 
+; Trả về Map ngôn ngữ (đã chuyển '&&' thành '&' cho WebView HTML)
+GetLangMap(lang := "") {
+    global CurrentLang, LangTable
+    if (!LangTable.Has("vi"))
+        InitLanguage()
+    target := (lang != "" && LangTable.Has(lang)) ? lang : CurrentLang
+    res := Map()
+    for k, v in LangTable[target]
+        res[k] := StrReplace(v, "&&", "&")
+    return res
+}
+
+; Xuất chuỗi JSON ngôn ngữ cho WebView2 UI
+GetLangJson(lang := "") {
+    m := GetLangMap(lang)
+    out := "{"
+    first := true
+    for k, v in m {
+        if (!first)
+            out .= ","
+        first := false
+        out .= '"' . EscapeJsonStr(k) . '":"' . EscapeJsonStr(v) . '"'
+    }
+    out .= "}"
+    return out
+}
+
+EscapeJsonStr(str) {
+    str := StrReplace(str, "\", "\\")
+    str := StrReplace(str, '"', '\"')
+    str := StrReplace(str, "`r", "\r")
+    str := StrReplace(str, "`n", "\n")
+    str := StrReplace(str, "`t", "\t")
+    return str
+}
+
 ; Đổi ngôn ngữ và cập nhật toàn bộ Menu, ToolTip và Giao diện Cài đặt
 SetLanguage(newLang) {
-    global CurrentLang, hSettingsGui
+    global CurrentLang
     if (newLang != "vi" && newLang != "en")
         return
     CurrentLang := newLang
-    RegWrite, REG_SZ, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, Language, %CurrentLang%
-    fnRebuild := "RebuildTrayMenu"
-    if (IsFunc(fnRebuild))
-        %fnRebuild%()
-    fnTip := "UpdateTrayTip"
-    if (IsFunc(fnTip))
-        %fnTip%()
+    try RegWrite(CurrentLang, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "Language")
 
-    ; Đồng bộ giao diện Cài đặt theo ngôn ngữ mới
-    if (hSettingsGui) {
-        DetectHiddenWindows, On
-        isVis := WinExist("ahk_id " . hSettingsGui) && DllCall("IsWindowVisible", "Ptr", hSettingsGui)
-        Gui, Settings:Destroy
-        hSettingsGui := 0
-        DetectHiddenWindows, Off
-        if (isVis)
-            Gosub, Settings
-    }
+    if (IsSet(RebuildTrayMenu))
+        RebuildTrayMenu()
+    if (IsSet(UpdateTrayTip))
+        UpdateTrayTip()
+    if (IsSet(UpdateSettingsWebViewLang))
+        UpdateSettingsWebViewLang()
 }

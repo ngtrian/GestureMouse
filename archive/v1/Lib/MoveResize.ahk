@@ -1,14 +1,13 @@
-﻿#Requires AutoHotkey v2.0
-; MoveResize.ahk - Di chuyển và đổi kích thước cửa sổ nhanh (tương tự PowerToys GrabAndMove)
+﻿; MoveResize.ahk - Di chuyển và đổi kích thước cửa sổ nhanh (tương tự PowerToys GrabAndMove)
+#NoEnv
 
 global MoveResizeEnabled := 1
 global MoveResizeModifier := "Alt"          ; "Alt" hoặc "Win"
 global MoveResizeDisableGameMode := 1
 global MoveResizeShowOSD := 1
 
-global MROsdGui := 0
 global hMROsdGui := 0
-global MROsdTextCtrl := 0
+global MROsdText := ""
 global MROsdLastText := ""
 global MROsdVisible := false
 
@@ -35,48 +34,38 @@ global MR_CursorModified := false
 
 InitMoveResize() {
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, MoveResizeShowOSD
-    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
 
-    try {
-        valEnabled := RegRead(regKey, "MoveResizeEnabled")
-        if (valEnabled != "")
-            MoveResizeEnabled := (valEnabled ? 1 : 0)
-    }
+    RegRead, valEnabled, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeEnabled
+    if (valEnabled != "")
+        MoveResizeEnabled := (valEnabled ? 1 : 0)
 
-    try {
-        valMod := RegRead(regKey, "MoveResizeModifier")
-        if (valMod = "Alt" || valMod = "Win")
-            MoveResizeModifier := valMod
-    }
+    RegRead, valMod, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeModifier
+    if (valMod = "Alt" || valMod = "Win")
+        MoveResizeModifier := valMod
 
-    try {
-        valGame := RegRead(regKey, "MoveResizeDisableGameMode")
-        if (valGame != "")
-            MoveResizeDisableGameMode := (valGame ? 1 : 0)
-    }
+    RegRead, valGame, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeDisableGameMode
+    if (valGame != "")
+        MoveResizeDisableGameMode := (valGame ? 1 : 0)
 
-    try {
-        valOSD := RegRead(regKey, "MoveResizeShowOSD")
-        if (valOSD != "")
-            MoveResizeShowOSD := (valOSD ? 1 : 0)
-    }
+    RegRead, valOSD, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeShowOSD
+    if (valOSD != "")
+        MoveResizeShowOSD := (valOSD ? 1 : 0)
 
-    OnExit(RestoreMoveResizeCursor)
+    OnExit("RestoreMoveResizeCursor")
 }
 
 SaveMoveResizeSettings() {
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, MoveResizeShowOSD
-    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
-    RegWrite(MoveResizeEnabled,         "REG_DWORD", regKey, "MoveResizeEnabled")
-    RegWrite(MoveResizeModifier,        "REG_SZ",    regKey, "MoveResizeModifier")
-    RegWrite(MoveResizeDisableGameMode, "REG_DWORD", regKey, "MoveResizeDisableGameMode")
-    RegWrite(MoveResizeShowOSD,         "REG_DWORD", regKey, "MoveResizeShowOSD")
+    RegWrite, REG_DWORD, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeEnabled, %MoveResizeEnabled%
+    RegWrite, REG_SZ,    HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeModifier, %MoveResizeModifier%
+    RegWrite, REG_DWORD, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeDisableGameMode, %MoveResizeDisableGameMode%
+    RegWrite, REG_DWORD, HKEY_CURRENT_USER\Software\TRIAN\GestureMouse, MoveResizeShowOSD, %MoveResizeShowOSD%
 }
 
 ; Kiểm tra Windows Game Mode / Fullscreen D3D qua SHQueryUserNotificationState
 IsWindowsGameModeActive() {
     state := 0
-    hr := DllCall("Shell32\SHQueryUserNotificationState", "Int*", &state, "Int")
+    hr := DllCall("Shell32\SHQueryUserNotificationState", "Int*", state, "Int")
     if (hr = 0 && (state = 2 || state = 3 || state = 4))
         return true
     return false
@@ -87,25 +76,19 @@ IsAltTabActive() {
     activeHwnd := WinExist("A")
     if (!activeHwnd)
         return false
-    try {
-        activeCls := WinGetClass(activeHwnd)
-        if (activeCls = "MultitaskingViewFrame" || activeCls = "TaskSwitcherWnd" || activeCls = "XamlExplorerHostIslandWindow")
-            return true
-    }
+    WinGetClass, activeCls, ahk_id %activeHwnd%
+    if (activeCls = "MultitaskingViewFrame" || activeCls = "TaskSwitcherWnd" || activeCls = "XamlExplorerHostIslandWindow")
+        return true
     return false
 }
 
 IsSystemShellWindow(hwnd) {
-    static sysClasses := Map(
-        "Progman", 1, "WorkerW", 1, "Shell_TrayWnd", 1, "Shell_SecondaryTrayWnd", 1,
-        "NotifyIconOverflowWindow", 1, "TopLevelWindowForOverflowXamlIsland", 1,
-        "Xaml_WindowedPopupClass", 1, "#32768", 1
-    )
-    static sysProcs := Map(
-        "startmenuexperiencehost.exe", 1, "searchhost.exe", 1, "searchapp.exe", 1,
-        "searchui.exe", 1, "shellexperiencehost.exe", 1, "shellhost.exe", 1,
-        "lockapp.exe", 1, "screenclippinghost.exe", 1
-    )
+    static sysClasses := { "Progman": 1, "WorkerW": 1, "Shell_TrayWnd": 1, "Shell_SecondaryTrayWnd": 1
+        , "NotifyIconOverflowWindow": 1, "TopLevelWindowForOverflowXamlIsland": 1
+        , "Xaml_WindowedPopupClass": 1, "#32768": 1 }
+    static sysProcs := { "startmenuexperiencehost.exe": 1, "searchhost.exe": 1, "searchapp.exe": 1
+        , "searchui.exe": 1, "shellexperiencehost.exe": 1, "shellhost.exe": 1
+        , "lockapp.exe": 1, "screenclippinghost.exe": 1 }
 
     if (!hwnd)
         return true
@@ -113,38 +96,33 @@ IsSystemShellWindow(hwnd) {
     if (!rootHwnd)
         rootHwnd := hwnd
 
-    try {
-        winCls := WinGetClass(rootHwnd)
-        if (sysClasses.Has(winCls))
-            return true
-
-        winProc := WinGetProcessName(rootHwnd)
-        if (winProc != "" && sysProcs.Has(StrLower(winProc)))
-            return true
-    } catch {
+    WinGetClass, winCls, ahk_id %rootHwnd%
+    if (sysClasses.HasKey(winCls))
         return true
+
+    WinGet, winProc, ProcessName, ahk_id %rootHwnd%
+    if (winProc != "") {
+        StringLower, winProcLower, winProc
+        if (sysProcs.HasKey(winProcLower))
+            return true
     }
     return false
 }
 
-; Điều kiện cho phép kích hoạt Move & Resize Windows trong #HotIf hook
+; Điều kiện cho phép kích hoạt Move & Resize Windows trong #If hook
 CanMoveResize(reqMod) {
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, isMoveResizing, MR_AltTabSession
     if (!MoveResizeEnabled || isMoveResizing || MoveResizeModifier != reqMod)
         return false
     if (reqMod = "Alt" && MR_AltTabSession)
         return false
-    if (IsSet(AppWinSwitchActive) && AppWinSwitchActive)
-        return false
     if (IsAltTabActive())
         return false
     if (MoveResizeDisableGameMode && IsWindowsGameModeActive())
         return false
-    if (IsSet(IsMoveResizeAppExcluded) && IsMoveResizeAppExcluded())
+    if (IsMoveResizeAppExcluded())
         return false
-    MouseGetPos(, , &hoverHwnd)
-    if ((IsSet(hAppWinSwitchGui) && hoverHwnd = hAppWinSwitchGui) || (IsSet(hAppWinSwitchViewGui) && hoverHwnd = hAppWinSwitchViewGui))
-        return false
+    MouseGetPos,,, hoverHwnd
     if (IsSystemShellWindow(hoverHwnd))
         return false
     return true
@@ -168,7 +146,7 @@ SetMoveResizeCursor(idcId) {
     if (!hCur)
         return
 
-    for _, slotId in slots {
+    for idx, slotId in slots {
         hCopy := DllCall("CopyIcon", "Ptr", hCur, "Ptr")
         if (hCopy)
             DllCall("SetSystemCursor", "Ptr", hCopy, "UInt", slotId)
@@ -176,7 +154,7 @@ SetMoveResizeCursor(idcId) {
     MR_CursorModified := true
 }
 
-RestoreMoveResizeCursor(*) {
+RestoreMoveResizeCursor() {
     global MR_CursorModified
     if (MR_CursorModified) {
         DllCall("SystemParametersInfo", "UInt", 0x0057, "UInt", 0, "Ptr", 0, "UInt", 0) ; SPI_SETCURSORS
@@ -185,13 +163,13 @@ RestoreMoveResizeCursor(*) {
 }
 
 ; Lấy vùng làm việc của màn hình chứa điểm (ptX, ptY)
-GetMonitorWorkAreaAtPoint(ptX, ptY, &mLeft, &mTop, &mRight, &mBottom) {
+GetMonitorWorkAreaAtPoint(ptX, ptY, ByRef mLeft, ByRef mTop, ByRef mRight, ByRef mBottom) {
     pt := (ptX & 0xFFFFFFFF) | ((ptY & 0xFFFFFFFF) << 32)
     hMon := DllCall("MonitorFromPoint", "Int64", pt, "UInt", 2, "Ptr") ; MONITOR_DEFAULTTONEAREST
     if (hMon) {
-        mi := Buffer(40, 0)
-        NumPut("UInt", 40, mi, 0)
-        if (DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", mi)) {
+        VarSetCapacity(mi, 40, 0)
+        NumPut(40, mi, 0, "UInt")
+        if (DllCall("GetMonitorInfo", "Ptr", hMon, "Ptr", &mi)) {
             mLeft   := NumGet(mi, 20, "Int")
             mTop    := NumGet(mi, 24, "Int")
             mRight  := NumGet(mi, 28, "Int")
@@ -199,11 +177,12 @@ GetMonitorWorkAreaAtPoint(ptX, ptY, &mLeft, &mTop, &mRight, &mBottom) {
             return true
         }
     }
-    MonitorGetWorkArea(, &mLeft, &mTop, &mRight, &mBottom)
+    SysGet, mArea, MonitorWorkArea
+    mLeft := mAreaLeft, mTop := mAreaTop, mRight := mAreaRight, mBottom := mAreaBottom
     return false
 }
 
-ComputeResizeGridZone(ptX, ptY, wX, wY, wW, wH, &outCol, &outRow) {
+ComputeResizeGridZone(ptX, ptY, wX, wY, wW, wH, ByRef outCol, ByRef outRow) {
     relX := ptX - wX
     relY := ptY - wY
     outCol := (relX < wW / 3) ? -1 : ((relX > (wW * 2) / 3) ? 1 : 0)
@@ -234,8 +213,8 @@ StartMoveResize(mode) {
     if (isMoveResizing)
         return
 
-    CoordMode("Mouse", "Screen")
-    MouseGetPos(&mX, &mY, &hoverHwnd)
+    CoordMode, Mouse, Screen
+    MouseGetPos, mX, mY, hoverHwnd
     if (!hoverHwnd)
         return
 
@@ -248,35 +227,31 @@ StartMoveResize(mode) {
         return
 
     ; Kiểm tra cửa sổ đang phóng to toàn màn hình (Maximized)
-    try minMax := WinGetMinMax(targetHwnd)
-    catch
-        return
+    WinGet, minMax, MinMax, ahk_id %targetHwnd%
     if (minMax = -1) ; Đang thu nhỏ
         return
 
     ; Nếu Resize, kiểm tra xem cửa sổ có cho phép đổi kích thước (WS_THICKFRAME = 0x40000) không
     if (mode = "Resize") {
-        try winStyle := WinGetStyle(targetHwnd)
-        catch
-            return
+        WinGet, winStyle, Style, ahk_id %targetHwnd%
         if (!(winStyle & 0x40000))
             return
     }
 
     ; Gửi phím mặt nạ không chức năng để ngăn Windows mở Menu Bar (Alt) hoặc Start Menu (Win) khi nhả phím
-    Send("{Blind}{vkE8}")
+    Send, {Blind}{vkE8}
 
     ; Nếu đang Maximized: dùng SetWindowPlacement để restore thẳng về đúng vị trí đặt chuột trong 1 bước (không chớp, không active)
     if (minMax = 1) {
-        GetMonitorWorkAreaAtPoint(mX, mY, &mLeft, &mTop, &mRight, &mBottom)
+        GetMonitorWorkAreaAtPoint(mX, mY, mLeft, mTop, mRight, mBottom)
         monW := Max(1, mRight - mLeft)
         monH := Max(1, mBottom - mTop)
         ratioX := (mX - mLeft) / monW
         ratioY := (mY - mTop) / monH
 
-        wp := Buffer(44, 0)
-        NumPut("UInt", 44, wp, 0)
-        if (DllCall("GetWindowPlacement", "Ptr", targetHwnd, "Ptr", wp)) {
+        VarSetCapacity(wp, 44, 0)
+        NumPut(44, wp, 0, "UInt")
+        if (DllCall("GetWindowPlacement", "Ptr", targetHwnd, "Ptr", &wp)) {
             nLeft   := NumGet(wp, 28, "Int")
             nTop    := NumGet(wp, 32, "Int")
             nRight  := NumGet(wp, 36, "Int")
@@ -288,26 +263,24 @@ StartMoveResize(mode) {
                 newY := Round(mY - curH * ratioY)
                 if (newY < mTop)
                     newY := mTop
-                NumPut("UInt", 4, wp, 8) ; SW_SHOWNOACTIVATE
-                NumPut("Int", newX, wp, 28)
-                NumPut("Int", newY, wp, 32)
-                NumPut("Int", newX + curW, wp, 36)
-                NumPut("Int", newY + curH, wp, 40)
+                NumPut(4, wp, 8, "UInt") ; SW_SHOWNOACTIVATE
+                NumPut(newX, wp, 28, "Int")
+                NumPut(newY, wp, 32, "Int")
+                NumPut(newX + curW, wp, 36, "Int")
+                NumPut(newY + curH, wp, 40, "Int")
                 ; Tạm tắt hiệu ứng chuyển tiếp DWM để restore tức thì không bị chớp
                 DllCall("Dwmapi\DwmSetWindowAttribute", "Ptr", targetHwnd, "UInt", 3, "Int*", 1, "UInt", 4)
-                DllCall("SetWindowPlacement", "Ptr", targetHwnd, "Ptr", wp)
+                DllCall("SetWindowPlacement", "Ptr", targetHwnd, "Ptr", &wp)
                 DllCall("Dwmapi\DwmSetWindowAttribute", "Ptr", targetHwnd, "UInt", 3, "Int*", 0, "UInt", 4)
             } else {
-                try WinRestore(targetHwnd)
+                WinRestore, ahk_id %targetHwnd%
             }
         } else {
-            try WinRestore(targetHwnd)
+            WinRestore, ahk_id %targetHwnd%
         }
     }
 
-    try WinGetPos(&wX, &wY, &wW, &wH, targetHwnd)
-    catch
-        return
+    WinGetPos, wX, wY, wW, wH, ahk_id %targetHwnd%
     if (wW <= 0 || wH <= 0)
         return
 
@@ -330,14 +303,13 @@ StartMoveResize(mode) {
     if (mode = "Move") {
         SetMoveResizeCursor(32646) ; IDC_SIZEALL
     } else {
-        ComputeResizeGridZone(mX, mY, wX, wY, wW, wH, &MR_Col, &MR_Row)
+        ComputeResizeGridZone(mX, mY, wX, wY, wW, wH, MR_Col, MR_Row)
         ApplyResizeCursorForZone(MR_Col, MR_Row)
     }
 
     isMoveResizing := 1
-    DllCall("winmm\timeBeginPeriod", "UInt", 1)
     ShowOrUpdateMoveResizeOSD(wX, wY, wW, wH, mX, mY)
-    SetTimer(MoveResizeTick, 4)
+    SetTimer, MoveResizeTick, 10
 }
 
 MoveResizeTick() {
@@ -347,17 +319,17 @@ MoveResizeTick() {
     global MR_CurX, MR_CurY, MR_CurW, MR_CurH, MR_Col, MR_Row
 
     if (!isMoveResizing) {
-        SetTimer(MoveResizeTick, 0)
+        SetTimer, MoveResizeTick, Off
         return
     }
 
-    if (!GetKeyState(MR_Button, "P") || !WinExist(MR_TargetHwnd)) {
+    if (!GetKeyState(MR_Button, "P") || !WinExist("ahk_id " . MR_TargetHwnd)) {
         StopMoveResize()
         return
     }
 
-    CoordMode("Mouse", "Screen")
-    MouseGetPos(&curMX, &curMY)
+    CoordMode, Mouse, Screen
+    MouseGetPos, curMX, curMY
     if (curMX = MR_LastMouseX && curMY = MR_LastMouseY)
         return
     MR_LastMouseX := curMX
@@ -370,13 +342,12 @@ MoveResizeTick() {
         newY := MR_WinY + dy
         MR_CurX := newX
         MR_CurY := newY
-        ; SWP_NOSIZE (0x1) | SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10)
-        swpMoveFlags := DllCall("IsHungAppWindow", "Ptr", MR_TargetHwnd) ? 0x4015 : 0x0015
-        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", 0, "Int", 0, "UInt", swpMoveFlags)
+        ; SWP_NOSIZE (0x1) | SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) | SWP_ASYNCWINDOWPOS (0x4000)
+        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", 0, "Int", 0, "UInt", 0x4015)
         ShowOrUpdateMoveResizeOSD(MR_CurX, MR_CurY, MR_CurW, MR_CurH, curMX, curMY)
     } else {
         ; Kiểm tra xem chuột có di chuyển sang vùng lưới 3x3 khác không; nếu có -> đổi hướng và reset mốc để không giật
-        ComputeResizeGridZone(curMX, curMY, MR_CurX, MR_CurY, MR_CurW, MR_CurH, &newCol, &newRow)
+        ComputeResizeGridZone(curMX, curMY, MR_CurX, MR_CurY, MR_CurW, MR_CurH, newCol, newRow)
         if (newCol != MR_Col || newRow != MR_Row) {
             MR_Col := newCol
             MR_Row := newRow
@@ -393,8 +364,10 @@ MoveResizeTick() {
         dx := curMX - MR_StartX
         dy := curMY - MR_StartY
 
-        static minW := Max(120, SysGet(34)) ; SM_CXMINTRACK
-        static minH := Max(80, SysGet(35))  ; SM_CYMINTRACK
+        SysGet, minTrackW, 34 ; SM_CXMINTRACK
+        SysGet, minTrackH, 35 ; SM_CYMINTRACK
+        minW := (minTrackW > 120) ? minTrackW : 120
+        minH := (minTrackH > 80)  ? minTrackH : 80
 
         newX := MR_WinX
         newY := MR_WinY
@@ -428,18 +401,15 @@ MoveResizeTick() {
         MR_CurW := newW
         MR_CurH := newH
 
-        ; SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) — đồng bộ để tránh dồn hàng đợi repaint khi kéo nhanh
-        swpResizeFlags := DllCall("IsHungAppWindow", "Ptr", MR_TargetHwnd) ? 0x4014 : 0x0014
-        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", newW, "Int", newH, "UInt", swpResizeFlags)
+        ; SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) | SWP_ASYNCWINDOWPOS (0x4000)
+        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", newW, "Int", newH, "UInt", 0x4014)
         ShowOrUpdateMoveResizeOSD(MR_CurX, MR_CurY, MR_CurW, MR_CurH, curMX, curMY)
     }
 }
 
 StopMoveResize() {
     global isMoveResizing, MR_TargetHwnd
-    SetTimer(MoveResizeTick, 0)
-    if (isMoveResizing)
-        DllCall("winmm\timeEndPeriod", "UInt", 1)
+    SetTimer, MoveResizeTick, Off
     HideMoveResizeOSD()
     RestoreMoveResizeCursor()
     isMoveResizing := 0
@@ -447,50 +417,46 @@ StopMoveResize() {
 }
 
 ShowOrUpdateMoveResizeOSD(winX, winY, winW, winH, mouseX, mouseY) {
-    global MoveResizeShowOSD, MROsdGui, hMROsdGui, MROsdTextCtrl, MROsdLastText, MROsdVisible
+    global MoveResizeShowOSD, hMROsdGui, MROsdText, MROsdLastText, MROsdVisible
     if (!MoveResizeShowOSD)
         return
 
     static osdW := 136, osdH := 38
     if (!hMROsdGui) {
         ; WS_EX_NOACTIVATE (0x08000000) | WS_EX_TRANSPARENT (0x00000020)
-        MROsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000020")
-        hMROsdGui := MROsdGui.Hwnd
-        MROsdGui.BackColor := "1E1E1E"
-        MROsdGui.MarginX := 0
-        MROsdGui.MarginY := 0
-        MROsdGui.SetFont("s8.5 Norm cFFFFFF", "Segoe UI")
-        MROsdTextCtrl := MROsdGui.AddText("x0 y4 w" osdW " h30 Center", "")
+        Gui, MoveResizeOSD:New, +AlwaysOnTop -Caption +ToolWindow +E0x08000020 +HwndhMROsdGui
+        Gui, MoveResizeOSD:Color, 1E1E1E
+        Gui, MoveResizeOSD:Margin, 0, 0
+        Gui, MoveResizeOSD:Font, s8.5 Norm cFFFFFF, Segoe UI
+        Gui, MoveResizeOSD:Add, Text, x0 y4 w%osdW% h30 Center vMROsdText,
         ; Bo góc trên Windows 11 (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
         DllCall("Dwmapi\DwmSetWindowAttribute", "Ptr", hMROsdGui, "UInt", 33, "Int*", 2, "UInt", 4)
-        WinSetTransparent(210, hMROsdGui)
-        MROsdGui.Show("Hide w" osdW " h" osdH)
+        WinSet, Transparent, 210, ahk_id %hMROsdGui%
+        Gui, MoveResizeOSD:Show, Hide w%osdW% h%osdH%
     }
 
-    txt := "X: " winX "   Y: " winY "`n" winW " × " winH
+    txt := "X: " . winX . "   Y: " . winY . "`n" . winW . " × " . winH
     if (txt != MROsdLastText) {
-        MROsdTextCtrl.Value := txt
+        GuiControl, MoveResizeOSD:, MROsdText, %txt%
         MROsdLastText := txt
     }
 
     centerX := winX + (winW // 2)
     centerY := winY + (winH // 2)
-    GetMonitorWorkAreaAtPoint(centerX, centerY, &mLeft, &mTop, &mRight, &mBottom)
-    scale := A_ScreenDPI / 96.0
-    realW := Round(osdW * scale), realH := Round(osdH * scale)
-    osdX := Round(centerX - realW / 2)
-    osdY := Round(centerY - realH / 2)
-    if (osdX + realW > mRight - 4)
-        osdX := mRight - realW - 4
-    if (osdY + realH > mBottom - 4)
-        osdY := mBottom - realH - 4
+    GetMonitorWorkAreaAtPoint(centerX, centerY, mLeft, mTop, mRight, mBottom)
+    osdX := Round(centerX - osdW / 2)
+    osdY := Round(centerY - osdH / 2)
+    if (osdX + osdW > mRight - 4)
+        osdX := mRight - osdW - 4
+    if (osdY + osdH > mBottom - 4)
+        osdY := mBottom - osdH - 4
     if (osdX < mLeft + 4)
         osdX := mLeft + 4
     if (osdY < mTop + 4)
         osdY := mTop + 4
 
     if (!MROsdVisible) {
-        MROsdGui.Show("NoActivate x" osdX " y" osdY " w" osdW " h" osdH)
+        Gui, MoveResizeOSD:Show, NoActivate x%osdX% y%osdY% w%osdW% h%osdH%
         MROsdVisible := true
     } else {
         ; HWND_TOPMOST (-1), SWP_NOSIZE (0x1) | SWP_NOACTIVATE (0x10) | SWP_ASYNCWINDOWPOS (0x4000)
@@ -499,9 +465,9 @@ ShowOrUpdateMoveResizeOSD(winX, winY, winW, winH, mouseX, mouseY) {
 }
 
 HideMoveResizeOSD() {
-    global MROsdGui, hMROsdGui, MROsdVisible, MROsdLastText
+    global hMROsdGui, MROsdVisible, MROsdLastText
     if (MROsdVisible && hMROsdGui) {
-        MROsdGui.Hide()
+        Gui, MoveResizeOSD:Hide
         MROsdVisible := false
         MROsdLastText := ""
     }

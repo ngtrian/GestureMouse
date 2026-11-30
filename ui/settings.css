@@ -220,6 +220,8 @@ body {
   background: var(--bg);
 }
 
+.main.hide-header .header { display: none; }
+
 .header h1 { margin: 0; font-size: 15.5px; font-weight: 600; letter-spacing: -0.1px; }
 .header p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
 

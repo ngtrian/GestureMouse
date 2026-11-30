@@ -194,6 +194,8 @@ function applyTab(tab) {
   currentTab = tab;
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-" + tab));
+  const mainEl = document.querySelector(".main");
+  if (mainEl) mainEl.classList.toggle("hide-header", tab === "about");
   const [hKey, sKey] = tabMeta[tab];
   document.getElementById("pageTitle").textContent = t(hKey, document.getElementById("pageTitle").textContent);
   document.getElementById("pageSub").textContent = t(sKey, document.getElementById("pageSub").textContent);
@@ -216,6 +218,8 @@ function applySearch(rawQuery) {
     return;
   }
 
+  const mainEl = document.querySelector(".main");
+  if (mainEl) mainEl.classList.remove("hide-header");
   content.classList.add("search-mode");
   let matches = 0;
   document.querySelectorAll(".card").forEach(card => {

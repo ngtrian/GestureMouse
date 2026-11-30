@@ -20,6 +20,6 @@ try {
         ExitApp 0
     }
 } catch as e {
-    MsgBox "Loi khi kich hoat UIAccess:`n" e.Message, "GestureMouse Error", 16
+    FileAppend("Loi khi kich hoat UIAccess: " . e.Message . "`n", "*")
     ExitApp 1
 }

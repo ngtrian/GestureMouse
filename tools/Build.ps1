@@ -1,6 +1,10 @@
 # ============================================================================
-# GestureMouse - Build & UIAccess Signing Script
+# GestureMouse - Build & UIAccess Signing Script (AutoHotkey v2)
 # ============================================================================
+param(
+    [switch]$SkipInstall
+)
+
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding  = [System.Text.Encoding]::UTF8
@@ -10,14 +14,16 @@ try { & chcp 65001 | Out-Null } catch {}
 # 1. Tu dong kiem tra va nang quyen Administrator neu chua co
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Write-Host "[*] Dang yeu cau quyen Administrator de cai dat chung chi..." -ForegroundColor Yellow
+    Write-Host "[*] Dang yeu cau quyen Administrator de ky so UIAccess..." -ForegroundColor Yellow
+    $skipArg = if ($SkipInstall) { " -SkipInstall" } else { "" }
     try {
-        Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '$PSCommandPath'`"" -Verb RunAs
+        $adminProc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & '$PSCommandPath'$skipArg`"" -Verb RunAs -Wait -PassThru
+        exit $adminProc.ExitCode
     } catch {
         Write-Host "[X] Yeu cau quyen Administrator bi tu choi hoac bi huy." -ForegroundColor Red
-        Read-Host "Nhan Enter de dong..."
+        if (-not $SkipInstall) { Read-Host "Nhan Enter de dong..." }
+        exit 1
     }
-    exit
 }
 
 try {
@@ -32,7 +38,7 @@ try {
     $ahk2Exe = "C:\Program Files\AutoHotkey\Compiler\Ahk2Exe.exe"
     $ahkV2 = "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe"
     $mainScript = Join-Path $ScriptDir "Main.ahk"
-    $customBase = Join-Path $ScriptDir "bin\CustomClass.bin"
+    $baseExe = $ahkV2
     $outputExe = Join-Path $ScriptDir "bin\GestureMouse.exe"
     $signScript = Join-Path $ScriptDir "tools\SignUIAccess.ahk"
 
@@ -41,10 +47,7 @@ try {
         throw "Khong tim thay trinh bien dich Ahk2Exe tai: $ahk2Exe. Vui long cai dat AutoHotkey Compiler."
     }
     if (-not (Test-Path $ahkV2)) {
-        throw "Khong tim thay AutoHotkey v2 tai: $ahkV2. Can co AutoHotkey v2 de chay bo cong cu ky so."
-    }
-    if (-not (Test-Path $customBase)) {
-        throw "Khong tim thay Base binary tuy bien tai: $customBase."
+        throw "Khong tim thay AutoHotkey v2 tai: $ahkV2. Can co AutoHotkey v2 de bien dich va ky so."
     }
     if (-not (Test-Path $signScript)) {
         throw "Khong tim thay cong cu ky so tai: $signScript."
@@ -58,7 +61,7 @@ try {
     # 4. Kiem tra va dam bao encoding UTF-8 with BOM cho tat ca file .ahk
     Write-Host ""
     Write-Host "[*] Dang kiem tra va dam bao encoding UTF-8 with BOM cho tat ca file .ahk..." -ForegroundColor Cyan
-    $ahkFiles = Get-ChildItem -Path $ScriptDir -Recurse -Filter "*.ahk" | Where-Object { $_.FullName -notmatch '\\(\.git|\.history|\.lh)\\' }
+    $ahkFiles = Get-ChildItem -Path $ScriptDir -Recurse -Filter "*.ahk" | Where-Object { $_.FullName -notmatch '\\(\.git|\.history|\.lh|archive)\\' }
     $utf8Bom = New-Object System.Text.UTF8Encoding($true)
     $bomConverted = 0
     foreach ($file in $ahkFiles) {
@@ -80,7 +83,7 @@ try {
     # 5. Bien dich bang Ahk2Exe
     Write-Host ""
     Write-Host "[1/2] Dang bien dich Main.ahk thanh $outputExe..." -ForegroundColor Yellow
-    $proc = Start-Process -FilePath $ahk2Exe -ArgumentList "/in `"$mainScript`" /base `"$customBase`" /out `"$outputExe`"" -Wait -PassThru -NoNewWindow
+    $proc = Start-Process -FilePath $ahk2Exe -ArgumentList "/in `"$mainScript`" /base `"$baseExe`" /out `"$outputExe`"" -Wait -PassThru -NoNewWindow
     if ($proc.ExitCode -ne 0) {
         throw "Bien dich Ahk2Exe that bai voi ma loi $($proc.ExitCode)"
     }
@@ -100,8 +103,31 @@ try {
     Write-Host "    $outputExe" -ForegroundColor White
     Write-Host "============================================================================" -ForegroundColor Green
     Write-Host ""
+
+    # 7. Dong goi ban Portable (.zip)
+    $mainContent = Get-Content -Path $mainScript -Raw -Encoding UTF8
+    $appVersion = if ($mainContent -match 'global\s+AppVersion\s*:=\s*"([^"]+)"') { $Matches[1] } else { "1.2.0" }
+    $portableZip = Join-Path $ScriptDir "GestureMouse-v$appVersion-Portable.zip"
+    $stageDir = Join-Path $env:TEMP "GestureMouse_Portable_Stage"
+    if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+    New-Item -ItemType Directory -Path "$stageDir\ui", "$stageDir\image" -Force | Out-Null
+    Copy-Item $outputExe (Join-Path $stageDir "GestureMouse.exe") -Force
+    Copy-Item (Join-Path $ScriptDir "ui\*") (Join-Path $stageDir "ui") -Force
+    Copy-Item (Join-Path $ScriptDir "image\unnamed.png") (Join-Path $stageDir "image\unnamed.png") -Force
+    if (Test-Path (Join-Path $ScriptDir "LICENSE")) {
+        Copy-Item (Join-Path $ScriptDir "LICENSE") (Join-Path $stageDir "LICENSE") -Force
+    }
+    if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
+    Compress-Archive -Path "$stageDir\*" -DestinationPath $portableZip -CompressionLevel Optimal
+    Remove-Item $stageDir -Recurse -Force
+    Write-Host "[+] Da dong goi ban Portable: $portableZip" -ForegroundColor Green
+    Write-Host ""
     Write-Host "LUU Y: De UIAccess co tac dung (cuon Task Manager khong UAC), file exe phai nam trong Program Files." -ForegroundColor Yellow
     Write-Host ""
+
+    if ($SkipInstall) {
+        exit 0
+    }
 
     $choice = Read-Host "Ban co muon cai dat/cap nhat file vao C:\Program Files\GestureMouse\ ngay khong? (Y/N)"
     if ($choice -match "^[yY]") {
@@ -150,7 +176,7 @@ try {
             Write-Host "[!] Khong the tao shortcut Start Menu: $($_.Exception.Message)" -ForegroundColor Yellow
         }
 
-        # 2. Tùy chọn them vao Startup (Khoi dong cung Windows)
+        # 2. Tuy chon them vao Startup (Khoi dong cung Windows)
         $startChoice = Read-Host "Ban co muon GestureMouse tu dong khoi dong cung Windows khong? (Y/N)"
         if ($startChoice -match "^[yY]") {
             try {
@@ -177,6 +203,8 @@ try {
     Write-Host "[X] DA CO LOI XAY RA:" -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     Write-Host ""
-    Read-Host "Nhan phim Enter de dong cua so..."
+    if (-not $SkipInstall) {
+        Read-Host "Nhan phim Enter de dong cua so..."
+    }
     exit 1
 }

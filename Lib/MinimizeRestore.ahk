@@ -1,12 +1,12 @@
-﻿; MinimizeRestore.ahk - Thu nhỏ nhanh & Phục hồi cửa sổ theo thứ tự gần nhất (LIFO)
-#NoEnv
+﻿#Requires AutoHotkey v2.0
+; MinimizeRestore.ahk - Thu nhỏ nhanh & Phục hồi cửa sổ theo thứ tự gần nhất (LIFO)
 
 ; ========================================================
 ; KHỞI TẠO & LƯU CẤU HÌNH THU NHỎ / PHỤC HỒI CỬA SỔ
 ; ========================================================
 InitMinimizeRestore() {
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey, WinMinRestoreTrackManual
-    global WinMinRegHk, WinRestRegHk, MinimizedWinStack, hMinWinEventHook, pMinWinEventCb
+    global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk, MinimizedWinStack, hMinWinEventHook, pMinWinEventCb
 
     WinMinRestoreEnabled     := 1
     WinMinimizeHotkey        := "#!Down" ; Mặc định: Win + Alt + ↓
@@ -14,6 +14,8 @@ InitMinimizeRestore() {
     WinMinRestoreTrackManual := 1
     WinMinRegHk              := ""
     WinRestRegHk             := ""
+    WinMinWheelRegHk         := ""
+    WinRestWheelRegHk        := ""
     MinimizedWinStack        := []
     hMinWinEventHook         := 0
     pMinWinEventCb           := 0
@@ -21,79 +23,95 @@ InitMinimizeRestore() {
     LoadMinimizeRestoreSettings()
     ApplyMinimizeRestoreHotkeys()
     UpdateMinimizeRestoreHook()
-    OnExit("CleanupMinimizeRestore")
+    OnExit(CleanupMinimizeRestore)
 }
 
 LoadMinimizeRestoreSettings() {
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey, WinMinRestoreTrackManual
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
 
-    RegRead, valEn, %regKey%, WinMinRestoreEnabled
-    if (!ErrorLevel && valEn != "")
-        WinMinRestoreEnabled := valEn ? 1 : 0
+    try {
+        valEn := RegRead(regKey, "WinMinRestoreEnabled")
+        if (valEn != "")
+            WinMinRestoreEnabled := valEn ? 1 : 0
+    }
 
-    RegRead, valMinHk, %regKey%, WinMinimizeHotkey
-    if (!ErrorLevel)
-        WinMinimizeHotkey := valMinHk
+    try WinMinimizeHotkey := RegRead(regKey, "WinMinimizeHotkey")
+    try WinRestoreHotkey := RegRead(regKey, "WinRestoreHotkey")
 
-    RegRead, valRestHk, %regKey%, WinRestoreHotkey
-    if (!ErrorLevel)
-        WinRestoreHotkey := valRestHk
-
-    RegRead, valTrack, %regKey%, WinMinRestoreTrackManual
-    if (!ErrorLevel && valTrack != "")
-        WinMinRestoreTrackManual := valTrack ? 1 : 0
+    try {
+        valTrack := RegRead(regKey, "WinMinRestoreTrackManual")
+        if (valTrack != "")
+            WinMinRestoreTrackManual := valTrack ? 1 : 0
+    }
 }
 
 SaveMinimizeRestoreSettings() {
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey, WinMinRestoreTrackManual
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
 
-    RegWrite, REG_DWORD, %regKey%, WinMinRestoreEnabled, %WinMinRestoreEnabled%
-    RegWrite, REG_SZ,    %regKey%, WinMinimizeHotkey, %WinMinimizeHotkey%
-    RegWrite, REG_SZ,    %regKey%, WinRestoreHotkey, %WinRestoreHotkey%
-    RegWrite, REG_DWORD, %regKey%, WinMinRestoreTrackManual, %WinMinRestoreTrackManual%
+    RegWrite(WinMinRestoreEnabled,     "REG_DWORD", regKey, "WinMinRestoreEnabled")
+    RegWrite(WinMinimizeHotkey,        "REG_SZ",    regKey, "WinMinimizeHotkey")
+    RegWrite(WinRestoreHotkey,         "REG_SZ",    regKey, "WinRestoreHotkey")
+    RegWrite(WinMinRestoreTrackManual, "REG_DWORD", regKey, "WinMinRestoreTrackManual")
 }
 
 ; ========================================================
 ; ĐĂNG KÝ & HỦY PHÍM TẮT
 ; ========================================================
 ApplyMinimizeRestoreHotkeys() {
-    global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
-    global WinMinRegHk, WinRestRegHk
+    global AllHotkeysEnabled, WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
+    global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk
 
     if (WinMinRegHk != "") {
-        try Hotkey, %WinMinRegHk%, WinMinimizeHotkeyHandler, Off
+        try Hotkey(WinMinRegHk, WinMinimizeHotkeyHandler, "Off")
         WinMinRegHk := ""
     }
     if (WinRestRegHk != "") {
-        try Hotkey, %WinRestRegHk%, WinRestoreHotkeyHandler, Off
+        try Hotkey(WinRestRegHk, WinRestoreHotkeyHandler, "Off")
         WinRestRegHk := ""
     }
+    if (WinMinWheelRegHk != "") {
+        try Hotkey(WinMinWheelRegHk, WinMinimizeHotkeyHandler, "Off")
+        WinMinWheelRegHk := ""
+    }
+    if (WinRestWheelRegHk != "") {
+        try Hotkey(WinRestWheelRegHk, WinRestoreHotkeyHandler, "Off")
+        WinRestWheelRegHk := ""
+    }
 
-    if (WinMinRestoreEnabled) {
+    if (AllHotkeysEnabled && WinMinRestoreEnabled) {
         if (WinMinimizeHotkey != "") {
             try {
-                Hotkey, %WinMinimizeHotkey%, WinMinimizeHotkeyHandler, On
+                Hotkey(WinMinimizeHotkey, WinMinimizeHotkeyHandler, "On")
                 WinMinRegHk := WinMinimizeHotkey
             }
         }
         if (WinRestoreHotkey != "") {
             try {
-                Hotkey, %WinRestoreHotkey%, WinRestoreHotkeyHandler, On
+                Hotkey(WinRestoreHotkey, WinRestoreHotkeyHandler, "On")
                 WinRestRegHk := WinRestoreHotkey
             }
+        }
+        ; Hỗ trợ thêm Win + Alt + WheelDown / WheelUp để thu nhỏ / phục hồi nhanh
+        try {
+            Hotkey("#!WheelDown", WinMinimizeHotkeyHandler, "On")
+            WinMinWheelRegHk := "#!WheelDown"
+        }
+        try {
+            Hotkey("#!WheelUp", WinRestoreHotkeyHandler, "On")
+            WinRestWheelRegHk := "#!WheelUp"
         }
     }
 }
 
-WinMinimizeHotkeyHandler:
+WinMinimizeHotkeyHandler(*) {
     MinimizeActiveWindow()
-return
+}
 
-WinRestoreHotkeyHandler:
+WinRestoreHotkeyHandler(*) {
     RestoreLastMinimizedWindow()
-return
+}
 
 ; ========================================================
 ; THEO DÕI SỰ KIỆN THU NHỎ BẰNG CHUỘT / HỆ THỐNG
@@ -103,7 +121,7 @@ UpdateMinimizeRestoreHook() {
 
     if (WinMinRestoreEnabled && WinMinRestoreTrackManual) {
         if (!pMinWinEventCb)
-            pMinWinEventCb := RegisterCallback("MinRestoreWinEventProc", "F")
+            pMinWinEventCb := CallbackCreate(MinRestoreWinEventProc, "F")
         if (!hMinWinEventHook && pMinWinEventCb) {
             ; EVENT_SYSTEM_MINIMIZESTART = 0x0016, WINEVENT_SKIPOWNPROCESS = 2
             hMinWinEventHook := DllCall("SetWinEventHook", "UInt", 0x0016, "UInt", 0x0016
@@ -122,8 +140,13 @@ CleanupMinimizeRestoreHook() {
     }
 }
 
-CleanupMinimizeRestore() {
+CleanupMinimizeRestore(*) {
+    global pMinWinEventCb
     CleanupMinimizeRestoreHook()
+    if (pMinWinEventCb) {
+        CallbackFree(pMinWinEventCb)
+        pMinWinEventCb := 0
+    }
 }
 
 MinRestoreWinEventProc(hWinEventHook, event, hWnd, idObject, idChild, dwEventThread, dwmsEventTime) {
@@ -145,20 +168,24 @@ IsMinimizableWindow(hwnd, allowIconic := false) {
     if (!allowIconic && DllCall("IsIconic", "Ptr", hwnd))
         return false
 
-    WinGetClass, cls, ahk_id %hwnd%
-    if (cls = "Shell_TrayWnd" || cls = "Shell_SecondaryTrayWnd"
-        || cls = "Progman" || cls = "WorkerW" || cls = "DV2ControlHost"
-        || cls = "Windows.UI.Core.CoreWindow")
-        return false
+    try {
+        cls := WinGetClass(hwnd)
+        if (cls = "Shell_TrayWnd" || cls = "Shell_SecondaryTrayWnd"
+            || cls = "Progman" || cls = "WorkerW" || cls = "DV2ControlHost"
+            || cls = "Windows.UI.Core.CoreWindow")
+            return false
 
-    WinGet, style, Style, ahk_id %hwnd%
-    if (!(style & 0x10000000)) ; Bỏ qua cửa sổ không có WS_VISIBLE
-        return false
+        style := WinGetStyle(hwnd)
+        if (!(style & 0x10000000)) ; Bỏ qua cửa sổ không có WS_VISIBLE
+            return false
 
-    WinGet, exStyle, ExStyle, ahk_id %hwnd%
-    ; Bỏ qua ToolWindow ẩn khỏi Taskbar (trừ khi có WS_EX_APPWINDOW)
-    if ((exStyle & 0x00000080) && !(exStyle & 0x00040000))
+        exStyle := WinGetExStyle(hwnd)
+        ; Bỏ qua ToolWindow ẩn khỏi Taskbar (trừ khi có WS_EX_APPWINDOW)
+        if ((exStyle & 0x00000080) && !(exStyle & 0x00040000))
+            return false
+    } catch {
         return false
+    }
 
     return true
 }
@@ -171,7 +198,7 @@ PushMinimizedWindow(hwnd) {
         return
 
     ; Nếu cửa sổ đã nằm trong stack thì xóa vị trí cũ để đưa lên đầu (tránh trùng)
-    idx := MinimizedWinStack.Length()
+    idx := MinimizedWinStack.Length
     while (idx >= 1) {
         if (MinimizedWinStack[idx] = hwnd)
             MinimizedWinStack.RemoveAt(idx)
@@ -179,7 +206,7 @@ PushMinimizedWindow(hwnd) {
     }
 
     MinimizedWinStack.InsertAt(1, hwnd)
-    while (MinimizedWinStack.Length() > maxStack)
+    while (MinimizedWinStack.Length > maxStack)
         MinimizedWinStack.Pop()
 }
 
@@ -187,16 +214,19 @@ PushMinimizedWindow(hwnd) {
 ; THU NHỎ CỬA SỔ ĐANG HOẠT ĐỘNG & PHỤC HỒI GẦN NHẤT
 ; ========================================================
 MinimizeActiveWindow() {
-    WinGet, activeID, ID, A
+    try activeID := WinGetID("A")
+    catch
+        return
+
     if (!IsMinimizableWindow(activeID, false))
         return
 
     ; Gửi WM_SYSCOMMAND -> SC_MINIMIZE để thu nhỏ ngay trong 1 bước (kể cả khi đang Maximized)
-    PostMessage, 0x0112, 0xF020,,, ahk_id %activeID%
+    try PostMessage(0x0112, 0xF020, 0, , activeID)
 
     ; Đợi ngắn để cửa sổ phản hồi; nếu chưa thu nhỏ thì dùng ShowWindow(SW_MINIMIZE) dự phòng
-    Loop, 6 {
-        Sleep, 15
+    Loop 6 {
+        Sleep(15)
         if (DllCall("IsIconic", "Ptr", activeID)) {
             PushMinimizedWindow(activeID)
             return
@@ -211,7 +241,7 @@ MinimizeActiveWindow() {
 RestoreLastMinimizedWindow() {
     global MinimizedWinStack
 
-    while (MinimizedWinStack.Length() > 0) {
+    while (MinimizedWinStack.Length > 0) {
         hwnd := MinimizedWinStack.RemoveAt(1)
         if (!hwnd || !DllCall("IsWindow", "Ptr", hwnd))
             continue
@@ -222,13 +252,13 @@ RestoreLastMinimizedWindow() {
 
         ; SW_RESTORE (9) giữ đúng trạng thái Maximized trước khi thu nhỏ
         DllCall("ShowWindow", "Ptr", hwnd, "Int", 9)
-        WinActivate, ahk_id %hwnd%
+        try WinActivate(hwnd)
         return
     }
 }
 
 FormatWinMinRestoreHotkeyText(hk) {
-    if (IsFunc("FormatHotkeyText"))
+    if (IsSet(FormatHotkeyText) && FormatHotkeyText is Func)
         return FormatHotkeyText(hk)
     return hk
 }

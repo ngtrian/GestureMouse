@@ -1,13 +1,18 @@
-﻿#SingleInstance Force
-#MaxHotkeysPerInterval 200  ; Tăng giới hạn hotkeys để tránh lỗi
+﻿#Requires AutoHotkey v2.0
+; Volume.ahk - Cuộn điều chỉnh âm lượng tại Taskbar / mép màn hình
+
+A_MaxHotkeysPerInterval := 200  ; Tăng giới hạn hotkeys để tránh lỗi
 
 ; Kiểm tra con trỏ chuột có đang nằm trên Taskbar (màn hình chính hoặc màn hình phụ) hay không
 IsMouseOverTaskbar() {
-    MouseGetPos, , , hwndUnderMouse
+    MouseGetPos(, , &hwndUnderMouse)
     if (!hwndUnderMouse)
         return false
-    WinGetClass, winClass, ahk_id %hwndUnderMouse%
-    return (winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
+    try {
+        winClass := WinGetClass(hwndUnderMouse)
+        return (winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
+    }
+    return false
 }
 
 ; Cho phép cuộn chỉnh âm lượng khi ở Taskbar, sát mép phải (mọi lúc), hoặc sát mép dưới (khi Fullscreen)
@@ -15,19 +20,19 @@ ShouldScrollChangeVolume() {
     if (IsMouseOverTaskbar())
         return true
 
-    VarSetCapacity(pt, 8, 0)
-    if (!DllCall("GetCursorPos", "Ptr", &pt))
+    pt := Buffer(8, 0)
+    if (!DllCall("GetCursorPos", "Ptr", pt))
         return false
     mx := NumGet(pt, 0, "Int")
     my := NumGet(pt, 4, "Int")
 
     ; Tìm màn hình đang chứa con trỏ chuột (hỗ trợ đa màn hình)
-    SysGet, monCount, MonitorCount
+    monCount := MonitorGetCount()
     mLeft := 0, mTop := 0, mRight := A_ScreenWidth, mBottom := A_ScreenHeight
-    Loop, %monCount% {
-        SysGet, m, Monitor, %A_Index%
-        if (mx >= mLeft && mx < mRight && my >= mTop && my < mBottom) {
-            mLeft := mLeft, mTop := mTop, mRight := mRight, mBottom := mBottom
+    Loop monCount {
+        MonitorGet(A_Index, &left, &top, &right, &bottom)
+        if (mx >= left && mx < right && my >= top && my < bottom) {
+            mLeft := left, mTop := top, mRight := right, mBottom := bottom
             break
         }
     }
@@ -42,46 +47,31 @@ ShouldScrollChangeVolume() {
     if (my < mBottom - edgePx)
         return false
 
-    MouseGetPos, , , hwndUnderMouse
+    MouseGetPos(, , &hwndUnderMouse)
     if (!hwndUnderMouse)
         return false
-    WinGetClass, winClass, ahk_id %hwndUnderMouse%
-    if (winClass = "Progman" || winClass = "WorkerW" || winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
-        return false
 
-    WinGetPos, wx, wy, ww, wh, ahk_id %hwndUnderMouse%
-    if (wx = "" || wy = "" || ww = "" || wh = "")
-        return false
+    try {
+        winClass := WinGetClass(hwndUnderMouse)
+        if (winClass = "Progman" || winClass = "WorkerW" || winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
+            return false
 
-    return (wx <= mLeft && wy <= mTop && (wx + ww) >= mRight && (wy + wh) >= mBottom)
+        WinGetPos(&wx, &wy, &ww, &wh, hwndUnderMouse)
+        return (wx <= mLeft && wy <= mTop && (wx + ww) >= mRight && (wy + wh) >= mBottom)
+    }
+    return false
 }
 
 ; 1. Win + Wheel -> Tăng / Giảm âm lượng
-#If (GestureScrollEnabled)
-#WheelUp::
-    Send {Blind}{Volume_Up}
-return
+A_MenuMaskKey := "vkE8"
 
-#WheelDown::
-    Send {Blind}{Volume_Down}
-return
-
-#WheelUp Up::
-#WheelDown Up::
-    return  ; Ngăn Windows xử lý thêm hành động
-
-; Ngăn các phím Win + bất kỳ bị kích hoạt khi cuộn chuột
-~LWin::return
-~RWin::return
+#HotIf (AllHotkeysEnabled && GestureScrollEnabled && VolumeControlEnabled)
+#WheelUp::Send("{Volume_Up}")
+#WheelDown::Send("{Volume_Down}")
 
 ; 2. Cuộn trên Taskbar (bình thường) hoặc sát mép dưới / mép phải (khi Fullscreen) -> Tăng / Giảm âm lượng
-#If (GestureScrollEnabled && ShouldScrollChangeVolume())
-WheelUp::
-    Send {Blind}{Volume_Up}
-return
+#HotIf (AllHotkeysEnabled && GestureScrollEnabled && VolumeControlEnabled && ShouldScrollChangeVolume())
+WheelUp::Send("{Volume_Up}")
+WheelDown::Send("{Volume_Down}")
 
-WheelDown::
-    Send {Blind}{Volume_Down}
-return
-
-#If
+#HotIf
