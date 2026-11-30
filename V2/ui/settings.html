@@ -8,14 +8,6 @@
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-icon">GM</div>
-      <div>
-        <div class="brand-title">GestureMouse</div>
-        <div class="brand-ver" id="brandVer">v1.2.0</div>
-      </div>
-    </div>
-
     <div class="search-box" id="searchBox">
       <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="text" id="txtSearch" placeholder="Tìm cài đặt... (Ctrl+F)" />
@@ -64,14 +56,36 @@
         <div class="card">
           <div class="card-title">
             <span id="quickTogglesTitle">Điều khiển nhanh</span>
+            <button class="btn btn-sm" id="btnQuickExpand" type="button">Xem thêm</button>
           </div>
-          <div class="quick-grid">
+          <div class="quick-grid" id="quickGrid">
             <div class="quick-tile" data-target-tab="scroll">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameGesture">Cuộn &amp; Cử chỉ</span>
-                <span class="quick-tile-sub" id="qtSubGesture">Right-drag scroll</span>
+                <span class="quick-tile-sub" id="qtSubGesture">Cuộn chuột phải</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtGesture" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameAllHotkeys">Mọi phím tắt</span>
+                <span class="quick-tile-sub" id="qtSubAllHotkeys">Công tắc tổng</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtAllHotkeys" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkPopupEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNamePopup">Chặn Popup</span>
+                <span class="quick-tile-sub" id="qtSubPopup">Tự đóng popup</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtPopup" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkMicEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameMic">Microphone</span>
+                <span class="quick-tile-sub" id="qtSubMic">Mute / PTT</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtMic" /><span class="slider"></span></label>
             </div>
             <div class="quick-tile" data-target-tab="windows" data-target-card="chkMrEnabled">
               <div class="quick-tile-info">
@@ -83,30 +97,30 @@
             <div class="quick-tile" data-target-tab="windows" data-target-card="chkAotEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameAot">Always On Top</span>
-                <span class="quick-tile-sub" id="qtSubAot">Pin windows</span>
+                <span class="quick-tile-sub" id="qtSubAot">Ghim cửa sổ</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtAot" /><span class="slider"></span></label>
             </div>
-            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkMicEnabled">
-              <div class="quick-tile-info">
-                <span class="quick-tile-name" id="qtNameMic">Microphone</span>
-                <span class="quick-tile-sub" id="qtSubMic">Mute / PTT</span>
-              </div>
-              <label class="switch"><input type="checkbox" id="qtMic" /><span class="slider"></span></label>
-            </div>
-            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkPopupEnabled">
-              <div class="quick-tile-info">
-                <span class="quick-tile-name" id="qtNamePopup">Popup Blocker</span>
-                <span class="quick-tile-sub" id="qtSubPopup">Auto-close ads</span>
-              </div>
-              <label class="switch"><input type="checkbox" id="qtPopup" /><span class="slider"></span></label>
-            </div>
-            <div class="quick-tile" data-target-tab="windows" data-target-card="chkAwsEnabled">
+            <div class="quick-tile quick-extra" data-target-tab="windows" data-target-card="chkAwsEnabled">
               <div class="quick-tile-info">
                 <span class="quick-tile-name" id="qtNameAws">App Switcher</span>
-                <span class="quick-tile-sub" id="qtSubAws">Same-app cycle</span>
+                <span class="quick-tile-sub" id="qtSubAws">Chuyển cửa sổ</span>
               </div>
               <label class="switch"><input type="checkbox" id="qtAws" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile quick-extra" data-target-tab="windows" data-target-card="chkWinMinEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameWinMin">Thu nhỏ / Phục hồi</span>
+                <span class="quick-tile-sub" id="qtSubWinMin">Win + Alt + ↓/↑</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtWinMin" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile quick-extra" data-target-tab="lock">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNamePreventSleep">Chống ngủ</span>
+                <span class="quick-tile-sub" id="qtSubPreventSleep">Giữ máy thức</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtPreventSleep" /><span class="slider"></span></label>
             </div>
           </div>
         </div>
@@ -376,6 +390,16 @@
       <!-- TAB: UTILITIES & SHORTCUTS (MicMute, ScreenOff, PopupBlocker, Utility Hotkeys) -->
       <div class="tab-pane" id="tab-shortcuts">
 
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-label" id="lblAllHotkeys">Bật tất cả phím tắt</div>
+              <div class="row-sub" id="subAllHotkeys">Tắt để tạm ngưng mọi phím tắt trong ứng dụng mà không làm mất cấu hình đã gán</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkAllHotkeys" /><span class="slider"></span></label>
+          </div>
+        </div>
+
         <div class="card expander" data-master="chkMicEnabled">
           <div class="expander-head">
             <div class="expander-left">
@@ -599,7 +623,7 @@
       <div class="tab-pane" id="tab-about">
         <div class="card">
           <div class="about-hero">
-            <div class="about-logo">GM</div>
+            <img class="about-logo" src="../image/unnamed.png" alt="GestureMouse Logo" />
             <div>
               <h2 style="margin:0;font-size:18px;">GestureMouse</h2>
               <div class="row-sub" id="aboutMeta">v1.2.0</div>
@@ -628,7 +652,7 @@
 
           <!-- Subtab 1: Cử chỉ & Cuộn -->
           <div class="subtab-pane active" id="subtab-gestures">
-            <div class="guide-list">
+            <div class="guide-list" id="aboutGesturesList">
               <div class="guide-item">
                 <div>
                   <div class="guide-item-title" data-i18n="Set_ManualScroll">Cuộn kéo thủ công</div>
@@ -646,16 +670,16 @@
               <div class="guide-item">
                 <div>
                   <div class="guide-item-title" data-i18n="Set_PageScroll">Cuộn từng trang</div>
-                  <div class="guide-item-desc" data-i18n="TT_3">Cuộn từng trang bằng bánh xe chuột</div>
+                  <div class="guide-item-desc" data-i18n="TT_3">Giữ chuột phải và cuộn con lăn để nhảy từng trang (Page Up/Down)</div>
                 </div>
-                <span class="kbd-pill">Shift + Wheel</span>
+                <span class="kbd-pill">RButton + Wheel</span>
               </div>
               <div class="guide-item">
                 <div>
                   <div class="guide-item-title" data-i18n="Set_Volume">Âm lượng bằng chuột</div>
-                  <div class="guide-item-desc" data-i18n="TT_MouseVolume">Giữ chuột trái và cuộn con lăn để tăng hoặc giảm âm lượng</div>
+                  <div class="guide-item-desc" data-i18n="TT_MouseVolume">Giữ Win + cuộn con lăn, hoặc cuộn trực tiếp trên Taskbar / mép phải màn hình / mép dưới (khi Fullscreen)</div>
                 </div>
-                <span class="kbd-pill">LButton + Wheel</span>
+                <span class="kbd-pill">Win + Wheel / Taskbar</span>
               </div>
               <div class="guide-item">
                 <div>
@@ -667,16 +691,37 @@
               <div class="guide-item">
                 <div>
                   <div class="guide-item-title" data-i18n="Set_GesturePrevTab">Chuyển Tab trước / sau</div>
-                  <div class="guide-item-desc" data-i18n="TT_6">Chuyển sang tab trước đó hoặc tab tiếp theo</div>
+                  <div class="guide-item-desc" data-i18n="TT_6">Giữ chuột phải vẽ chữ L sang trái rồi lên / xuống</div>
                 </div>
-                <span class="kbd-pill">RButton + ↑ / ↓</span>
+                <span class="kbd-pill">RButton + ← ↑ / ← ↓</span>
               </div>
               <div class="guide-item">
                 <div>
                   <div class="guide-item-title" data-i18n="Set_GestureCloseTab">Đóng Tab / Tải lại trang</div>
-                  <div class="guide-item-desc" data-i18n="TT_8">Đóng tab hiện tại hoặc tải lại trang</div>
+                  <div class="guide-item-desc" data-i18n="TT_8">Giữ chuột phải vẽ chữ L sang phải rồi lên / xuống</div>
                 </div>
-                <span class="kbd-pill">RButton + ↙ / ↘</span>
+                <span class="kbd-pill">RButton + → ↑ / → ↓</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideMrTitle">Di chuyển &amp; Đổi kích thước cửa sổ</div>
+                  <div class="guide-item-desc" id="guideMrDesc">Giữ phím bổ trợ + kéo chuột trái để di chuyển, kéo chuột phải để đổi kích thước</div>
+                </div>
+                <span class="kbd-pill" id="guideMrKbd">Alt + Drag</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideMinWheelTitle">Thu nhỏ / Phục hồi cửa sổ bằng cuộn chuột</div>
+                  <div class="guide-item-desc" id="guideMinWheelDesc">Cuộn xuống để thu nhỏ cửa sổ đang chọn, cuộn lên để phục hồi cửa sổ vừa thu nhỏ</div>
+                </div>
+                <span class="kbd-pill">Win + Alt + Wheel</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideBrightOsdTitle">Chỉnh độ sáng trên thanh OSD</div>
+                  <div class="guide-item-desc" id="guideBrightOsdDesc">Khi thanh độ sáng đang hiện, có thể kéo trực tiếp hoặc cuộn con lăn chuột trên thanh OSD</div>
+                </div>
+                <span class="kbd-pill">Drag / Wheel on OSD</span>
               </div>
             </div>
           </div>

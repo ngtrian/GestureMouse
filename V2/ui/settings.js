@@ -169,12 +169,15 @@ function syncCardDisabledStates(autoExpand = false) {
 
 function syncQuickTiles() {
   const pairs = [
-    ["qtGesture", "chkGestureEnabled"],
-    ["qtMr",      "chkMrEnabled"],
-    ["qtAot",     "chkAotEnabled"],
-    ["qtMic",     "chkMicEnabled"],
-    ["qtPopup",   "chkPopupEnabled"],
-    ["qtAws",     "chkAwsEnabled"]
+    ["qtGesture",      "chkGestureEnabled"],
+    ["qtAllHotkeys",   "chkAllHotkeys"],
+    ["qtPopup",        "chkPopupEnabled"],
+    ["qtMic",          "chkMicEnabled"],
+    ["qtMr",           "chkMrEnabled"],
+    ["qtAot",          "chkAotEnabled"],
+    ["qtAws",          "chkAwsEnabled"],
+    ["qtWinMin",       "chkWinMinEnabled"],
+    ["qtPreventSleep", "chkPreventSleep"]
   ];
   pairs.forEach(([qtId, chkId]) => {
     const qt = document.getElementById(qtId);
@@ -248,6 +251,14 @@ function applyAboutLang() {
 
   renderAboutShortcuts();
 
+  setText("guideMrTitle", t("Set_GroupMoveResize", isEn ? "Move & Resize Windows" : "Di chuyển & Đổi kích thước cửa sổ"));
+  setText("guideMrDesc", t("MR_Desc", isEn ? "Hold modifier + left-drag to move, right-drag to resize" : "Giữ phím bổ trợ + kéo chuột trái để di chuyển, chuột phải để đổi kích thước"));
+  setText("guideMrKbd", ((latestState && latestState.mrModifier) || "Alt") + " + Drag");
+  setText("guideMinWheelTitle", isEn ? "Quick Wheel Minimize / Restore" : "Thu nhỏ / Phục hồi cửa sổ bằng cuộn chuột");
+  setText("guideMinWheelDesc", isEn ? "Scroll down to minimize the active window, scroll up to restore the last minimized window" : "Cuộn xuống để thu nhỏ cửa sổ đang chọn, cuộn lên để phục hồi cửa sổ vừa thu nhỏ");
+  setText("guideBrightOsdTitle", isEn ? "Adjust Brightness on OSD" : "Chỉnh độ sáng trên thanh OSD");
+  setText("guideBrightOsdDesc", isEn ? "While the brightness OSD is visible, drag or scroll the mouse wheel directly on it" : "Khi thanh độ sáng đang hiện, có thể kéo trực tiếp hoặc cuộn con lăn chuột trên thanh OSD");
+
   setHtml("aboutSystemContent", isEn ? `
     <div class="guide-box">
       <h4>System Permissions & Elevated Apps (UIPI)</h4>
@@ -258,11 +269,14 @@ function applyAboutLang() {
       </ul>
     </div>
     <div class="guide-box">
-      <h4>Quick Tips</h4>
+      <h4>Quick Tips & Feature Highlights</h4>
       <ul>
         <li>In File Explorer, right-click gestures work when no files are selected. If files are selected, dragging performs normal file drag & drop.</li>
-        <li>Double-click the tray icon to quickly open Settings.</li>
-        <li>Single-click the tray icon to pause/resume gestures while gaming.</li>
+        <li>Click the tray icon to quickly open Settings. Right-click the tray icon to open the Lock Center, switch language, or exit.</li>
+        <li>Use <b>Enable All Hotkeys</b> in Shortcuts (or Quick Controls) to pause every keyboard shortcut at once without losing your bindings.</li>
+        <li>Add games or design tools to <b>Excluded Apps</b> (Scroll & Gestures or Move & Resize) and enable <b>Game Mode</b> to avoid accidental triggers in fullscreen apps.</li>
+        <li>Use <b>Popup Blocker</b> (Rule Manager + Pick Window) to auto-close or click-dismiss recurring ad/nag popups.</li>
+        <li>Press <b>Ctrl + F</b> inside Settings to quickly search any option across all tabs.</li>
       </ul>
     </div>
   ` : `
@@ -275,11 +289,14 @@ function applyAboutLang() {
       </ul>
     </div>
     <div class="guide-box">
-      <h4>Mẹo sử dụng nhanh</h4>
+      <h4>Mẹo sử dụng & Tính năng nổi bật</h4>
       <ul>
         <li>Trong File Explorer, cử chỉ vẽ hoạt động khi bạn không chọn file nào. Nếu đang chọn file, thao tác kéo chuột sẽ là kéo thả file bình thường.</li>
-        <li>Nhấp đúp chuột trái vào icon khay hệ thống để mở nhanh cửa sổ Cài đặt.</li>
-        <li>Nhấp chuột trái 1 lần vào icon khay hệ thống để bật/tắt nhanh cử chỉ khi chơi game.</li>
+        <li>Nhấp chuột trái 1 lần vào icon khay hệ thống để mở nhanh Cài đặt; nhấp chuột phải để mở Trung tâm Khóa, đổi ngôn ngữ hoặc thoát.</li>
+        <li>Dùng công tắc <b>Bật tất cả phím tắt</b> (ở tab Phím tắt hoặc Điều khiển nhanh) để tạm ngưng mọi phím tắt cùng lúc mà không mất cấu hình đã gán.</li>
+        <li>Thêm game hoặc phần mềm đồ họa vào <b>Ứng dụng loại trừ</b> và bật <b>Game Mode</b> (Move & Resize) để tránh kích hoạt nhầm khi toàn màn hình.</li>
+        <li>Dùng <b>Chặn Popup</b> (Chọn cửa sổ / Quy tắc) để tự động đóng hoặc bấm nút bỏ qua các cửa sổ quảng cáo, thông báo lặp lại.</li>
+        <li>Nhấn <b>Ctrl + F</b> ngay trong cửa sổ Cài đặt để tìm nhanh bất kỳ tùy chọn nào.</li>
       </ul>
     </div>
   `);
@@ -297,12 +314,23 @@ function applyStrings() {
   const isEn = (currentLang === "en");
   const setT = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   setT("quickTogglesTitle", isEn ? "Quick Controls" : "Điều khiển nhanh");
+  const quickGrid = document.getElementById("quickGrid");
+  const isQuickExpanded = quickGrid && quickGrid.classList.contains("expanded");
+  setT("btnQuickExpand", isQuickExpanded ? (isEn ? "Show less" : "Thu gọn") : (isEn ? "Show more" : "Xem thêm"));
   setT("qtNameGesture", isEn ? "Scroll & Gestures" : "Cuộn & Cử chỉ");
   setT("qtSubGesture", isEn ? "Right-drag scroll" : "Cuộn chuột phải");
-  setT("qtSubAot", isEn ? "Pin windows" : "Ghim cửa sổ");
+  setT("qtNameAllHotkeys", isEn ? "All Hotkeys" : "Mọi phím tắt");
+  setT("qtSubAllHotkeys", isEn ? "Master switch" : "Công tắc tổng");
   setT("qtNamePopup", isEn ? "Popup Blocker" : "Chặn Popup");
   setT("qtSubPopup", isEn ? "Auto-close ads" : "Tự đóng popup");
+  setT("qtSubAot", isEn ? "Pin windows" : "Ghim cửa sổ");
   setT("qtSubAws", isEn ? "Same-app cycle" : "Chuyển cửa sổ");
+  setT("qtNameWinMin", isEn ? "Min / Restore" : "Thu nhỏ / Phục hồi");
+  setT("qtSubWinMin", "Win + Alt + ↓/↑");
+  setT("qtNamePreventSleep", isEn ? "Keep Awake" : "Chống ngủ");
+  setT("qtSubPreventSleep", isEn ? "Prevent sleep" : "Giữ máy thức");
+  setT("lblAllHotkeys", isEn ? "Enable All Hotkeys" : "Bật tất cả phím tắt");
+  setT("subAllHotkeys", isEn ? "Turn off to pause all keyboard shortcuts without losing your bindings" : "Tắt để tạm ngưng mọi phím tắt trong ứng dụng mà không làm mất cấu hình đã gán");
   setT("lblTheme", isEn ? "Appearance (Theme)" : "Giao diện (Theme)");
   setT("optThemeSystem", isEn ? "Follow Windows" : "Theo Windows");
   setT("optThemeLight", isEn ? "Light" : "Sáng (Light)");
@@ -408,12 +436,12 @@ function renderAboutShortcuts() {
     },
     {
       title: t("Set_GroupAppWinSwitch", isEn ? "App Window Switcher" : "Chuyển cửa sổ cùng ứng dụng"),
-      desc: isEn ? "Cycle between windows of the active application" : "Chuyển qua lại giữa các cửa sổ của cùng ứng dụng đang mở",
-      kbd: fmt(st.awsFwdHotkey, "Alt + `")
+      desc: isEn ? "Cycle forward/backward between windows of the active app (navigate with Tab, Arrows, Enter, Esc)" : "Chuyển tiến/lùi giữa các cửa sổ cùng ứng dụng (hỗ trợ Tab, Mũi tên, Enter, Esc)",
+      kbd: `${fmt(st.awsFwdHotkey, "Alt + `")} / ${fmt(st.awsBackHotkey, "Alt + Shift + `")}`
     },
     {
       title: t("Set_GroupMic", isEn ? "Microphone (Mute & Push-to-Talk)" : "Microphone (Tắt/Bật & Push-to-Talk)"),
-      desc: isEn ? "Toggle mic mute or hold Push-to-Talk key" : "Tắt/bật micro nhanh hoặc giữ phím để nói",
+      desc: isEn ? "Toggle mic mute or hold Push-to-Talk key (supports OSD badge & beep)" : "Tắt/bật micro nhanh hoặc giữ phím để nói (hỗ trợ OSD & âm báo)",
       kbd: `${fmt(st.micToggleHotkey, "Ctrl + Alt + M")} / ${fmt(st.micPttHotkey, "CapsLock")}`
     },
     {
@@ -422,13 +450,13 @@ function renderAboutShortcuts() {
       kbd: fmt(st.screenOffHotkey, "Win + Esc")
     },
     {
-      title: t("Set_GroupPopupBlocker", isEn ? "Popup Blocker Inspect" : "Chặn Popup (Chọn cửa sổ)"),
-      desc: isEn ? "Pick a popup window to create an auto-close rule" : "Chọn nhanh cửa sổ popup để tạo quy tắc tự động đóng",
+      title: t("Set_GroupPopupBlocker", isEn ? "Popup Blocker" : "Chặn Popup tự động"),
+      desc: isEn ? "Auto-close/dismiss matching popups by rule, or pick a window to create a rule" : "Tự đóng/bấm nút bỏ qua popup theo quy tắc, hoặc chọn nhanh cửa sổ để tạo quy tắc",
       kbd: fmt(st.popupPickHotkey, "Ctrl + Alt + P")
     },
     {
       title: t("Set_GroupLock", isEn ? "Lock Keyboard & Mouse" : "Khóa bàn phím & chuột"),
-      desc: t("TT_14", isEn ? "Open Lock Center / Lock input devices" : "Mở Trung tâm Khóa / Khóa thiết bị nhập liệu"),
+      desc: isEn ? "Open Lock Center (supports Idle Lock, Keep Awake, and Whitelist keys while locked)" : "Mở Trung tâm Khóa (hỗ trợ tự khóa khi rảnh, chống ngủ và ngoại lệ phím khi khóa)",
       kbd: fmt(st.lockCenterHotkey, "Ctrl + Alt + L")
     }
   ];
@@ -496,7 +524,6 @@ function applyState(data) {
   }
 
   if (st.appVersion) {
-    document.getElementById("brandVer").textContent = "v" + st.appVersion;
     document.getElementById("aboutMeta").textContent = `v${st.appVersion} • ${st.appReleaseDate || ""}`;
   }
 
@@ -557,6 +584,7 @@ function applyState(data) {
   renderHotkeyPills("lblScreenOffHk", st.screenOffHotkey, "btnClearScreenOff");
   document.getElementById("chkPopupEnabled").checked = !!st.popupEnabled;
   renderHotkeyPills("lblPopupPickHk", st.popupPickHotkey, "btnClearPopupHk");
+  document.getElementById("chkAllHotkeys").checked = (st.allHotkeysEnabled !== undefined) ? !!st.allHotkeysEnabled : true;
   document.getElementById("chkPastePlain").checked = (st.pastePlainEnabled !== undefined) ? !!st.pastePlainEnabled : true;
   document.getElementById("chkSysMute").checked = (st.sysMuteEnabled !== undefined) ? !!st.sysMuteEnabled : true;
   document.getElementById("chkBrightnessHk").checked = (st.brightnessHotkeyEnabled !== undefined) ? !!st.brightnessHotkeyEnabled : true;
@@ -767,12 +795,15 @@ document.querySelectorAll(".quick-tile").forEach(tile => {
 });
 
 [
-  ["qtGesture", "chkGestureEnabled", "setGestureEnabled"],
-  ["qtMr",      "chkMrEnabled",      "setMoveResizeEnabled"],
-  ["qtAot",     "chkAotEnabled",     "setAotEnabled"],
-  ["qtMic",     "chkMicEnabled",     "setMicEnabled"],
-  ["qtPopup",   "chkPopupEnabled",   "setPopupEnabled"],
-  ["qtAws",     "chkAwsEnabled",     "setAwsEnabled"]
+  ["qtGesture",      "chkGestureEnabled", "setGestureEnabled"],
+  ["qtAllHotkeys",   "chkAllHotkeys",     "setAllHotkeysEnabled"],
+  ["qtPopup",        "chkPopupEnabled",   "setPopupEnabled"],
+  ["qtMic",          "chkMicEnabled",     "setMicEnabled"],
+  ["qtMr",           "chkMrEnabled",      "setMoveResizeEnabled"],
+  ["qtAot",          "chkAotEnabled",     "setAotEnabled"],
+  ["qtAws",          "chkAwsEnabled",     "setAwsEnabled"],
+  ["qtWinMin",       "chkWinMinEnabled",  "setWinMinRestoreEnabled"],
+  ["qtPreventSleep", "chkPreventSleep",   "setPreventSleep"]
 ].forEach(([qtId, chkId, actionName]) => {
   const qt = document.getElementById(qtId);
   if (!qt) return;
@@ -789,6 +820,15 @@ document.querySelectorAll(".quick-tile").forEach(tile => {
     syncQuickTiles();
     sendChange({ action: actionName, value: e.target.checked });
   });
+});
+
+document.getElementById("btnQuickExpand")?.addEventListener("click", () => {
+  const grid = document.getElementById("quickGrid");
+  const btn = document.getElementById("btnQuickExpand");
+  if (!grid || !btn) return;
+  const expanded = grid.classList.toggle("expanded");
+  const isEn = (currentLang === "en");
+  btn.textContent = expanded ? (isEn ? "Show less" : "Thu gọn") : (isEn ? "Show more" : "Xem thêm");
 });
 document.getElementById("btnRunAdmin").addEventListener("click", () => post({ action: "runAsAdmin" }));
 document.getElementById("chkGestureEnabled").addEventListener("change", (e) => { syncQuickTiles(); sendChange({ action: "setGestureEnabled", value: e.target.checked }); });
@@ -814,6 +854,7 @@ document.getElementById("btnOpenWhitelist")?.addEventListener("click", () => mod
 document.getElementById("btnCloseWhitelistModal")?.addEventListener("click", closeWhitelistModal);
 document.getElementById("btnDoneWhitelistModal")?.addEventListener("click", closeWhitelistModal);
 modalWhitelist?.addEventListener("click", (e) => { if (e.target === modalWhitelist) closeWhitelistModal(); });
+document.getElementById("chkAllHotkeys")?.addEventListener("change", (e) => { syncQuickTiles(); sendChange({ action: "setAllHotkeysEnabled", value: e.target.checked }); });
 document.getElementById("chkPastePlain").addEventListener("change", (e) => sendChange({ action: "setPastePlainEnabled", value: e.target.checked }));
 document.getElementById("chkSysMute").addEventListener("change", (e) => sendChange({ action: "setSysMuteEnabled", value: e.target.checked }));
 document.getElementById("chkBrightnessHk").addEventListener("change", (e) => sendChange({ action: "setBrightnessHotkeyEnabled", value: e.target.checked }));
@@ -829,7 +870,7 @@ document.getElementById("chkAotBorder").addEventListener("change", (e) => sendCh
 document.getElementById("btnPickAotHk").addEventListener("click", () => startInlineHotkey("aot"));
 document.getElementById("btnUnpinAll").addEventListener("click", () => post({ action: "unpinAllAot" }));
 
-document.getElementById("chkWinMinEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setWinMinRestoreEnabled", value: e.target.checked }); });
+document.getElementById("chkWinMinEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setWinMinRestoreEnabled", value: e.target.checked }); });
 document.getElementById("chkWinMinTrack").addEventListener("change", (e) => sendChange({ action: "setWinMinRestoreTrackManual", value: e.target.checked }));
 document.getElementById("btnPickWinMinHk").addEventListener("click", () => startInlineHotkey("winMin"));
 document.getElementById("btnPickWinRestHk").addEventListener("click", () => startInlineHotkey("winRest"));
@@ -867,7 +908,7 @@ document.getElementById("chkLockMouse").addEventListener("change", (e) => sendCh
 document.getElementById("chkAlwaysToast").addEventListener("change", (e) => sendChange({ action: "setAlwaysShowLockToast", value: e.target.checked }));
 document.getElementById("chkIdleLock").addEventListener("change", (e) => sendChange({ action: "setIdleLockEnabled", value: e.target.checked }));
 document.getElementById("numIdleMins").addEventListener("change", (e) => sendChange({ action: "setIdleLockMinutes", value: Number(e.target.value) }));
-document.getElementById("chkPreventSleep").addEventListener("change", (e) => sendChange({ action: "setPreventSleep", value: e.target.checked }));
+document.getElementById("chkPreventSleep").addEventListener("change", (e) => { syncQuickTiles(); sendChange({ action: "setPreventSleep", value: e.target.checked }); });
 document.getElementById("chkPreventScreen").addEventListener("change", (e) => sendChange({ action: "setPreventScreenOff", value: e.target.checked }));
 document.getElementById("chkWinLogonOnly").addEventListener("change", (e) => sendChange({ action: "setWindowsLogonOnly", value: e.target.checked }));
 document.getElementById("btnChangeUnlockCode").addEventListener("click", openUnlockCodeModal);

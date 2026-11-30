@@ -97,12 +97,12 @@ SavePopupBlockerSettings() {
 }
 
 ApplyPopupPickHotkey() {
-    global PopupPickHotkey, PopupPickRegHk
+    global AllHotkeysEnabled, PopupPickHotkey, PopupPickRegHk
     if (PopupPickRegHk != "") {
         try Hotkey(PopupPickRegHk, PopupPickHotkeyHandler, "Off")
         PopupPickRegHk := ""
     }
-    if (PopupPickHotkey != "") {
+    if (AllHotkeysEnabled && PopupPickHotkey != "") {
         try {
             Hotkey(PopupPickHotkey, PopupPickHotkeyHandler, "On")
             PopupPickRegHk := PopupPickHotkey

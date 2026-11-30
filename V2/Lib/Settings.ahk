@@ -272,6 +272,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"screenOffHotkey":"' . EscapeJsonStr(screenOffTxt) . '",'
             . '"popupEnabled":' . (PopupBlockerEnabled ? "true" : "false") . ','
             . '"popupPickHotkey":"' . EscapeJsonStr(popupPickTxt) . '",'
+            . '"allHotkeysEnabled":' . (AllHotkeysEnabled ? "true" : "false") . ','
             . '"pastePlainEnabled":' . (PastePlainEnabled ? "true" : "false") . ','
             . '"sysMuteEnabled":' . (SysMuteEnabled ? "true" : "false") . ','
             . '"brightnessHotkeyEnabled":' . (BrightnessHotkeyEnabled ? "true" : "false") . ','
@@ -530,6 +531,12 @@ OnSettingsWebMessage(jsonStr) {
         case "pickPopupHotkey":
             global PopupPickHotkey
             StartSettingsInlineHotkey("popupPick", PopupPickHotkey, "^!p", OnSavePopupPickHk)
+
+        case "setAllHotkeysEnabled":
+            global AllHotkeysEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(AllHotkeysEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AllHotkeysEnabled")
+            ApplyAllHotkeysState()
+            SyncSettingsWebViewState()
 
         case "setPastePlainEnabled":
             global PastePlainEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0

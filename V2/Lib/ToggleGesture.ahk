@@ -40,13 +40,11 @@ ToggleGestureScroll(*) {
     SetTimer(() => ToolTip(), -1200)
 }
 
-; Cập nhật biểu tượng System Tray: màu khi Bật, xám trắng khi Tắt
+; Cập nhật biểu tượng System Tray: luôn giữ icon màu vàng
 UpdateTrayIcon() {
-    global GestureScrollEnabled
-    iconName := GestureScrollEnabled ? "image\unnamed.ico" : "image\unnamed_gray.ico"
+    iconName := "image\unnamed.ico"
     if (A_IsCompiled) {
-        resId := GestureScrollEnabled ? 1 : 311
-        try TraySetIcon(A_ScriptFullPath, -resId)
+        try TraySetIcon(A_ScriptFullPath, -1)
     } else {
         targetIcon := A_ScriptDir "\" iconName
         if !FileExist(targetIcon)

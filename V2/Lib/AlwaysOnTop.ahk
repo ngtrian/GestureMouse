@@ -125,7 +125,7 @@ ReleaseAOTGdip() {
 }
 
 ApplyAOTHotkey() {
-    global AOTEnabled, AOTHotkey
+    global AllHotkeysEnabled, AOTEnabled, AOTHotkey
     static registeredHotkey := ""
 
     if (registeredHotkey != "") {
@@ -133,7 +133,7 @@ ApplyAOTHotkey() {
         registeredHotkey := ""
     }
 
-    if (AOTEnabled && AOTHotkey != "") {
+    if (AllHotkeysEnabled && AOTEnabled && AOTHotkey != "") {
         try {
             Hotkey(AOTHotkey, ToggleAlwaysOnTopHotkey, "On")
             registeredHotkey := AOTHotkey

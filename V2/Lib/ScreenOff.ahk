@@ -43,14 +43,14 @@ SaveScreenOffSettings() {
 ; ĐĂNG KÝ & HỦY PHÍM TẮT TẮT MÀN HÌNH
 ; ========================================================
 ApplyScreenOffHotkey() {
-    global ScreenOffEnabled, ScreenOffHotkey, ScreenOffRegHk
+    global AllHotkeysEnabled, ScreenOffEnabled, ScreenOffHotkey, ScreenOffRegHk
 
     if (ScreenOffRegHk != "") {
         try Hotkey(ScreenOffRegHk, ScreenOffHotkeyHandler, "Off")
         ScreenOffRegHk := ""
     }
 
-    if (ScreenOffEnabled && ScreenOffHotkey != "") {
+    if (AllHotkeysEnabled && ScreenOffEnabled && ScreenOffHotkey != "") {
         try {
             Hotkey(ScreenOffHotkey, ScreenOffHotkeyHandler, "On")
             ScreenOffRegHk := ScreenOffHotkey

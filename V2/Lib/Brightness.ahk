@@ -58,7 +58,7 @@ InitBrightnessGui() {
 ; ========================================================
 ; PHÍM TẮT TĂNG / GIẢM ĐỘ SÁNG (BƯỚC NHẢY 5%)
 ; ========================================================
-#HotIf (GestureScrollEnabled && BrightnessHotkeyEnabled)
+#HotIf (AllHotkeysEnabled && GestureScrollEnabled && BrightnessHotkeyEnabled)
 ; Phím Alt + F1: Giảm độ sáng 5%
 !F1::SetBrightnessPercent(BrightnessPercent - 5)
 

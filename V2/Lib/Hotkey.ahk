@@ -6,8 +6,13 @@ global BrightnessHotkeyEnabled := 1
 global VolumeControlEnabled    := 1
 
 InitUtilityHotkeys() {
-    global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
+    global AllHotkeysEnabled, PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+    try {
+        v := RegRead(regKey, "AllHotkeysEnabled")
+        if (v != "")
+            AllHotkeysEnabled := v ? 1 : 0
+    }
     try {
         v := RegRead(regKey, "PastePlainEnabled")
         if (v != "")
@@ -28,10 +33,30 @@ InitUtilityHotkeys() {
         if (v != "")
             VolumeControlEnabled := v ? 1 : 0
     }
+    if (!AllHotkeysEnabled)
+        ApplyAllHotkeysState()
 }
 
-; Các phím tắt tiện ích (chỉ hoạt động khi bật Cử chỉ & Phím tắt + tùy chọn tương ứng)
-#HotIf (GestureScrollEnabled && PastePlainEnabled)
+; Áp dụng trạng thái bật/tắt cho toàn bộ phím tắt có thể gán trong ứng dụng
+ApplyAllHotkeysState() {
+    if (IsSet(ApplyAOTHotkey))
+        ApplyAOTHotkey()
+    if (IsSet(ApplyMinimizeRestoreHotkeys))
+        ApplyMinimizeRestoreHotkeys()
+    if (IsSet(ApplyAppWindowSwitcherHotkeys))
+        ApplyAppWindowSwitcherHotkeys()
+    if (IsSet(ApplyMicMuteHotkey))
+        ApplyMicMuteHotkey()
+    if (IsSet(ApplyScreenOffHotkey))
+        ApplyScreenOffHotkey()
+    if (IsSet(ApplyPopupPickHotkey))
+        ApplyPopupPickHotkey()
+    if (IsSet(ApplyLockCenterHotkey))
+        ApplyLockCenterHotkey()
+}
+
+; Các phím tắt tiện ích (chỉ hoạt động khi bật Công tắc phím tắt + Cử chỉ + tùy chọn tương ứng)
+#HotIf (AllHotkeysEnabled && GestureScrollEnabled && PastePlainEnabled)
 
 ; Paste (dán) văn bản mà không định dạng, không có khoảng trắng, không có \r, \n
 $^+v:: {
@@ -45,7 +70,7 @@ $^+v:: {
     A_Clipboard := ClipSaved     ; Khôi phục clipboard gốc
 }
 
-#HotIf (GestureScrollEnabled && SysMuteEnabled)
+#HotIf (AllHotkeysEnabled && GestureScrollEnabled && SysMuteEnabled)
 
 ; Bật/tắt âm thanh hệ thống
 ^+m:: {

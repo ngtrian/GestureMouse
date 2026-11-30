@@ -102,12 +102,12 @@ InitLockManager() {
 }
 
 ApplyLockCenterHotkey() {
-    global LockCenterHotkey, LockCenterRegHk
+    global AllHotkeysEnabled, LockCenterHotkey, LockCenterRegHk
     if (LockCenterRegHk != "") {
         try Hotkey(LockCenterRegHk, LockCenterHotkeyHandler, "Off")
         LockCenterRegHk := ""
     }
-    if (LockCenterHotkey != "") {
+    if (AllHotkeysEnabled && LockCenterHotkey != "") {
         try {
             Hotkey(LockCenterHotkey, LockCenterHotkeyHandler, "On")
             LockCenterRegHk := LockCenterHotkey

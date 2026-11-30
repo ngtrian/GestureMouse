@@ -80,13 +80,19 @@ global isReleasingRButton := 0
 global isGestureTracking := 0
 global wasBrakingFling := 0
 global ScrollStyle := 1
+global AllHotkeysEnabled := 1
 global ExplorerHasSelection := false
 
-; Đọc giá trị ScrollStyle đã lưu từ registry khi script khởi động
+; Đọc giá trị ScrollStyle và AllHotkeysEnabled đã lưu từ registry khi script khởi động
 try {
     val := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "ScrollStyle")
     if (val != "")
         ScrollStyle := Integer(val)
+}
+try {
+    val := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AllHotkeysEnabled")
+    if (val != "")
+        AllHotkeysEnabled := val ? 1 : 0
 }
 
 ; Lấy handle module một lần để tái sử dụng

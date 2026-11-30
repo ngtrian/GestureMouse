@@ -91,7 +91,7 @@ InitAppWindowSwitcher() {
 }
 
 ApplyAppWindowSwitcherHotkeys() {
-    global AppWinSwitchEnabled, AppWinSwitchHotkey, AppWinSwitchBackHotkey
+    global AllHotkeysEnabled, AppWinSwitchEnabled, AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk
 
     if (AppWinSwitchRegFwdHk != "") {
@@ -103,7 +103,7 @@ ApplyAppWindowSwitcherHotkeys() {
         AppWinSwitchRegBackHk := ""
     }
 
-    if (!AppWinSwitchEnabled)
+    if (!AllHotkeysEnabled || !AppWinSwitchEnabled)
         return
 
     if (AppWinSwitchHotkey != "") {

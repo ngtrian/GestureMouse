@@ -60,7 +60,7 @@ SaveMinimizeRestoreSettings() {
 ; ĐĂNG KÝ & HỦY PHÍM TẮT
 ; ========================================================
 ApplyMinimizeRestoreHotkeys() {
-    global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
+    global AllHotkeysEnabled, WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
     global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk
 
     if (WinMinRegHk != "") {
@@ -80,7 +80,7 @@ ApplyMinimizeRestoreHotkeys() {
         WinRestWheelRegHk := ""
     }
 
-    if (WinMinRestoreEnabled) {
+    if (AllHotkeysEnabled && WinMinRestoreEnabled) {
         if (WinMinimizeHotkey != "") {
             try {
                 Hotkey(WinMinimizeHotkey, WinMinimizeHotkeyHandler, "On")

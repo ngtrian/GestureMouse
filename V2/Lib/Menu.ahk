@@ -75,32 +75,10 @@ UpdateTrayTip() {
 
 ; Xây dựng lại toàn bộ menu khay theo ngôn ngữ hiện tại
 RebuildTrayMenu() {
-    global GestureScrollEnabled, CurrentLang, PhimTatMenu, LangMenuObj
-    global ScreenOffEnabled, ScreenOffHotkey
+    global CurrentLang, LangMenuObj
 
     try A_TrayMenu.Delete()
-    try PhimTatMenu.Delete()
     try LangMenuObj.Delete()
-
-    ; Sub-menu Phím tắt (gắn với GestureScrollEnabled)
-    global MicMuteHotkey, PopupBlockerEnabled, PopupPickHotkey
-    PhimTatMenu.Add(L("Sub_PlainText"), MenuActionPastePlainText)
-    PhimTatMenu.Add(L("Sub_Mute"), MenuActionToggleSystemMute)
-    micHkTxt := (MicMuteHotkey != "") ? ("`t" . FormatMicHotkeyText(MicMuteHotkey)) : ""
-    PhimTatMenu.Add(L("Sub_MicMute") . micHkTxt, MenuActionToggleMicMute)
-    screenHkTxt := (ScreenOffEnabled && ScreenOffHotkey != "") ? ("`t" . FormatScreenOffHotkeyText(ScreenOffHotkey)) : ""
-    PhimTatMenu.Add(L("Sub_ScreenOff") . screenHkTxt, MenuActionTurnOffScreen)
-    PhimTatMenu.Add()
-    PhimTatMenu.Add(L("Sub_PopupBlocker"), MenuActionTogglePopupBlocker)
-    if (PopupBlockerEnabled)
-        PhimTatMenu.Check(L("Sub_PopupBlocker"))
-    else
-        PhimTatMenu.Uncheck(L("Sub_PopupBlocker"))
-    pickHkTxt := (PopupPickHotkey != "") ? ("`t" . FormatPopupPickHotkeyText(PopupPickHotkey)) : ""
-    PhimTatMenu.Add(L("Sub_PopupQuickPick") . pickHkTxt, MenuActionQuickPickPopup)
-    PhimTatMenu.Add(L("Sub_PopupBlockerRules"), MenuActionOpenPopupBlocker)
-    PhimTatMenu.Add()
-    PhimTatMenu.Add(L("Sub_ShortcutSettings"), MenuActionOpenShortcuts)
 
     ; Sub-menu Ngôn ngữ / Language kèm icon lá cờ
     if (A_IsCompiled) {
@@ -128,9 +106,6 @@ RebuildTrayMenu() {
     }
 
     ; Menu Tray chính
-    menuGestureText := GestureScrollEnabled ? L("Tray_Enabled") : L("Tray_Disabled")
-    A_TrayMenu.Add(menuGestureText, MenuActionToggleGesture)
-    A_TrayMenu.Add()
     A_TrayMenu.Add(L("Tray_Settings"), MenuActionSettings)
     lockCenterMenuTxt := RegExReplace(L("Sub_LockCenter"), "\t.*$", "") . ((IsSet(LockCenterHotkey) && LockCenterHotkey != "") ? ("`t" . FormatHotkeyText(LockCenterHotkey)) : "")
     A_TrayMenu.Add(lockCenterMenuTxt, MenuActionLockCenter)
@@ -140,8 +115,6 @@ RebuildTrayMenu() {
     if (!isInstalledDir && A_IsCompiled) {
         A_TrayMenu.Add(L("Tray_Install"), InstallToSystemMenu)
     }
-
-    A_TrayMenu.Add(L("Tray_Shortcuts"), PhimTatMenu)
 
     ; Menu chọn ngôn ngữ
     langMenuLabel := L("Tray_Language")
@@ -160,24 +133,14 @@ RebuildTrayMenu() {
     A_TrayMenu.Add()
     A_TrayMenu.Add(L("Tray_Exit"), ExitMenu)
 
-    A_TrayMenu.Default := "1&"
+    A_TrayMenu.Default := L("Tray_Settings")
     UpdateTrayMenu()
 }
 
-; Cập nhật trạng thái và tên menu trên Menu Tray
+; Cập nhật trạng thái menu trên Menu Tray
 UpdateTrayMenu() {
-    global GestureScrollEnabled
     try {
-        menuGestureText := GestureScrollEnabled ? L("Tray_Enabled") : L("Tray_Disabled")
-        A_TrayMenu.Rename("1&", menuGestureText)
-        if (GestureScrollEnabled) {
-            A_TrayMenu.Check("1&")
-            try A_TrayMenu.Enable(L("Tray_Shortcuts"))
-        } else {
-            A_TrayMenu.Uncheck("1&")
-            try A_TrayMenu.Disable(L("Tray_Shortcuts"))
-        }
-        A_TrayMenu.Default := "1&"
+        A_TrayMenu.Default := L("Tray_Settings")
 
         if (IsSet(SyncSettingsWebViewState))
             SyncSettingsWebViewState()
@@ -185,14 +148,9 @@ UpdateTrayMenu() {
 }
 
 ; Xử lý sự kiện chuột trên icon khay:
-; - Click 1 lần: Bật/Tắt ngay lập tức
-; - Double-click: Mở ngay cửa sổ Cài đặt
+; - Click 1 lần: Mở ngay cửa sổ Cài đặt
 AHK_NOTIFYICON(wParam, lParam, msg, hwnd) {
     if (lParam = 0x202) { ; WM_LBUTTONUP
-        ToggleGestureScroll()
-        return 0
-    } else if (lParam = 0x203) { ; WM_LBUTTONDBLCLK
-        ToggleGestureScroll()
         ToolTip()
         OpenSettings()
         return 0

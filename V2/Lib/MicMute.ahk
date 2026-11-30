@@ -169,7 +169,7 @@ SaveMicMuteSettings() {
 }
 
 ApplyMicMuteHotkey() {
-    global MicMuteEnabled, MicMuteHotkey, MicPttHotkey
+    global AllHotkeysEnabled, MicMuteEnabled, MicMuteHotkey, MicPttHotkey
     global MicMuteRegToggleHk, MicMuteRegPttDownHk, MicMuteRegPttUpHk
 
     if (MicMuteRegToggleHk != "") {
@@ -185,7 +185,7 @@ ApplyMicMuteHotkey() {
         MicMuteRegPttUpHk := ""
     }
 
-    if (!MicMuteEnabled)
+    if (!AllHotkeysEnabled || !MicMuteEnabled)
         return
 
     if (MicMuteHotkey != "") {
