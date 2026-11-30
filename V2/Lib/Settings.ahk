@@ -62,25 +62,41 @@ AddSettingsTabHeader(titleKey, subKey, titleWidth := 536) {
     Settings.Add("Text", "x228 y35 w" . titleWidth, L(subKey))
 }
 
+GetSettingsGuiObj(guiRef) {
+    global Settings, Tab1Scroll, Tab2Scroll, Tab3Scroll, ShortcutsScroll, Tab5Panel
+    if (guiRef is Gui)
+        return guiRef
+    switch String(guiRef) {
+        case "Tab1Scroll": return Tab1Scroll
+        case "Tab2Scroll": return Tab2Scroll
+        case "Tab3Scroll": return Tab3Scroll
+        case "ShortcutsScroll": return ShortcutsScroll
+        case "Tab5Panel": return Tab5Panel
+        default: return Settings
+    }
+}
+
 AddSettingsIcon(x, y, w, h, relPath, resId := 0, guiName := "Settings") {
+    guiObj := GetSettingsGuiObj(guiName)
     hPic := 0
     if (A_IsCompiled && resId > 0) {
-        guiName := Gui()
-        ogcA_ScriptFullPathhPic := guiName.Add("Picture", "x" . x . " y" . y . " w" . w . " h" . h . " Icon-" . resId, A_ScriptFullPath), hPic := ogcA_ScriptFullPathhPic.hwnd
+        ogcA_ScriptFullPathhPic := guiObj.Add("Picture", "x" . x . " y" . y . " w" . w . " h" . h . " Icon-" . resId, A_ScriptFullPath), hPic := ogcA_ScriptFullPathhPic.hwnd
     } else {
         fullPath := A_ScriptDir . "\" . relPath
+        if (!FileExist(fullPath))
+            fullPath := A_ScriptDir . "\..\" . relPath
         if (FileExist(fullPath))
-            ogcfullPathhPic := guiName.Add("Picture", "x" . x . " y" . y . " w" . w . " h" . h, fullPath), hPic := ogcfullPathhPic.hwnd
+            ogcfullPathhPic := guiObj.Add("Picture", "x" . x . " y" . y . " w" . w . " h" . h, fullPath), hPic := ogcfullPathhPic.hwnd
     }
     return hPic
 }
 
 AddMouseActionRow(card, icoRelPath, resId, labelKey, descKey) {
+    global Tab2Scroll
     yPos := card.curY
     icoY := yPos - 1
     hIco := AddSettingsIcon(28, icoY, 20, 20, icoRelPath, resId, "Tab2Scroll")
     CardAddItem(card, hIco, icoY)
-    Tab2Scroll := Gui()
     Tab2Scroll.SetFont("s9 Norm c222222", "Segoe UI")
     ogcLlabelKeyhLbl := Tab2Scroll.Add("Text", "x58 y" . yPos . " w154", L(labelKey)), hLbl := ogcLlabelKeyhLbl.hwnd
     Tab2Scroll.SetFont("s8.5 Norm c555555", "Segoe UI")
@@ -91,7 +107,7 @@ AddMouseActionRow(card, icoRelPath, resId, labelKey, descKey) {
 }
 
 AddBrowserGestureRow(card, hBmp1, labelKey1, tipKey1, hBmp2, labelKey2, tipKey2) {
-    global SettingsTooltips
+    global SettingsTooltips, Tab2Scroll
     yPos := card.curY
     badgeY := yPos - 2
     Tab2Scroll.SetFont("s9 Norm c222222", "Segoe UI")
@@ -1504,26 +1520,34 @@ BuildShortcutsScrollPanel(aboutIcon) {
 ; ========================================================
 BeginCardTab(tabNum, guiName, headerTitle, headerSub := "", headerTitleW := 524) {
     global hSettingsGui, TabScrollHwnds, TabScrollHwndToNum, TabCards, TabScrollPos, TabContentH, TabStaticColors
-    TabCards[tabNum] := [] ;  V1toV2: Invalid Index errors?, try 'TabCards.Push(<val>)'
-    TabScrollPos[tabNum] := 0 ;  V1toV2: Invalid Index errors?, try 'TabScrollPos.Push(<val>)'
-    TabContentH[tabNum] := 520 ;  V1toV2: Invalid Index errors?, try 'TabContentH.Push(<val>)'
-    TabStaticColors[tabNum] := {} ;  V1toV2: Invalid Index errors?, try 'TabStaticColors.Push(<val>)'
+    global Tab1Scroll, Tab2Scroll, Tab3Scroll, ShortcutsScroll
+    TabCards[tabNum] := []
+    TabScrollPos[tabNum] := 0
+    TabContentH[tabNum] := 520
+    TabStaticColors[tabNum] := Map()
 
-    guiName := Gui("-Caption +0x40000000 +0x04000000 +0x200000 +Parent" . hSettingsGui), hPanel := guiName.Hwnd
-    guiName.BackColor := "f2f2f2"
-    guiName.SetFont("s9.5 Norm c222222", "Segoe UI")
+    guiObj := Gui("-Caption +0x40000000 +0x04000000 +0x200000 +Parent" . hSettingsGui), hPanel := guiObj.Hwnd
+    switch String(guiName) {
+        case "Tab1Scroll": Tab1Scroll := guiObj
+        case "Tab2Scroll": Tab2Scroll := guiObj
+        case "Tab3Scroll": Tab3Scroll := guiObj
+        case "ShortcutsScroll": ShortcutsScroll := guiObj
+    }
+    guiObj.BackColor := "f2f2f2"
+    guiObj.SetFont("s9.5 Norm c222222", "Segoe UI")
 
-    guiName.SetFont("s13 Bold c004499", "Segoe UI")
-    ogcheaderTitlehTabTitle := guiName.Add("Text", "x12 y12 w" . headerTitleW . " +BackgroundTrans", headerTitle), hTabTitle := ogcheaderTitlehTabTitle.hwnd
+    guiObj.SetFont("s13 Bold c004499", "Segoe UI")
+    ogcheaderTitlehTabTitle := guiObj.Add("Text", "x12 y12 w" . headerTitleW . " +BackgroundTrans", headerTitle), hTabTitle := ogcheaderTitlehTabTitle.hwnd
 
-    TabScrollHwnds[tabNum] := hPanel ;  V1toV2: Invalid Index errors?, try 'TabScrollHwnds.Push(<val>)'
-    TabScrollHwndToNum[hPanel] := tabNum ;  V1toV2: Invalid Index errors?, try 'TabScrollHwndToNum.Push(<val>)'
-    TabStaticColors[tabNum][hTabTitle] := "body" ;  V1toV2: Invalid Index errors?, try 'TabStaticColors[tabNum].Push(<val>)'
+    TabScrollHwnds[tabNum] := hPanel
+    TabScrollHwndToNum[hPanel] := tabNum
+    TabStaticColors[tabNum][hTabTitle] := "body"
     return hPanel
 }
 
 BeginCard(tabNum, guiName, id, titleText, expanded, toggleGLabel, toggleVar := "", toggleChkGLabel := "", toggleChecked := 0) {
     global TabCards, TabStaticColors, ShortcutsOnLabelMap, ChevronBitmaps
+    guiName := GetSettingsGuiObj(guiName)
     if (!IsObject(ShortcutsOnLabelMap))
         ShortcutsOnLabelMap := Map()
     headerH := 48
