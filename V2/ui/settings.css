@@ -1,20 +1,21 @@
 :root {
-  --bg: #f4f6fa;
-  --sidebar: #ebeff6;
+  --bg: #f5f6fa;
+  --sidebar: #e9edf5;
   --card: #ffffff;
-  --card-hover: #f8fafd;
-  --surface-subtle: #f1f4f9;
-  --border: #dfe5ef;
-  --text: #18202c;
-  --muted: #606c7e;
+  --card-hover: #f3f6fc;
+  --surface-subtle: #edf1f8;
+  --border: #cfd7e6;
+  --switch-off: #bfc8d8;
+  --text: #161e2b;
+  --muted: #566376;
   --accent: #eab308;
-  --accent-strong: #ca8a04;
-  --accent-soft: rgba(234, 179, 8, 0.14);
-  --ok: #16a34a;
-  --ok-soft: rgba(22, 163, 74, 0.12);
-  --warn: #d97706;
-  --warn-soft: rgba(217, 119, 6, 0.12);
-  --shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
+  --accent-strong: #a16207;
+  --accent-soft: rgba(234, 179, 8, 0.16);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.13);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.13);
+  --shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
   --radius: 10px;
 }
 
@@ -26,6 +27,7 @@
     --card-hover: #282c36;
     --surface-subtle: #1b1e25;
     --border: #2f3542;
+    --switch-off: #3a4152;
     --text: #edf2f7;
     --muted: #939eb0;
     --accent: #facc15;
@@ -46,6 +48,7 @@
   --card-hover: #282c36;
   --surface-subtle: #1b1e25;
   --border: #2f3542;
+  --switch-off: #3a4152;
   --text: #edf2f7;
   --muted: #939eb0;
   --accent: #facc15;
@@ -324,7 +327,7 @@ body {
 
 .slider {
   position: absolute; cursor: pointer; inset: 0;
-  background: var(--border); transition: 0.18s; border-radius: 18px;
+  background: var(--switch-off); transition: 0.18s; border-radius: 18px;
 }
 
 .slider:before {

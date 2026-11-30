@@ -34,20 +34,35 @@ OpenSettings(tab := "general") {
     SettingsTheme := LoadSettingsTheme()
     isDark := ResolveSettingsIsDark(SettingsTheme)
 
-    if (IsObject(SettingsGui) && hSettingsGui && WinExist("ahk_id " . hSettingsGui)) {
+    if (IsObject(SettingsGui) && hSettingsGui && DllCall("IsWindow", "Ptr", hSettingsGui)) {
         ApplySettingsWindowTheme(hSettingsGui, isDark)
         if (IsObject(SettingsWV))
             SettingsWV.SetVisible(true)
-        SettingsGui.Show()
+        SettingsGui.Show("w980 h680 Center")
         WinActivate("ahk_id " . hSettingsGui)
         if (SettingsWebReady)
             PushSettingsState(tab, false, false)
         return
     }
 
+    _CreateSettingsHost(isDark, true)
+}
+
+PrewarmSettingsWebView() {
+    global SettingsGui, hSettingsGui, SettingsTheme
+    if (IsObject(SettingsGui) && hSettingsGui && DllCall("IsWindow", "Ptr", hSettingsGui))
+        return
+    SettingsTheme := LoadSettingsTheme()
+    isDark := ResolveSettingsIsDark(SettingsTheme)
+    _CreateSettingsHost(isDark, false)
+}
+
+_CreateSettingsHost(isDark, showNow := true) {
+    global SettingsGui, SettingsWV, hSettingsGui, SettingsWebReady
+
     SettingsWebReady := false
     SettingsGui := Gui("+Resize +MinSize820x560", "GestureMouse - " . L("Set_Title"))
-    SettingsGui.BackColor := isDark ? "181a20" : "f3f5f9"
+    SettingsGui.BackColor := isDark ? "181a20" : "f5f6fa"
     hSettingsGui := SettingsGui.Hwnd
     SetGuiYellowIcon(hSettingsGui)
     ApplySettingsWindowTheme(hSettingsGui, isDark)
@@ -56,14 +71,17 @@ OpenSettings(tab := "general") {
     SettingsGui.OnEvent("Close", OnSettingsGuiClose)
     SettingsGui.OnEvent("Escape", OnSettingsGuiClose)
 
-    SettingsGui.Show("w980 h680 Center")
+    SettingsGui.Show(showNow ? "w980 h680 Center" : "w980 h680 Center Hide")
 
     try {
-        bgArgb := isDark ? 0xFF181A20 : 0xFFF3F5F9
+        bgArgb := isDark ? 0xFF181A20 : 0xFFF5F6FA
         SettingsWV := WebView2Host(SettingsGui, "", OnSettingsWebViewReady, bgArgb)
         SettingsWV.OnMessage := OnSettingsWebMessage
+        if (!showNow)
+            SettingsWV.SetVisible(false)
     } catch as err {
-        MsgBox("Không thể khởi tạo WebView2: " . err.Message, "GestureMouse", "Iconx")
+        if (showNow)
+            MsgBox("Không thể khởi tạo WebView2: " . err.Message, "GestureMouse", "Iconx")
     }
 }
 
@@ -93,6 +111,9 @@ ApplySettingsWindowTheme(hwnd, isDark) {
 }
 
 OnSettingsWebViewReady(wv) {
+    global hSettingsGui
+    if (hSettingsGui && !DllCall("IsWindowVisible", "Ptr", hSettingsGui))
+        wv.SetVisible(false)
     htmlPath := A_ScriptDir . "\ui\settings.html"
     if (!FileExist(htmlPath))
         htmlPath := A_ScriptDir . "\..\V2\ui\settings.html"

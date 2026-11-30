@@ -35,6 +35,10 @@ InitMenu() {
     UpdateTrayIcon()
     UpdateTrayTip()
     InitBrightnessGui()
+
+    ; Khởi tạo sẵn WebView2 Settings ở trạng thái ẩn sau 1.5s để lần mở đầu tiên tức thì
+    if (IsSet(PrewarmSettingsWebView) && PrewarmSettingsWebView is Func)
+        SetTimer(PrewarmSettingsWebView, -1500)
 }
 
 ; Cập nhật tray tip tổng hợp
