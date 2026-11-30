@@ -939,6 +939,23 @@
     </div>
   </div>
 
+  <!-- Modal: Xác nhận nội bộ (thay thế window.confirm trình duyệt) -->
+  <div class="modal-backdrop hidden modal-top" id="modalConfirm">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="confirmModalTitle">Xác nhận</h3>
+        <button class="btn" id="btnCloseConfirmModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" style="margin:0;line-height:1.5;color:var(--text);"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="btnConfirmCancel" type="button">Hủy</button>
+        <button class="btn btn-primary" id="btnConfirmOk" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
   <script src="settings.js"></script>
 </body>
 </html>

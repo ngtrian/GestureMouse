@@ -33,6 +33,75 @@ function sendChange(obj) {
   showToast();
 }
 
+// Khóa hành vi trình duyệt (context menu, kéo thả, in ấn, DevTools, phím tắt Chrome)
+window.print = () => {};
+window.open = () => null;
+document.addEventListener("contextmenu", (e) => e.preventDefault(), true);
+["dragstart", "dragover", "drop"].forEach((evt) => {
+  window.addEventListener(evt, (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+});
+window.addEventListener("keydown", (e) => {
+  const k = (e.key || "").toLowerCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  const shift = e.shiftKey;
+  const alt = e.altKey;
+
+  if (["f1", "f3", "f5", "f7", "f12"].includes(k)) {
+    e.preventDefault();
+    return;
+  }
+  if (ctrl && ["p", "s", "o", "u", "r", "g", "h", "j", "n", "t", "w", "=", "+", "-", "_", "0"].includes(k)) {
+    e.preventDefault();
+    return;
+  }
+  if (ctrl && shift && ["i", "c", "j", "r", "delete"].includes(k)) {
+    e.preventDefault();
+    return;
+  }
+  if (alt && (k === "arrowleft" || k === "arrowright")) {
+    e.preventDefault();
+  }
+}, true);
+
+let confirmModalResolver = null;
+function closeConfirmModal(result = false) {
+  const modal = document.getElementById("modalConfirm");
+  if (modal) modal.classList.add("hidden");
+  if (confirmModalResolver) {
+    const resolve = confirmModalResolver;
+    confirmModalResolver = null;
+    resolve(!!result);
+  }
+}
+
+function showConfirmModal(message, title = "") {
+  const modal = document.getElementById("modalConfirm");
+  const titleEl = document.getElementById("confirmModalTitle");
+  const msgEl = document.getElementById("confirmModalMessage");
+  const btnCancel = document.getElementById("btnConfirmCancel");
+  const btnOk = document.getElementById("btnConfirmOk");
+  if (!modal || !msgEl) return Promise.resolve(false);
+
+  if (confirmModalResolver) closeConfirmModal(false);
+  if (titleEl) titleEl.textContent = title || (currentLang === "en" ? "Confirm" : "Xác nhận");
+  msgEl.textContent = message || "";
+  if (btnCancel) btnCancel.textContent = t("LC_BtnCancel", currentLang === "en" ? "Cancel" : "Hủy");
+  if (btnOk) btnOk.textContent = "OK";
+  modal.classList.remove("hidden");
+  setTimeout(() => btnOk?.focus(), 0);
+  return new Promise((resolve) => { confirmModalResolver = resolve; });
+}
+
+document.getElementById("btnCloseConfirmModal")?.addEventListener("click", () => closeConfirmModal(false));
+document.getElementById("btnConfirmCancel")?.addEventListener("click", () => closeConfirmModal(false));
+document.getElementById("btnConfirmOk")?.addEventListener("click", () => closeConfirmModal(true));
+document.getElementById("modalConfirm")?.addEventListener("click", (e) => {
+  if (e.target.id === "modalConfirm") closeConfirmModal(false);
+});
+
 function normText(s) {
   return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 }
@@ -653,6 +722,7 @@ window.addEventListener("keydown", (e) => {
       const el = document.getElementById(id);
       return el && !el.classList.contains("hidden");
     };
+    if (isVisible("modalConfirm")) { closeConfirmModal(false); return; }
     if (isVisible("modalHotkeyPicker")) { closeHotkeyModal(true); return; }
     if (isVisible("modalPopupRuleEditor")) { closePopupRuleEditor(); return; }
     if (isVisible("modalPopupBlocker")) { closePopupModal(); return; }
@@ -730,11 +800,11 @@ document.querySelectorAll('input[name="scrollStyle"]').forEach(r => {
   });
 });
 document.getElementById("btnExcludedApps").addEventListener("click", () => openExcludedModal("Gesture"));
-document.getElementById("btnResetAllHotkeys").addEventListener("click", () => {
+document.getElementById("btnResetAllHotkeys").addEventListener("click", async () => {
   const msg = currentLang === "en"
     ? "Reset all customizable hotkeys back to their default values?"
     : "Khôi phục toàn bộ phím tắt tùy chỉnh về giá trị mặc định?";
-  if (!confirm(msg)) return;
+  if (!(await showConfirmModal(msg))) return;
   post({ action: "resetAllHotkeys" });
   showToast(currentLang === "en" ? "✓ Hotkeys reset to defaults" : "✓ Đã khôi phục phím tắt mặc định");
 });

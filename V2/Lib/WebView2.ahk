@@ -71,14 +71,37 @@ class WebView2Host {
         ComCall(25, this.Controller, "Ptr*", &corePtr)
         this.Core := corePtr
 
-        ; Tắt DevTools mặc định / StatusBar nếu cần qua ICoreWebView2Settings
+        ; Khóa các tính năng trình duyệt mặc định (DevTools, phím tắt Chrome, menu chuột phải, zoom, dialog, kéo thả ngoài)
         try {
             settingsPtr := 0
             ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
             if (settingsPtr) {
-                ComCall(10, settingsPtr, "Int", 0) ; put_IsStatusBarEnabled = false
-                ComCall(14, settingsPtr, "Int", 0) ; put_AreDefaultContextMenusEnabled = false
+                try ComCall(8, settingsPtr, "Int", 0)  ; put_AreDefaultScriptDialogsEnabled = false (chặn alert/confirm/prompt/beforeunload)
+                try ComCall(10, settingsPtr, "Int", 0) ; put_IsStatusBarEnabled = false
+                try ComCall(12, settingsPtr, "Int", 0) ; put_AreDevToolsEnabled = false (chặn F12 / DevTools)
+                try ComCall(14, settingsPtr, "Int", 0) ; put_AreDefaultContextMenusEnabled = false
+                try ComCall(18, settingsPtr, "Int", 0) ; put_IsZoomControlEnabled = false (chặn Ctrl+Plus/Minus/Wheel)
+                try ComCall(20, settingsPtr, "Int", 0) ; put_IsBuiltInErrorPageEnabled = false
+
+                if (settings3 := this._QueryInterface(settingsPtr, "{FDB5AB74-AF33-4854-84F0-0A631DEB5EBA}")) { ; ICoreWebView2Settings3
+                    try ComCall(24, settings3, "Int", 0) ; put_AreBrowserAcceleratorKeysEnabled = false (chặn Ctrl+P, Ctrl+Shift+C, F5, Ctrl+U...)
+                    ObjRelease(settings3)
+                }
+                if (settings5 := this._QueryInterface(settingsPtr, "{183E7052-1D03-43A0-AB99-98E043B66B39}")) { ; ICoreWebView2Settings5
+                    try ComCall(30, settings5, "Int", 0) ; put_IsPinchZoomEnabled = false
+                    ObjRelease(settings5)
+                }
+                if (settings6 := this._QueryInterface(settingsPtr, "{11CB3ACD-9BC8-43B8-83BF-F40753714F87}")) { ; ICoreWebView2Settings6
+                    try ComCall(32, settings6, "Int", 0) ; put_IsSwipeNavigationEnabled = false
+                    ObjRelease(settings6)
+                }
                 ObjRelease(settingsPtr)
+            }
+        }
+        try {
+            if (ctrl4 := this._QueryInterface(this.Controller, "{97D418D5-A426-4E49-A151-E1A10F327D9E}")) { ; ICoreWebView2Controller4
+                try ComCall(37, ctrl4, "Int", 0) ; put_AllowExternalDrop = false (chặn kéo thả file/URL vào cửa sổ)
+                ObjRelease(ctrl4)
             }
         }
 
@@ -97,22 +120,30 @@ class WebView2Host {
         return 0
     }
 
+    _QueryInterface(ptr, iidStr) {
+        if (!ptr)
+            return 0
+        guid := Buffer(16, 0)
+        if (DllCall("Ole32\CLSIDFromString", "WStr", iidStr, "Ptr", guid.Ptr, "Int") < 0)
+            return 0
+        outPtr := 0
+        if (ComCall(0, ptr, "Ptr", guid.Ptr, "Ptr*", &outPtr) >= 0 && outPtr)
+            return outPtr
+        return 0
+    }
+
     SetBackgroundColor(argb) {
         if (!this.Controller)
             return
         try {
-            guid := Buffer(16, 0)
-            if (DllCall("Ole32\CLSIDFromString", "WStr", "{c979903e-d4ca-4228-92eb-47ee3fa96eab}", "Ptr", guid.Ptr, "Int") >= 0) {
-                ctrl2 := 0
-                if (ComCall(0, this.Controller, "Ptr", guid.Ptr, "Ptr*", &ctrl2) >= 0 && ctrl2) {
-                    a := (argb >> 24) & 0xFF
-                    r := (argb >> 16) & 0xFF
-                    g := (argb >> 8) & 0xFF
-                    b := argb & 0xFF
-                    colorVal := (b << 24) | (g << 16) | (r << 8) | a
-                    try ComCall(27, ctrl2, "UInt", colorVal)
-                    ObjRelease(ctrl2)
-                }
+            if (ctrl2 := this._QueryInterface(this.Controller, "{c979903e-d4ca-4228-92eb-47ee3fa96eab}")) {
+                a := (argb >> 24) & 0xFF
+                r := (argb >> 16) & 0xFF
+                g := (argb >> 8) & 0xFF
+                b := argb & 0xFF
+                colorVal := (b << 24) | (g << 16) | (r << 8) | a
+                try ComCall(27, ctrl2, "UInt", colorVal)
+                ObjRelease(ctrl2)
             }
         }
     }
