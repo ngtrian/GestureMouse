@@ -331,8 +331,9 @@ StartMoveResize(mode) {
     }
 
     isMoveResizing := 1
+    DllCall("winmm\timeBeginPeriod", "UInt", 1)
     ShowOrUpdateMoveResizeOSD(wX, wY, wW, wH, mX, mY)
-    SetTimer(MoveResizeTick, 10)
+    SetTimer(MoveResizeTick, 4)
 }
 
 MoveResizeTick() {
@@ -365,8 +366,9 @@ MoveResizeTick() {
         newY := MR_WinY + dy
         MR_CurX := newX
         MR_CurY := newY
-        ; SWP_NOSIZE (0x1) | SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) | SWP_ASYNCWINDOWPOS (0x4000)
-        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", 0, "Int", 0, "UInt", 0x4015)
+        ; SWP_NOSIZE (0x1) | SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10)
+        swpMoveFlags := DllCall("IsHungAppWindow", "Ptr", MR_TargetHwnd) ? 0x4015 : 0x0015
+        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", 0, "Int", 0, "UInt", swpMoveFlags)
         ShowOrUpdateMoveResizeOSD(MR_CurX, MR_CurY, MR_CurW, MR_CurH, curMX, curMY)
     } else {
         ; Kiểm tra xem chuột có di chuyển sang vùng lưới 3x3 khác không; nếu có -> đổi hướng và reset mốc để không giật
@@ -387,10 +389,8 @@ MoveResizeTick() {
         dx := curMX - MR_StartX
         dy := curMY - MR_StartY
 
-        minTrackW := SysGet(34) ; SM_CXMINTRACK
-        minTrackH := SysGet(35) ; SM_CYMINTRACK
-        minW := (minTrackW > 120) ? minTrackW : 120
-        minH := (minTrackH > 80)  ? minTrackH : 80
+        static minW := Max(120, SysGet(34)) ; SM_CXMINTRACK
+        static minH := Max(80, SysGet(35))  ; SM_CYMINTRACK
 
         newX := MR_WinX
         newY := MR_WinY
@@ -424,8 +424,9 @@ MoveResizeTick() {
         MR_CurW := newW
         MR_CurH := newH
 
-        ; SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) | SWP_ASYNCWINDOWPOS (0x4000)
-        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", newW, "Int", newH, "UInt", 0x4014)
+        ; SWP_NOZORDER (0x4) | SWP_NOACTIVATE (0x10) — đồng bộ để tránh dồn hàng đợi repaint khi kéo nhanh
+        swpResizeFlags := DllCall("IsHungAppWindow", "Ptr", MR_TargetHwnd) ? 0x4014 : 0x0014
+        DllCall("SetWindowPos", "Ptr", MR_TargetHwnd, "Ptr", 0, "Int", newX, "Int", newY, "Int", newW, "Int", newH, "UInt", swpResizeFlags)
         ShowOrUpdateMoveResizeOSD(MR_CurX, MR_CurY, MR_CurW, MR_CurH, curMX, curMY)
     }
 }
@@ -433,6 +434,8 @@ MoveResizeTick() {
 StopMoveResize() {
     global isMoveResizing, MR_TargetHwnd
     SetTimer(MoveResizeTick, 0)
+    if (isMoveResizing)
+        DllCall("winmm\timeEndPeriod", "UInt", 1)
     HideMoveResizeOSD()
     RestoreMoveResizeCursor()
     isMoveResizing := 0
