@@ -10,15 +10,8 @@ global AboutTooltips := Map()
 global LastHoveredAboutHwnd := 0
 
 ShowAbout(*) {
-    global currentSettingsTab, hSettingsGui
-    currentSettingsTab := 5
-    if (IsSet(hSettingsGui) && hSettingsGui && DllCall("IsWindowVisible", "Ptr", hSettingsGui)) {
-        if (IsSet(SwitchSettingsTab) && SwitchSettingsTab is Func)
-            SwitchSettingsTab(5)
-        WinActivate(hSettingsGui)
-    } else if (IsSet(ShowSettingsGui) && ShowSettingsGui is Func) {
-        ShowSettingsGui()
-    }
+    if (IsSet(OpenSettings) && OpenSettings is Func)
+        SetTimer(() => OpenSettings("about"), -30)
 }
 
 OldShowAbout(*) {

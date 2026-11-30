@@ -12,7 +12,7 @@ ShowAbout:
             GuiControl, Settings:Choose, SettingsTabNav, 5
         WinActivate, ahk_id %hSettingsGui%
     } else {
-        Gosub, Settings
+        SetTimer, Settings, -30
     }
 return
 
