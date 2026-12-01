@@ -210,13 +210,19 @@ ShowAudioSwitchOsd(deviceName, success := true) {
     }
     AudioSwitchOsdHwnd := 0
 
+    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
+    bgCol := isDark ? "1E2028" : "FFFFFF"
+    subCol := isDark ? "94A3B8" : "64748B"
+    titleCol := isDark ? "F8FAFC" : "0F172A"
+    borderCol := isDark ? 0x00443B34 : 0x00E8DFD5
+
     g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000")
-    g.BackColor := "1E222A"
+    g.BackColor := bgCol
     g.MarginX := 16
-    g.MarginY := 11
-    g.SetFont("s9 c94A3B8", "Segoe UI")
+    g.MarginY := 12
+    g.SetFont("s9 c" . subCol, "Segoe UI")
     g.AddText("xm ym", (success ? "🔊 " : "⚠ ") . L("Audio_OsdTitle"))
-    g.SetFont("s11 Bold cF8FAFC", "Segoe UI")
+    g.SetFont("s10.5 Bold c" . titleCol, "Segoe UI")
     g.AddText("xm y+3 w290", deviceName)
 
     g.Show("AutoSize NoActivate Hide")
@@ -228,7 +234,8 @@ ShowAudioSwitchOsd(deviceName, success := true) {
 
     AudioSwitchOsdGui := g
     AudioSwitchOsdHwnd := g.Hwnd
-    try DllCall("SetWindowRgn", "Ptr", g.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", gw + 1, "Int", gh + 1, "Int", 14, "Int", 14, "Ptr"), "Int", 1)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderCol, "UInt", 4)
     SetTimer(HideAudioSwitchOsd, -1600)
 }
 

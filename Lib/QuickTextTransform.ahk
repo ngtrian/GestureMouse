@@ -12,6 +12,7 @@ global QT_CapturedText := ""
 global QT_SavedClip := ""
 global QT_TargetHwnd := 0
 global QT_BtnTips := Map()
+global QT_BtnMeta := Map()
 global QT_LastTipHwnd := 0
 
 global SN_Gui := ""
@@ -143,32 +144,46 @@ TriggerQuickTextTransform() {
 }
 
 ShowQuickTextBar() {
-    global QT_BarGui, QT_BarHwnd, QT_BarVisible, QT_BtnTips, QT_LastTipHwnd
+    global QT_BarGui, QT_BarHwnd, QT_BarVisible, QT_BtnTips, QT_BtnMeta, QT_LastTipHwnd
 
     CloseQuickTextBar()
     QT_BtnTips := Map()
+    QT_BtnMeta := Map()
     QT_LastTipHwnd := 0
 
+    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
+    bgColor := isDark ? "1E2028" : "FFFFFF"
+    pillBg := isDark ? "2B2E3B" : "F1F5F9"
+    pillHover := isDark ? "3B4254" : "E2E8F0"
+    txtColor := isDark ? "F8FAFC" : "0F172A"
+    accentBg := isDark ? "1E3A5F" : "DBEAFE"
+    accentTxt := isDark ? "60A5FA" : "1D4ED8"
+    borderColor := isDark ? 0x00443B34 : 0x00E8DFD5
+
     g := Gui("+AlwaysOnTop -Caption +ToolWindow", "QuickTextBar")
-    g.BackColor := "1E222A"
+    g.BackColor := bgColor
     g.MarginX := 8
-    g.MarginY := 7
-    g.SetFont("s10 Bold cF8FAFC", "Segoe UI")
+    g.MarginY := 8
 
     items := [
-        { key: "1", label: "AA",  tip: L("QT_TipUpper"),    fn: (*) => ExecuteQuickTextAction(1) },
-        { key: "2", label: "aa",  tip: L("QT_TipLower"),    fn: (*) => ExecuteQuickTextAction(2) },
-        { key: "3", label: "Aa",  tip: L("QT_TipTitle"),    fn: (*) => ExecuteQuickTextAction(3) },
-        { key: "4", label: "A.",  tip: L("QT_TipSentence"), fn: (*) => ExecuteQuickTextAction(4) },
-        { key: "5", label: "A~",  tip: L("QT_TipNoAccent"), fn: (*) => ExecuteQuickTextAction(5) },
-        { key: "6", label: "+📝", tip: L("QT_TipNote"),     fn: (*) => ExecuteQuickTextAction(6) }
+        { key: "1", label: "AA",  w: 40, accent: false, tip: L("QT_TipUpper"),    fn: (*) => ExecuteQuickTextAction(1) },
+        { key: "2", label: "aa",  w: 40, accent: false, tip: L("QT_TipLower"),    fn: (*) => ExecuteQuickTextAction(2) },
+        { key: "3", label: "Aa",  w: 40, accent: false, tip: L("QT_TipTitle"),    fn: (*) => ExecuteQuickTextAction(3) },
+        { key: "4", label: "A.",  w: 40, accent: false, tip: L("QT_TipSentence"), fn: (*) => ExecuteQuickTextAction(4) },
+        { key: "5", label: "Â→A", w: 48, accent: false, tip: L("QT_TipNoAccent"), fn: (*) => ExecuteQuickTextAction(5) },
+        { key: "6", label: "✎+",  w: 44, accent: true,  tip: L("QT_TipNote"),     fn: (*) => ExecuteQuickTextAction(6) }
     ]
 
     for idx, it in items {
-        opts := (idx = 1 ? "xm ym " : "x+5 ym ") . "w38 h30"
-        btn := g.AddButton(opts, it.label)
+        bBg := it.accent ? accentBg : pillBg
+        bTxt := it.accent ? accentTxt : txtColor
+        g.SetFont("s9.5 w600 c" . bTxt, "Segoe UI")
+        opts := (idx = 1 ? "xm ym " : "x+6 ym ") . "w" . it.w . " h30 Center +0x0200 Background" . bBg
+        btn := g.AddText(opts, it.label)
         btn.OnEvent("Click", it.fn)
+        try DllCall("SetWindowRgn", "Ptr", btn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", it.w + 1, "Int", 31, "Int", 9, "Int", 9, "Ptr"), "Int", 1)
         QT_BtnTips[btn.Hwnd] := it.key . ". " . it.tip
+        QT_BtnMeta[btn.Hwnd] := { ctrl: btn, normalBg: bBg, hoverBg: pillHover }
     }
 
     g.OnEvent("Escape", (*) => CloseQuickTextBar())
@@ -190,7 +205,8 @@ ShowQuickTextBar() {
     QT_BarGui := g
     QT_BarHwnd := g.Hwnd
     QT_BarVisible := true
-    try DllCall("SetWindowRgn", "Ptr", g.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", gw + 1, "Int", gh + 1, "Int", 12, "Int", 12, "Ptr"), "Int", 1)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderColor, "UInt", 4)
 
     SetQuickTextBarHotkeys(true)
     OnMessage(0x0006, OnQTBarActivate)
@@ -203,15 +219,30 @@ OnQTBarActivate(wParam, lParam, msg, hwnd) {
 }
 
 OnQTBarMouseMove(wParam, lParam, msg, hwnd) {
-    global QT_BarVisible, QT_BtnTips, QT_LastTipHwnd
+    global QT_BarVisible, QT_BtnTips, QT_BtnMeta, QT_LastTipHwnd
     if (!QT_BarVisible)
         return
     if (QT_BtnTips.Has(hwnd)) {
         if (QT_LastTipHwnd != hwnd) {
+            if (QT_LastTipHwnd && QT_BtnMeta.Has(QT_LastTipHwnd)) {
+                prev := QT_BtnMeta[QT_LastTipHwnd]
+                try prev.ctrl.Opt("Background" . prev.normalBg)
+                try prev.ctrl.Redraw()
+            }
             QT_LastTipHwnd := hwnd
+            if (QT_BtnMeta.Has(hwnd)) {
+                cur := QT_BtnMeta[hwnd]
+                try cur.ctrl.Opt("Background" . cur.hoverBg)
+                try cur.ctrl.Redraw()
+            }
             ToolTip(QT_BtnTips[hwnd])
         }
     } else if (QT_LastTipHwnd != 0) {
+        if (QT_BtnMeta.Has(QT_LastTipHwnd)) {
+            prev := QT_BtnMeta[QT_LastTipHwnd]
+            try prev.ctrl.Opt("Background" . prev.normalBg)
+            try prev.ctrl.Redraw()
+        }
         QT_LastTipHwnd := 0
         ToolTip()
     }
@@ -424,7 +455,7 @@ ShowStickyNote(overrideText := "") {
         try DllCall("SetWindowRgn", "Ptr", dot.Hwnd, "Ptr", DllCall("CreateEllipticRgn", "Int", 0, "Int", 0, "Int", 13, "Int", 13, "Ptr"), "Int", 1)
     }
 
-    g.SetFont("s9.5 Semibold c" . txtColor, "Segoe UI")
+    g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
     SN_TitleCtrl := g.AddText("x80 y9 w120 h18 Center Background" . hdrColor, L("SN_ShortTitle"))
     SN_TitleCtrl.OnEvent("Click", StartStickyNoteDrag)
 

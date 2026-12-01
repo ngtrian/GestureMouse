@@ -602,23 +602,44 @@ function applyState(data) {
   renderHotkeyPills("lblAudioSwitchHk", st.audioSwitchHotkey, "");
   if (Array.isArray(st.playbackDevices)) {
     const listEl = document.getElementById("audioDevicesList");
+    listEl.className = "audio-dev-list";
     const selectedSet = new Set((st.audioSwitchSelectedIds || "").split("|").filter(Boolean));
     listEl.innerHTML = "";
+    const defText = (currentLang === "en") ? "Default" : "Mặc định";
     st.playbackDevices.forEach(d => {
       const lbl = document.createElement("label");
-      lbl.style.cssText = "display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;color:var(--text);";
+      lbl.className = "audio-dev-item" + (selectedSet.has(d.id) ? " is-selected" : "");
+
+      const left = document.createElement("div");
+      left.className = "audio-dev-left";
+
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.value = d.id;
       cb.checked = selectedSet.has(d.id);
+      cb.style.cssText = "accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex-shrink:0;";
       cb.addEventListener("change", () => {
+        lbl.classList.toggle("is-selected", cb.checked);
         const ids = Array.from(listEl.querySelectorAll("input[type='checkbox']:checked")).map(x => x.value).join("|");
         sendChange({ action: "setAudioSwitchDevices", value: ids });
       });
+
       const txt = document.createElement("span");
-      txt.textContent = d.name + (d.isDefault ? " ★" : "");
-      lbl.appendChild(cb);
-      lbl.appendChild(txt);
+      txt.className = "audio-dev-name";
+      txt.textContent = d.name;
+      txt.title = d.name;
+
+      left.appendChild(cb);
+      left.appendChild(txt);
+      lbl.appendChild(left);
+
+      if (d.isDefault) {
+        const badge = document.createElement("span");
+        badge.className = "audio-dev-badge";
+        badge.textContent = defText;
+        lbl.appendChild(badge);
+      }
+
       listEl.appendChild(lbl);
     });
   }
