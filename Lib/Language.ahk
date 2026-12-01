@@ -569,6 +569,8 @@ InitLanguage() {
     v["SN_CollapseTip"]         := "Thu gọn / Mở rộng"
     v["SN_CloseTip"]            := "Đóng"
     v["SN_Placeholder"]         := "Nhập ghi chú nhanh tại đây..."
+    v["SN_CardCopy"]            := "Sao chép"
+    v["SN_CardDelete"]          := "Xóa mục này"
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1145,6 +1147,8 @@ InitLanguage() {
     e["SN_CollapseTip"]         := "Collapse / Expand"
     e["SN_CloseTip"]            := "Close"
     e["SN_Placeholder"]         := "Write a quick note here..."
+    e["SN_CardCopy"]            := "Copy"
+    e["SN_CardDelete"]          := "Delete"
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"

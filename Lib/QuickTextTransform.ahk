@@ -21,13 +21,21 @@ global QT_TargetHwnd := 0
 
 global SN_Gui := ""
 global SN_Hwnd := 0
+global SN_HeaderBgCtrl := ""
+global SN_TitleCtrl := ""
+global SN_PinBtn := ""
+global SN_CopyBtn := ""
+global SN_CollapseBtn := ""
+global SN_CloseBtn := ""
+global SN_BodyHost := ""
 global SN_WV := ""
 global SN_WebReady := false
 global SN_IsVisible := false
 global SN_Pinned := false
 global SN_Collapsed := false
 global SN_LastWidth := 340
-global SN_LastExpandedH := 180
+global SN_LastExpandedH := 190
+global SN_IsDark := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
@@ -624,19 +632,24 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote() {
-    global SN_Gui, SN_Hwnd, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_Collapsed, SN_LastWidth, SN_LastExpandedH
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn
+    global SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_Collapsed, SN_LastWidth, SN_LastExpandedH, SN_IsDark
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    SN_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
     if (IsObject(SN_Gui) && SN_Hwnd && DllCall("IsWindow", "Ptr", SN_Hwnd)) {
         if (SN_Collapsed)
-            SN_Collapsed := false
+            ToggleStickyNoteCollapse()
+        UpdateStickyNoteNativeTheme()
         if (IsObject(SN_WV))
             SN_WV.SetVisible(true)
         SN_Gui.Show()
         WinActivate("ahk_id " . SN_Hwnd)
         SN_IsVisible := true
+        OnMessage(0x0084, OnSNHitTest)
+        OnMessage(0x00A3, OnSNHeaderDblClick)
         if (SN_WebReady)
             PushStickyNoteState()
         SetTimer(CheckStickyNoteFocus, 90)
@@ -646,17 +659,46 @@ ShowStickyNote() {
     SN_WebReady := false
     SN_Collapsed := false
     g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize260x34", L("SN_Title"))
+    g.MarginX := 0
+    g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
+
+    hdrColor := isDark ? "252832" : "F1F5F9"
+    txtColor := isDark ? "F1F5F9" : "0F172A"
+    mutedColor := isDark ? "94A3B8" : "64748B"
+
+    initW := SN_LastWidth
+    initH := SN_LastExpandedH
+    hdrH := 34
+
+    ; Thanh tiêu đề native AHK -> Kéo thả bằng HTCAPTION (tốc độ gốc Windows, 0ms lag)
+    SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
+    g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
+    SN_TitleCtrl := g.AddText("x12 y8 w110 h18 Left Background" . hdrColor, L("SN_ShortTitle"))
+
+    g.SetFont("s9.5 c" . mutedColor, "Segoe MDL2 Assets")
+    SN_PinBtn := g.AddText("x" . (initW - 114) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE718))
+    SN_PinBtn.OnEvent("Click", ToggleStickyNotePin)
+    SN_CopyBtn := g.AddText("x" . (initW - 86) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE8C8))
+    SN_CopyBtn.OnEvent("Click", CopyAllStickyNotes)
+    SN_CollapseBtn := g.AddText("x" . (initW - 58) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE70E))
+    SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
+    SN_CloseBtn := g.AddText("x" . (initW - 30) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE8BB))
+    SN_CloseBtn.OnEvent("Click", (*) => HideStickyNote())
+
+    for btn in [SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn]
+        try DllCall("SetWindowRgn", "Ptr", btn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 25, "Int", 25, "Int", 7, "Int", 7, "Ptr"), "Int", 1)
+
+    ; Host riêng cho WebView2 ở bên dưới header (y = 34)
+    SN_BodyHost := g.AddText("x0 y34 w" . initW . " h" . Max(40, initH - hdrH) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
 
     g.OnEvent("Size", OnStickyNoteSize)
     g.OnEvent("Close", (*) => HideStickyNote())
     g.OnEvent("Escape", (*) => HideStickyNote())
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    initW := SN_LastWidth
-    initH := SN_LastExpandedH
     px := waL + ((waR - waL - initW) // 2)
     py := waT + ((waB - waT - initH) // 2)
     g.Show("x" . px . " y" . py . " w" . initW . " h" . initH)
@@ -665,11 +707,135 @@ ShowStickyNote() {
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
     SN_IsVisible := true
+    UpdateStickyNotePinVisual()
+    OnMessage(0x0084, OnSNHitTest)
+    OnMessage(0x00A3, OnSNHeaderDblClick)
     try {
-        SN_WV := WebView2Host(g, "", OnStickyNoteWebReady, bgArgb)
+        SN_WV := WebView2Host(SN_BodyHost, "", OnStickyNoteWebReady, bgArgb)
         SN_WV.OnMessage := OnStickyNoteWebMessage
     }
     SetTimer(CheckStickyNoteFocus, 90)
+}
+
+OnSNHitTest(wParam, lParam, msg, hwnd) {
+    global SN_Hwnd, SN_IsVisible, SN_HeaderBgCtrl, SN_TitleCtrl
+    if (!SN_IsVisible || !SN_Hwnd)
+        return
+    if (hwnd != SN_Hwnd && (!IsObject(SN_HeaderBgCtrl) || hwnd != SN_HeaderBgCtrl.Hwnd) && (!IsObject(SN_TitleCtrl) || hwnd != SN_TitleCtrl.Hwnd))
+        return
+    sx := (lParam & 0xFFFF) << 16 >> 16
+    sy := ((lParam >> 16) & 0xFFFF) << 16 >> 16
+    rc := Buffer(16, 0)
+    if (!DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr))
+        return
+    wl := NumGet(rc, 0, "Int"), wt := NumGet(rc, 4, "Int")
+    wr := NumGet(rc, 8, "Int"), wb := NumGet(rc, 12, "Int")
+    lx := sx - wl, ly := sy - wt
+    w := wr - wl, h := wb - wt
+
+    ; Giữ nguyên vùng viền resize 6px
+    if (lx < 6 || lx > w - 6 || ly < 6 || ly > h - 6)
+        return
+    ; Vùng header (trừ 4 nút bên phải) -> HTCAPTION (2) cho move mượt chuẩn Windows
+    if (ly <= 34 && lx < w - 118)
+        return 2
+}
+
+OnSNHeaderDblClick(wParam, lParam, msg, hwnd) {
+    global SN_Hwnd, SN_IsVisible
+    if (SN_IsVisible && hwnd = SN_Hwnd && wParam = 2) {
+        ToggleStickyNoteCollapse()
+        return 0
+    }
+}
+
+UpdateStickyNoteNativeTheme() {
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_IsDark
+    if (!IsObject(SN_Gui) || !SN_Hwnd)
+        return
+    isDark := SN_IsDark
+    hdrColor := isDark ? "252832" : "F1F5F9"
+    bodyColor := isDark ? "1E2028" : "FFFFFF"
+    txtColor := isDark ? "F1F5F9" : "0F172A"
+    mutedColor := isDark ? "94A3B8" : "64748B"
+
+    SN_Gui.BackColor := bodyColor
+    try SN_HeaderBgCtrl.Opt("Background" . hdrColor)
+    try SN_TitleCtrl.Opt("Background" . hdrColor . " c" . txtColor)
+    try SN_CopyBtn.Opt("Background" . hdrColor . " c" . mutedColor)
+    try SN_CollapseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
+    try SN_CloseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
+    try SN_BodyHost.Opt("Background" . bodyColor)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
+    UpdateStickyNotePinVisual()
+}
+
+UpdateStickyNotePinVisual() {
+    global SN_PinBtn, SN_Pinned, SN_IsDark
+    if (!IsObject(SN_PinBtn))
+        return
+    hdrColor := SN_IsDark ? "252832" : "F1F5F9"
+    mutedColor := SN_IsDark ? "94A3B8" : "64748B"
+    pinBg := SN_Pinned ? (SN_IsDark ? "1E3A5F" : "DBEAFE") : hdrColor
+    pinCol := SN_Pinned ? (SN_IsDark ? "38BDF8" : "2563EB") : mutedColor
+    try {
+        SN_PinBtn.Opt("Background" . pinBg . " c" . pinCol)
+        SN_PinBtn.Text := SN_Pinned ? Chr(0xE840) : Chr(0xE718)
+        SN_PinBtn.Redraw()
+    }
+}
+
+ToggleStickyNotePin(*) {
+    global SN_Gui, SN_Pinned
+    SN_Pinned := !SN_Pinned
+    if (IsObject(SN_Gui))
+        SN_Gui.Opt(SN_Pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
+    UpdateStickyNotePinVisual()
+}
+
+CopyAllStickyNotes(*) {
+    global SN_CopyBtn, SN_IsDark
+    txt := LoadStickyNoteText()
+    if (txt != "") {
+        A_Clipboard := txt
+        if (IsObject(SN_CopyBtn)) {
+            SN_CopyBtn.Text := Chr(0xE73E)
+            SN_CopyBtn.Opt("c" . (SN_IsDark ? "38BDF8" : "2563EB"))
+            SetTimer(() => RestoreCopyBtnIcon(), -1000)
+        }
+    }
+}
+
+RestoreCopyBtnIcon() {
+    global SN_CopyBtn, SN_IsDark
+    if (IsObject(SN_CopyBtn)) {
+        try {
+            SN_CopyBtn.Text := Chr(0xE8C8)
+            SN_CopyBtn.Opt("c" . (SN_IsDark ? "94A3B8" : "64748B"))
+        }
+    }
+}
+
+ToggleStickyNoteCollapse(*) {
+    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_CollapseBtn, SN_Collapsed, SN_LastExpandedH
+    if (!IsObject(SN_Gui) || !SN_Hwnd)
+        return
+    SN_Collapsed := !SN_Collapsed
+    rc := Buffer(16, 0)
+    if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+        cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+        ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+        if (SN_Collapsed)
+            SN_LastExpandedH := Max(120, ch)
+        newH := SN_Collapsed ? 34 : Max(120, SN_LastExpandedH)
+        if (IsObject(SN_BodyHost))
+            SN_BodyHost.Visible := !SN_Collapsed
+        if (IsObject(SN_WV))
+            SN_WV.SetVisible(!SN_Collapsed)
+        DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
+    }
+    if (IsObject(SN_CollapseBtn))
+        try SN_CollapseBtn.Text := SN_Collapsed ? Chr(0xE70D) : Chr(0xE70E)
 }
 
 OnStickyNoteWebReady(wv) {
@@ -677,26 +843,13 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Gui, SN_Hwnd, SN_Pinned, SN_Collapsed, SN_LastWidth, SN_LastExpandedH, SN_WebReady
+    global SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_WebReady
 
     action := JsonGetStr(jsonStr, "action")
     switch action {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
-        case "moveBy":
-            if (SN_Hwnd) {
-                dx := JsonGetInt(jsonStr, "dx", 0)
-                dy := JsonGetInt(jsonStr, "dy", 0)
-                if (dx != 0 || dy != 0) {
-                    rc := Buffer(16, 0)
-                    if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
-                        wx := NumGet(rc, 0, "Int")
-                        wy := NumGet(rc, 4, "Int")
-                        DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", wx + dx, "Int", wy + dy, "Int", 0, "Int", 0, "UInt", 0x0015)
-                    }
-                }
-            }
         case "save":
             txt := JsonGetStr(jsonStr, "text")
             txt := StrReplace(txt, "\r\n", "`r`n")
@@ -704,43 +857,18 @@ OnStickyNoteWebMessage(jsonStr) {
             txt := StrReplace(txt, "\r", "`r")
             txt := StrReplace(txt, "\t", "`t")
             SaveStickyNoteText(txt)
-        case "copy":
+        case "copyItem":
             txt := JsonGetStr(jsonStr, "text")
-            if (txt != "") {
-                txt := StrReplace(txt, "\r\n", "`r`n")
-                txt := StrReplace(txt, "\n", "`r`n")
-                txt := StrReplace(txt, "\r", "`r")
-                txt := StrReplace(txt, "\t", "`t")
+            txt := StrReplace(txt, "\r\n", "`r`n")
+            txt := StrReplace(txt, "\n", "`r`n")
+            txt := StrReplace(txt, "\r", "`r")
+            txt := StrReplace(txt, "\t", "`t")
+            if (txt != "")
                 A_Clipboard := txt
-                SaveStickyNoteText(txt)
-            } else {
-                savedTxt := LoadStickyNoteText()
-                if (savedTxt != "")
-                    A_Clipboard := savedTxt
-            }
-        case "togglePin":
-            SN_Pinned := !SN_Pinned
-            if (IsObject(SN_Gui))
-                SN_Gui.Opt(SN_Pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
-            PushStickyNoteState()
-        case "toggleCollapse":
-            SN_Collapsed := !SN_Collapsed
-            if (IsObject(SN_Gui) && SN_Hwnd) {
-                rc := Buffer(16, 0)
-                if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
-                    cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
-                    ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
-                    if (SN_Collapsed)
-                        SN_LastExpandedH := Max(120, ch)
-                    newH := SN_Collapsed ? 34 : Max(120, SN_LastExpandedH)
-                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
-                }
-            }
-            PushStickyNoteState()
         case "autoHeight":
             if (SN_Collapsed || !SN_Hwnd)
                 return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 160), 120, 420)
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 170), 120, 420)
             SN_LastExpandedH := targetH
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
@@ -749,40 +877,46 @@ OnStickyNoteWebMessage(jsonStr) {
                 if (Abs(ch - targetH) > 2)
                     DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
             }
-        case "close":
-            HideStickyNote()
     }
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_Pinned, SN_Collapsed
+    global SN_WV, SN_WebReady
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     txt := LoadStickyNoteText()
     payload := '{"type":"state"'
         . ',"dark":' . (isDark ? "true" : "false")
-        . ',"pinned":' . (SN_Pinned ? "true" : "false")
-        . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
-        . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"placeholder":"' . EscapeJsonStr(L("SN_Placeholder")) . '"'
-        . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
-        . ',"copyTip":"' . EscapeJsonStr(L("SN_CopyTip")) . '"'
-        . ',"collapseTip":"' . EscapeJsonStr(L("SN_CollapseTip")) . '"'
-        . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
+        . ',"cardCopy":"' . EscapeJsonStr(L("SN_CardCopy")) . '"'
+        . ',"cardDelete":"' . EscapeJsonStr(L("SN_CardDelete")) . '"'
         . ',"text":"' . EscapeJsonStr(txt) . '"'
         . '}'
     SN_WV.PostWebMessageAsJson(payload)
 }
 
 OnStickyNoteSize(guiObj, minMax, width, height) {
-    global SN_WV, SN_LastWidth
+    global SN_HeaderBgCtrl, SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
     if (minMax = -1)
         return
     if (width > 100)
         SN_LastWidth := width
-    if (IsObject(SN_WV))
-        SN_WV.Resize()
+    if (IsObject(SN_HeaderBgCtrl))
+        SN_HeaderBgCtrl.Move(0, 0, width, 34)
+    if (IsObject(SN_PinBtn))
+        SN_PinBtn.Move(width - 114, 5, 24, 24)
+    if (IsObject(SN_CopyBtn))
+        SN_CopyBtn.Move(width - 86, 5, 24, 24)
+    if (IsObject(SN_CollapseBtn))
+        SN_CollapseBtn.Move(width - 58, 5, 24, 24)
+    if (IsObject(SN_CloseBtn))
+        SN_CloseBtn.Move(width - 30, 5, 24, 24)
+    if (!SN_Collapsed && IsObject(SN_BodyHost)) {
+        SN_BodyHost.Move(0, 34, width, Max(1, height - 34))
+        if (IsObject(SN_WV))
+            SN_WV.Resize()
+    }
 }
 
 CheckStickyNoteFocus() {
@@ -801,6 +935,8 @@ CheckStickyNoteFocus() {
 HideStickyNote(*) {
     global SN_Gui, SN_WV, SN_IsVisible
     SetTimer(CheckStickyNoteFocus, 0)
+    OnMessage(0x0084, OnSNHitTest, 0)
+    OnMessage(0x00A3, OnSNHeaderDblClick, 0)
     if (IsObject(SN_WV))
         SN_WV.SetVisible(false)
     if (IsObject(SN_Gui))
@@ -832,24 +968,24 @@ GetStickyNoteHtml() {
 <style>
 :root {
   --bg: #ffffff;
-  --hdr: #f8fafc;
+  --menu-bg: #ffffff;
   --border: #e2e8f0;
   --text: #0f172a;
   --muted: #64748b;
-  --hover: rgba(15, 23, 42, 0.07);
-  --accent: #2563eb;
-  --accent-bg: rgba(37, 99, 235, 0.12);
+  --hover: rgba(15, 23, 42, 0.08);
+  --danger: #ef4444;
+  --danger-bg: rgba(239, 68, 68, 0.10);
   --scroll: rgba(100, 116, 139, 0.35);
 }
 [data-theme="dark"] {
   --bg: #1e2028;
-  --hdr: #252832;
-  --border: #2e323f;
+  --menu-bg: #262934;
+  --border: #333846;
   --text: #f1f5f9;
   --muted: #94a3b8;
-  --hover: rgba(255, 255, 255, 0.08);
-  --accent: #38bdf8;
-  --accent-bg: rgba(56, 189, 248, 0.16);
+  --hover: rgba(255, 255, 255, 0.09);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.14);
   --scroll: rgba(148, 163, 184, 0.35);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -859,76 +995,26 @@ html, body {
   color: var(--text);
   font-family: "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
-  user-select: none;
 }
-.shell {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-.hdr {
-  height: 34px;
-  min-height: 34px;
-  background: var(--hdr);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 8px 0 12px;
-  cursor: grab;
-}
-.hdr.collapsed { border-bottom: none; }
-.title {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text);
-  letter-spacing: -0.1px;
-  display: flex;
-  align-items: center;
-}
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.icon-btn {
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-.icon-btn:hover { background: var(--hover); color: var(--text); }
-.icon-btn.active { background: var(--accent-bg); color: var(--accent); }
-.icon-btn.close:hover { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
-.icon-btn svg { width: 13.5px; height: 13.5px; display: block; }
 .body {
-  flex: 1;
+  height: 100%;
   padding: 8px 10px 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  min-height: 0;
   overflow-y: hidden;
 }
 .body.scrollable { overflow-y: auto; }
-.body.hidden { display: none; }
 .body::-webkit-scrollbar { width: 5px; }
 .body::-webkit-scrollbar-track { background: transparent; }
 .body::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
 
 .note-card {
+  position: relative;
   border-radius: 9px;
-  padding: 8px 10px;
+  padding: 8px 28px 8px 10px;
   border: 1px solid var(--border);
-  transition: border-color 0.14s ease;
+  flex-shrink: 0;
 }
 .note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
@@ -950,72 +1036,132 @@ html, body {
   font-size: 12px;
   line-height: 1.45;
   overflow: hidden;
-  user-select: text;
   display: block;
 }
 .note-input::placeholder { color: var(--muted); opacity: 0.7; }
+
+.card-more-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.note-card:hover .card-more-btn,
+.card-more-btn.open { opacity: 1; }
+.card-more-btn:hover,
+.card-more-btn.open { background: var(--hover); color: var(--text); }
+.card-more-btn svg { width: 14px; height: 14px; }
+
+.card-menu {
+  position: absolute;
+  top: 28px;
+  right: 6px;
+  min-width: 120px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  padding: 4px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.card-menu-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  text-align: left;
+}
+.card-menu-item:hover { background: var(--hover); }
+.card-menu-item.danger { color: var(--danger); }
+.card-menu-item.danger:hover { background: var(--danger-bg); }
+.card-menu-item svg { width: 13px; height: 13px; flex-shrink: 0; }
 </style>
 </head>
 <body>
-<div class="shell">
-  <div class="hdr" id="hdr">
-    <span class="title" id="lblTitle">Notes</span>
-    <div class="actions">
-      <button class="icon-btn" id="btnPin" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-      </button>
-      <button class="icon-btn" id="btnCopy" type="button">
-        <svg id="icoCopy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      </button>
-      <button class="icon-btn" id="btnCollapse" type="button">
-        <svg id="icoCollapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-      </button>
-      <button class="icon-btn close" id="btnClose" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-  </div>
-  <div class="body" id="bodyWrap"></div>
-</div>
+<div class="body" id="bodyWrap"></div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
-const hdr = document.getElementById("hdr");
 const bodyWrap = document.getElementById("bodyWrap");
-const btnPin = document.getElementById("btnPin");
-const btnCopy = document.getElementById("btnCopy");
-const btnCollapse = document.getElementById("btnCollapse");
-const btnClose = document.getElementById("btnClose");
-const icoCollapse = document.getElementById("icoCollapse");
-const icoCopy = document.getElementById("icoCopy");
 
 const SEP = "\n──────────\n";
 let saveTimer = null;
-let isCollapsed = false;
 let currentPlaceholder = "";
+let labelCopy = "Copy";
+let labelDelete = "Delete";
 let lastRawText = null;
+let openMenuEl = null;
 const MAX_BODY_H = 356;
 const MIN_WIN_H = 120;
+
+function closeCardMenu() {
+  if (openMenuEl) {
+    openMenuEl.remove();
+    openMenuEl = null;
+  }
+  bodyWrap.querySelectorAll(".card-more-btn.open").forEach(b => b.classList.remove("open"));
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn")) {
+    closeCardMenu();
+  }
+});
 
 function serializeNotes() {
   const inputs = Array.from(bodyWrap.querySelectorAll(".note-input"));
   return inputs.map(el => el.value).filter(v => v.trim() !== "").join(SEP);
 }
 
+function saveNow() {
+  clearTimeout(saveTimer);
+  const joined = serializeNotes();
+  lastRawText = joined;
+  post({ action: "save", text: joined });
+}
+
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const joined = serializeNotes();
-    lastRawText = joined;
-    post({ action: "save", text: joined });
-  }, 220);
+  saveTimer = setTimeout(saveNow, 200);
 }
 
 function resizeTextarea(ta) {
-  ta.style.height = "auto";
+  ta.style.height = "1px";
   ta.style.height = ta.scrollHeight + "px";
 }
 
+function syncLayout(allowAutoHeight) {
+  bodyWrap.querySelectorAll(".note-input").forEach(resizeTextarea);
+  const needScroll = bodyWrap.scrollHeight > (allowAutoHeight ? MAX_BODY_H : bodyWrap.clientHeight + 2);
+  bodyWrap.classList.toggle("scrollable", needScroll);
+  if (allowAutoHeight) {
+    const desiredWinH = Math.max(MIN_WIN_H, Math.min(400, 34 + bodyWrap.scrollHeight + 4));
+    post({ action: "autoHeight", height: desiredWinH });
+  }
+}
+
 function renderNotes(rawText) {
+  closeCardMenu();
   const norm = (rawText || "").replace(/\r\n/g, "\n");
   let parts = norm.split(/\n?──────────\n?/).filter(s => s.trim() !== "");
   if (parts.length === 0) parts = [""];
@@ -1023,6 +1169,7 @@ function renderNotes(rawText) {
   parts.forEach((part, idx) => {
     const card = document.createElement("div");
     card.className = "note-card c" + (idx % 4);
+
     const ta = document.createElement("textarea");
     ta.className = "note-input";
     ta.rows = 1;
@@ -1031,64 +1178,62 @@ function renderNotes(rawText) {
     ta.value = part;
     ta.addEventListener("input", () => {
       resizeTextarea(ta);
-      syncAutoHeight();
+      syncLayout(true);
       scheduleSave();
     });
+
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "card-more-btn";
+    moreBtn.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19\" cy=\"12\" r=\"2\"/></svg>";
+    moreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = moreBtn.classList.contains("open");
+      closeCardMenu();
+      if (wasOpen) return;
+      moreBtn.classList.add("open");
+
+      const menu = document.createElement("div");
+      menu.className = "card-menu";
+
+      const itemCopy = document.createElement("button");
+      itemCopy.type = "button";
+      itemCopy.className = "card-menu-item";
+      itemCopy.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/></svg><span></span>";
+      itemCopy.querySelector("span").textContent = labelCopy;
+      itemCopy.addEventListener("click", () => {
+        post({ action: "copyItem", text: ta.value });
+        closeCardMenu();
+      });
+
+      const itemDel = document.createElement("button");
+      itemDel.type = "button";
+      itemDel.className = "card-menu-item danger";
+      itemDel.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polyline points=\"3 6 5 6 21 6\"/><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"/><path d=\"M10 11v6\"/><path d=\"M14 11v6\"/></svg><span></span>";
+      itemDel.querySelector("span").textContent = labelDelete;
+      itemDel.addEventListener("click", () => {
+        closeCardMenu();
+        card.remove();
+        saveNow();
+        if (bodyWrap.children.length === 0) renderNotes("");
+        syncLayout(true);
+      });
+
+      menu.appendChild(itemCopy);
+      menu.appendChild(itemDel);
+      card.appendChild(menu);
+      openMenuEl = menu;
+    });
+
     card.appendChild(ta);
+    card.appendChild(moreBtn);
     bodyWrap.appendChild(card);
     resizeTextarea(ta);
   });
 }
 
-function syncAutoHeight() {
-  if (isCollapsed) return;
-  bodyWrap.querySelectorAll(".note-input").forEach(resizeTextarea);
-  const prevScroll = bodyWrap.scrollTop;
-  const needScroll = bodyWrap.scrollHeight > MAX_BODY_H;
-  bodyWrap.classList.toggle("scrollable", needScroll);
-  bodyWrap.scrollTop = prevScroll;
-  const desiredWinH = Math.max(MIN_WIN_H, Math.min(400, 34 + bodyWrap.scrollHeight + 4));
-  post({ action: "autoHeight", height: desiredWinH });
-}
-
-let dragState = null;
-hdr.addEventListener("mousedown", (e) => {
-  if (e.button !== 0 || e.target.closest(".icon-btn")) return;
-  dragState = { lastX: e.screenX, lastY: e.screenY, moved: false };
-  hdr.style.cursor = "grabbing";
-});
-window.addEventListener("mousemove", (e) => {
-  if (!dragState) return;
-  const dx = e.screenX - dragState.lastX;
-  const dy = e.screenY - dragState.lastY;
-  if (!dragState.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
-  dragState.moved = true;
-  dragState.lastX = e.screenX;
-  dragState.lastY = e.screenY;
-  if (dx !== 0 || dy !== 0) post({ action: "moveBy", dx, dy });
-});
-window.addEventListener("mouseup", () => {
-  if (dragState) {
-    dragState = null;
-    hdr.style.cursor = "grab";
-  }
-});
-hdr.addEventListener("dblclick", (e) => {
-  if (e.target.closest(".icon-btn")) return;
-  post({ action: "toggleCollapse" });
-});
-
-btnPin.addEventListener("click", () => post({ action: "togglePin" }));
-btnCollapse.addEventListener("click", () => post({ action: "toggleCollapse" }));
-btnClose.addEventListener("click", () => post({ action: "close" }));
-btnCopy.addEventListener("click", () => {
-  post({ action: "copy", text: serializeNotes() });
-  icoCopy.innerHTML = "<polyline points=\"20 6 9 17 4 12\"/>";
-  btnCopy.classList.add("active");
-  setTimeout(() => {
-    icoCopy.innerHTML = "<rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\" ry=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/>";
-    btnCopy.classList.remove("active");
-  }, 1100);
+window.addEventListener("resize", () => {
+  requestAnimationFrame(() => syncLayout(false));
 });
 
 window.chrome?.webview?.addEventListener("message", (e) => {
@@ -1096,26 +1241,16 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg || msg.type !== "state") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
-  document.getElementById("lblTitle").textContent = msg.title || "Notes";
   currentPlaceholder = msg.placeholder || "";
-  btnPin.title = msg.pinTip || "";
-  btnCopy.title = msg.copyTip || "";
-  btnCollapse.title = msg.collapseTip || "";
-  btnClose.title = msg.closeTip || "";
-  btnPin.classList.toggle("active", !!msg.pinned);
-  isCollapsed = !!msg.collapsed;
-  hdr.classList.toggle("collapsed", isCollapsed);
-  bodyWrap.classList.toggle("hidden", isCollapsed);
-  icoCollapse.innerHTML = isCollapsed
-    ? "<polyline points=\"6 9 12 15 18 9\"/>"
-    : "<polyline points=\"18 15 12 9 6 15\"/>";
+  labelCopy = msg.cardCopy || "Copy";
+  labelDelete = msg.cardDelete || "Delete";
   const incoming = (msg.text || "").replace(/\r\n/g, "\n");
   if (lastRawText === null || incoming !== lastRawText.replace(/\r\n/g, "\n")) {
     lastRawText = incoming;
     renderNotes(incoming);
-  }
-  if (!isCollapsed) {
-    requestAnimationFrame(syncAutoHeight);
+    requestAnimationFrame(() => syncLayout(true));
+  } else {
+    requestAnimationFrame(() => syncLayout(false));
   }
 });
 
