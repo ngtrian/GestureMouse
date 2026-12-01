@@ -673,23 +673,19 @@ ShowStickyNote() {
     initH := SN_LastExpandedH
     hdrH := 34
 
-    ; Thanh tiêu đề native AHK -> Kéo thả bằng HTCAPTION (tốc độ gốc Windows, 0ms lag)
-    SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
+    ; Thanh tiêu đề native AHK (không chồng lấn control -> không bao giờ vỡ khi resize)
     g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x12 y8 w110 h18 Left Background" . hdrColor, L("SN_ShortTitle"))
+    SN_TitleCtrl := g.AddText("x0 y0 w" . (initW - 112) . " h" . hdrH . " Left +0x0200 Background" . hdrColor, "   " . L("SN_ShortTitle"))
 
     g.SetFont("s9.5 c" . mutedColor, "Segoe MDL2 Assets")
-    SN_PinBtn := g.AddText("x" . (initW - 114) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE718))
+    SN_PinBtn := g.AddText("x" . (initW - 112) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE718))
     SN_PinBtn.OnEvent("Click", ToggleStickyNotePin)
-    SN_CopyBtn := g.AddText("x" . (initW - 86) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE8C8))
+    SN_CopyBtn := g.AddText("x" . (initW - 84) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE8C8))
     SN_CopyBtn.OnEvent("Click", CopyAllStickyNotes)
-    SN_CollapseBtn := g.AddText("x" . (initW - 58) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE70E))
+    SN_CollapseBtn := g.AddText("x" . (initW - 56) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE70E))
     SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
-    SN_CloseBtn := g.AddText("x" . (initW - 30) . " y5 w24 h24 Center +0x0200 Background" . hdrColor, Chr(0xE8BB))
+    SN_CloseBtn := g.AddText("x" . (initW - 28) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE8BB))
     SN_CloseBtn.OnEvent("Click", (*) => HideStickyNote())
-
-    for btn in [SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn]
-        try DllCall("SetWindowRgn", "Ptr", btn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 25, "Int", 25, "Int", 7, "Int", 7, "Ptr"), "Int", 1)
 
     ; Host riêng cho WebView2 ở bên dưới header (y = 34)
     SN_BodyHost := g.AddText("x0 y34 w" . initW . " h" . Max(40, initH - hdrH) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
@@ -737,7 +733,7 @@ OnSNHitTest(wParam, lParam, msg, hwnd) {
     if (lx < 6 || lx > w - 6 || ly < 6 || ly > h - 6)
         return
     ; Vùng header (trừ 4 nút bên phải) -> HTCAPTION (2) cho move mượt chuẩn Windows
-    if (ly <= 34 && lx < w - 118)
+    if (ly <= 34 && lx < w - 112)
         return 2
 }
 
@@ -760,7 +756,6 @@ UpdateStickyNoteNativeTheme() {
     mutedColor := isDark ? "94A3B8" : "64748B"
 
     SN_Gui.BackColor := bodyColor
-    try SN_HeaderBgCtrl.Opt("Background" . hdrColor)
     try SN_TitleCtrl.Opt("Background" . hdrColor . " c" . txtColor)
     try SN_CopyBtn.Opt("Background" . hdrColor . " c" . mutedColor)
     try SN_CollapseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
@@ -897,21 +892,31 @@ PushStickyNoteState() {
 }
 
 OnStickyNoteSize(guiObj, minMax, width, height) {
-    global SN_HeaderBgCtrl, SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
+    global SN_TitleCtrl, SN_PinBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
     if (minMax = -1)
         return
     if (width > 100)
         SN_LastWidth := width
-    if (IsObject(SN_HeaderBgCtrl))
-        SN_HeaderBgCtrl.Move(0, 0, width, 34)
-    if (IsObject(SN_PinBtn))
-        SN_PinBtn.Move(width - 114, 5, 24, 24)
-    if (IsObject(SN_CopyBtn))
-        SN_CopyBtn.Move(width - 86, 5, 24, 24)
-    if (IsObject(SN_CollapseBtn))
-        SN_CollapseBtn.Move(width - 58, 5, 24, 24)
-    if (IsObject(SN_CloseBtn))
-        SN_CloseBtn.Move(width - 30, 5, 24, 24)
+    if (IsObject(SN_TitleCtrl)) {
+        SN_TitleCtrl.Move(0, 0, Max(1, width - 112), 34)
+        SN_TitleCtrl.Redraw()
+    }
+    if (IsObject(SN_PinBtn)) {
+        SN_PinBtn.Move(width - 112, 0, 28, 34)
+        SN_PinBtn.Redraw()
+    }
+    if (IsObject(SN_CopyBtn)) {
+        SN_CopyBtn.Move(width - 84, 0, 28, 34)
+        SN_CopyBtn.Redraw()
+    }
+    if (IsObject(SN_CollapseBtn)) {
+        SN_CollapseBtn.Move(width - 56, 0, 28, 34)
+        SN_CollapseBtn.Redraw()
+    }
+    if (IsObject(SN_CloseBtn)) {
+        SN_CloseBtn.Move(width - 28, 0, 28, 34)
+        SN_CloseBtn.Redraw()
+    }
     if (!SN_Collapsed && IsObject(SN_BodyHost)) {
         SN_BodyHost.Move(0, 34, width, Max(1, height - 34))
         if (IsObject(SN_WV))
