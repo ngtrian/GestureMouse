@@ -513,6 +513,92 @@
           </div>
         </div>
 
+        <div class="card expander" data-master="chkAudioSwitchEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupAudioSwitch">Chuyển nhanh thiết bị âm thanh</div>
+                <div class="row-sub" data-i18n="Audio_EnableChk">Bật chuyển nhanh thiết bị phát (Loa / Tai nghe / Bluetooth)</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <label class="switch"><input type="checkbox" id="chkAudioSwitchEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Audio_HotkeyLbl">Phím tắt chuyển thiết bị:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAudioSwitch"><span id="lblAudioSwitchHk">Ctrl + Alt + A</span></button>
+            </div>
+            <div class="row" style="align-items:flex-start;flex-direction:column;gap:8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+                <div class="row-label" data-i18n="Audio_DevicesLbl">Thiết bị tham gia xoay vòng (bỏ trống = tất cả):</div>
+                <button class="btn btn-sm" id="btnRefreshAudioDevs" type="button" data-i18n="Mic_RefreshBtn">Làm mới</button>
+              </div>
+              <div id="audioDevicesList" style="display:flex;flex-direction:column;gap:6px;width:100%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkQuickTextEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupQuickText">Biến đổi chữ nhanh &amp; Ghi chú nổi</div>
+                <div class="row-sub" data-i18n="QT_EnableChk">Bật thanh công cụ biến đổi chữ &amp; Ghi chú nổi</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnOpenStickyNote" data-i18n="SN_OpenBtn">Mở Ghi chú...</button>
+              <label class="switch"><input type="checkbox" id="chkQuickTextEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="QT_HotkeyLbl">Phím tắt biến đổi chữ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickQuickText"><span id="lblQuickTextHk">Ctrl + Alt + Q</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="SN_HotkeyLbl">Phím tắt mở/ẩn Ghi chú nổi:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickStickyNote"><span id="lblStickyNoteHk">Ctrl + Alt + N</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkEyeCareEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupEyeCare">Nhắc nghỉ mắt (20-20-20)</div>
+                <div class="row-sub" data-i18n="Eye_EnableChk">Bật nhắc nhở nghỉ mắt định kỳ</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <label class="switch"><input type="checkbox" id="chkEyeCareEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_WorkMinsLbl">Chu kỳ làm việc (phút):</div>
+              <input type="number" id="numEyeWorkMins" min="1" max="240" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_BreakSecsLbl">Thời gian nghỉ mỗi lần (giây):</div>
+              <input type="number" id="numEyeBreakSecs" min="5" max="300" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_DimScreenChk">Làm tối dịu màn hình khi bấm Nghỉ ngay</div>
+              <label class="switch"><input type="checkbox" id="chkEyeDimScreen" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span id="utilHotkeysTitle">Phím tắt tiện ích</span>

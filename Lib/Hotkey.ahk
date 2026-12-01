@@ -53,6 +53,10 @@ ApplyAllHotkeysState() {
         ApplyPopupPickHotkey()
     if (IsSet(ApplyLockCenterHotkey))
         ApplyLockCenterHotkey()
+    if (IsSet(ApplyAudioSwitchHotkey))
+        ApplyAudioSwitchHotkey()
+    if (IsSet(ApplyQuickTextHotkeys))
+        ApplyQuickTextHotkeys()
 }
 
 ; Các phím tắt tiện ích (chỉ hoạt động khi bật Công tắc phím tắt + Cử chỉ + tùy chọn tương ứng)

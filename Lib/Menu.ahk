@@ -25,6 +25,9 @@ InitMenu() {
     InitLockManager()
     InitMoveResize()
     InitMinimizeRestore()
+    InitAudioSwitcher()
+    InitQuickTextTransform()
+    InitEyeCare()
 
     ; Xây dựng menu khay hệ thống ban đầu
     RebuildTrayMenu()

@@ -597,6 +597,40 @@ function applyState(data) {
   renderHotkeyPills("lblScreenOffHk", st.screenOffHotkey, "btnClearScreenOff");
   document.getElementById("chkPopupEnabled").checked = !!st.popupEnabled;
   renderHotkeyPills("lblPopupPickHk", st.popupPickHotkey, "btnClearPopupHk");
+
+  document.getElementById("chkAudioSwitchEnabled").checked = (st.audioSwitchEnabled !== undefined) ? !!st.audioSwitchEnabled : true;
+  renderHotkeyPills("lblAudioSwitchHk", st.audioSwitchHotkey, "");
+  if (Array.isArray(st.playbackDevices)) {
+    const listEl = document.getElementById("audioDevicesList");
+    const selectedSet = new Set((st.audioSwitchSelectedIds || "").split("|").filter(Boolean));
+    listEl.innerHTML = "";
+    st.playbackDevices.forEach(d => {
+      const lbl = document.createElement("label");
+      lbl.style.cssText = "display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;color:var(--text);";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = d.id;
+      cb.checked = selectedSet.has(d.id);
+      cb.addEventListener("change", () => {
+        const ids = Array.from(listEl.querySelectorAll("input[type='checkbox']:checked")).map(x => x.value).join("|");
+        sendChange({ action: "setAudioSwitchDevices", value: ids });
+      });
+      const txt = document.createElement("span");
+      txt.textContent = d.name + (d.isDefault ? " ★" : "");
+      lbl.appendChild(cb);
+      lbl.appendChild(txt);
+      listEl.appendChild(lbl);
+    });
+  }
+
+  document.getElementById("chkQuickTextEnabled").checked = (st.quickTextEnabled !== undefined) ? !!st.quickTextEnabled : true;
+  renderHotkeyPills("lblQuickTextHk", st.quickTextHotkey, "");
+  renderHotkeyPills("lblStickyNoteHk", st.stickyNoteHotkey, "");
+
+  document.getElementById("chkEyeCareEnabled").checked = !!st.eyeCareEnabled;
+  document.getElementById("numEyeWorkMins").value = st.eyeCareWorkMinutes ?? 20;
+  document.getElementById("numEyeBreakSecs").value = st.eyeCareBreakSeconds ?? 20;
+  document.getElementById("chkEyeDimScreen").checked = !!st.eyeCareDimScreen;
   document.getElementById("chkAllHotkeys").checked = (st.allHotkeysEnabled !== undefined) ? !!st.allHotkeysEnabled : true;
   document.getElementById("chkPastePlain").checked = (st.pastePlainEnabled !== undefined) ? !!st.pastePlainEnabled : true;
   document.getElementById("chkSysMute").checked = (st.sysMuteEnabled !== undefined) ? !!st.sysMuteEnabled : true;
@@ -654,7 +688,10 @@ const HOTKEY_BTN_MAP = {
   micPtt:    { btnId: "btnPickMicPtt",    action: "pickMicPttHotkey" },
   screenOff:  { btnId: "btnPickScreenOff",    action: "pickScreenOffHotkey" },
   popupPick:  { btnId: "btnPickPopupHk",      action: "pickPopupHotkey" },
-  lockCenter: { btnId: "btnPickLockCenterHk", action: "pickLockCenterHotkey" }
+  lockCenter: { btnId: "btnPickLockCenterHk", action: "pickLockCenterHotkey" },
+  audioSwitch:{ btnId: "btnPickAudioSwitch",  action: "pickAudioSwitchHotkey" },
+  quickText:  { btnId: "btnPickQuickText",    action: "pickQuickTextHotkey" },
+  stickyNote: { btnId: "btnPickStickyNote",   action: "pickStickyNoteHotkey" }
 };
 
 function startInlineHotkey(id) {
@@ -928,6 +965,20 @@ document.getElementById("btnScreenOffNow").addEventListener("click", () => post(
 document.getElementById("chkPopupEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setPopupEnabled", value: e.target.checked }); });
 document.getElementById("btnPickPopupHk").addEventListener("click", () => startInlineHotkey("popupPick"));
 document.getElementById("btnOpenPopupMgr").addEventListener("click", openPopupModal);
+
+document.getElementById("chkAudioSwitchEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setAudioSwitchEnabled", value: e.target.checked }); });
+document.getElementById("btnPickAudioSwitch").addEventListener("click", () => startInlineHotkey("audioSwitch"));
+document.getElementById("btnRefreshAudioDevs").addEventListener("click", () => { post({ action: "refreshAudioDevices" }); showToast(currentLang === "en" ? "✓ Refreshed" : "✓ Đã làm mới"); });
+
+document.getElementById("chkQuickTextEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setQuickTextEnabled", value: e.target.checked }); });
+document.getElementById("btnPickQuickText").addEventListener("click", () => startInlineHotkey("quickText"));
+document.getElementById("btnPickStickyNote").addEventListener("click", () => startInlineHotkey("stickyNote"));
+document.getElementById("btnOpenStickyNote").addEventListener("click", () => post({ action: "openStickyNote" }));
+
+document.getElementById("chkEyeCareEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setEyeCareEnabled", value: e.target.checked }); });
+document.getElementById("numEyeWorkMins").addEventListener("change", (e) => sendChange({ action: "setEyeCareWorkMinutes", value: Number(e.target.value) }));
+document.getElementById("numEyeBreakSecs").addEventListener("change", (e) => sendChange({ action: "setEyeCareBreakSeconds", value: Number(e.target.value) }));
+document.getElementById("chkEyeDimScreen").addEventListener("change", (e) => sendChange({ action: "setEyeCareDimScreen", value: e.target.checked }));
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
 document.getElementById("btnPickLockCenterHk").addEventListener("click", () => startInlineHotkey("lockCenter"));

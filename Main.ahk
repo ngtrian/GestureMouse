@@ -133,6 +133,9 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\LockManager.ahk
 #Include %A_ScriptDir%\Lib\MoveResize.ahk
 #Include %A_ScriptDir%\Lib\MinimizeRestore.ahk
+#Include %A_ScriptDir%\Lib\AudioSwitcher.ahk
+#Include %A_ScriptDir%\Lib\QuickTextTransform.ahk
+#Include %A_ScriptDir%\Lib\EyeCare.ahk
 
 ; Khởi tạo hệ thống
 LoadIcons()

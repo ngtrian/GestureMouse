@@ -255,6 +255,10 @@ RestoreAppHotkeysAfterPicker() {
         ApplyMinimizeRestoreHotkeys()
     if (IsSet(ApplyLockCenterHotkey) && ApplyLockCenterHotkey is Func)
         ApplyLockCenterHotkey()
+    if (IsSet(ApplyAudioSwitchHotkey) && ApplyAudioSwitchHotkey is Func)
+        ApplyAudioSwitchHotkey()
+    if (IsSet(ApplyQuickTextHotkeys) && ApplyQuickTextHotkeys is Func)
+        ApplyQuickTextHotkeys()
 }
 
 OnHpActivate(wParam, lParam, msg, hwnd) {

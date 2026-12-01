@@ -201,6 +201,9 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global ScreenOffEnabled, ScreenOffHotkey
     global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
     global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
+    global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
+    global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
@@ -229,6 +232,9 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     screenOffTxt := (ScreenOffHotkey != "") ? FormatScreenOffHotkeyText(ScreenOffHotkey) : L("AOT_NoHotkey")
     popupPickTxt := (PopupPickHotkey != "") ? FormatPopupPickHotkeyText(PopupPickHotkey) : L("AOT_NoHotkey")
     lockCenterTxt := (LockCenterHotkey != "") ? FormatHotkeyText(LockCenterHotkey) : L("AOT_NoHotkey")
+    audioSwitchTxt := (AudioSwitchHotkey != "") ? FormatHotkeyText(AudioSwitchHotkey) : L("AOT_NoHotkey")
+    quickTextTxt := (QuickTextHotkey != "") ? FormatHotkeyText(QuickTextHotkey) : L("AOT_NoHotkey")
+    stickyNoteTxt := (StickyNoteHotkey != "") ? FormatHotkeyText(StickyNoteHotkey) : L("AOT_NoHotkey")
     aotCount := IsObject(AOTPinnedWindows) ? AOTPinnedWindows.Count : 0
 
     micDevsProp := ""
@@ -243,6 +249,19 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
         }
         micDevsJson .= "]"
         micDevsProp := '"micDevices":' . micDevsJson . ','
+    }
+    playbackDevsProp := ""
+    if (includeMicDevices) {
+        pbDevsJson := "["
+        firstPb := true
+        for dev in GetPlaybackDevices() {
+            if (!firstPb)
+                pbDevsJson .= ","
+            firstPb := false
+            pbDevsJson .= '{"id":"' . EscapeJsonStr(dev.id) . '","name":"' . EscapeJsonStr(dev.name) . '","isDefault":' . (dev.isDefault ? "true" : "false") . '}'
+        }
+        pbDevsJson .= "]"
+        playbackDevsProp := '"playbackDevices":' . pbDevsJson . ','
     }
     micModeVal := MicMuteAllDevices ? "__ALL__" : (MicTargetDeviceId != "" ? MicTargetDeviceId : "__DEFAULT__")
 
@@ -300,6 +319,17 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"sysMuteEnabled":' . (SysMuteEnabled ? "true" : "false") . ','
             . '"brightnessHotkeyEnabled":' . (BrightnessHotkeyEnabled ? "true" : "false") . ','
             . '"volumeControlEnabled":' . (VolumeControlEnabled ? "true" : "false") . ','
+            . '"audioSwitchEnabled":' . (AudioSwitchEnabled ? "true" : "false") . ','
+            . '"audioSwitchHotkey":"' . EscapeJsonStr(audioSwitchTxt) . '",'
+            . '"audioSwitchSelectedIds":"' . EscapeJsonStr(AudioSwitchSelectedIds) . '",'
+            . playbackDevsProp
+            . '"quickTextEnabled":' . (QuickTextEnabled ? "true" : "false") . ','
+            . '"quickTextHotkey":"' . EscapeJsonStr(quickTextTxt) . '",'
+            . '"stickyNoteHotkey":"' . EscapeJsonStr(stickyNoteTxt) . '",'
+            . '"eyeCareEnabled":' . (EyeCareEnabled ? "true" : "false") . ','
+            . '"eyeCareWorkMinutes":' . Integer(EyeCareWorkMinutes) . ','
+            . '"eyeCareBreakSeconds":' . Integer(EyeCareBreakSeconds) . ','
+            . '"eyeCareDimScreen":' . (EyeCareDimScreen ? "true" : "false") . ','
             . '"lockCenterHotkey":"' . EscapeJsonStr(lockCenterTxt) . '",'
             . '"lockKeyboard":' . (lockKeyboardEnabled ? "true" : "false") . ','
             . '"lockMouse":' . (mouseLockEnabled ? "true" : "false") . ','
@@ -341,6 +371,9 @@ OnSettingsWebMessage(jsonStr) {
         case "refreshMicDevices":
             PushSettingsState("", false, true)
 
+        case "refreshAudioDevices":
+            PushSettingsState("", false, true)
+
         case "setAutoStart":
             val := JsonGetBool(jsonStr, "value")
             SetAutoStartEnabled(val)
@@ -378,8 +411,11 @@ OnSettingsWebMessage(jsonStr) {
                 case "awsBack":   OnSaveAwsBackHk("")
                 case "micToggle": OnSaveMicToggleHk("")
                 case "micPtt":    OnSaveMicPttHk("")
-                case "screenOff": OnSaveScreenOffHk("")
-                case "popupPick": OnSavePopupPickHk("")
+                case "screenOff":       OnSaveScreenOffHk("")
+                case "popupPick":       OnSavePopupPickHk("")
+                case "audioSwitch":     OnSaveAudioSwitchHk("")
+                case "quickText":       OnSaveQuickTextHk("")
+                case "stickyNote":      OnSaveStickyNoteHk("")
             }
 
         case "runAsAdmin":
@@ -598,6 +634,49 @@ OnSettingsWebMessage(jsonStr) {
         case "setVolumeControlEnabled":
             global VolumeControlEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
             try RegWrite(VolumeControlEnabled, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "VolumeControlEnabled")
+
+        case "setAudioSwitchEnabled":
+            global AudioSwitchEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            SaveAudioSwitcherSettings()
+            ApplyAudioSwitchHotkey()
+
+        case "pickAudioSwitchHotkey":
+            StartSettingsInlineHotkey("audioSwitch", AudioSwitchHotkey, "^!a", OnSaveAudioSwitchHk)
+
+        case "setAudioSwitchDevices":
+            global AudioSwitchSelectedIds := JsonGetStr(jsonStr, "value")
+            SaveAudioSwitcherSettings()
+
+        case "setQuickTextEnabled":
+            global QuickTextEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            SaveQuickTextSettings()
+            ApplyQuickTextHotkeys()
+
+        case "pickQuickTextHotkey":
+            StartSettingsInlineHotkey("quickText", QuickTextHotkey, "^!q", OnSaveQuickTextHk)
+
+        case "pickStickyNoteHotkey":
+            StartSettingsInlineHotkey("stickyNote", StickyNoteHotkey, "^!n", OnSaveStickyNoteHk)
+
+        case "openStickyNote":
+            ShowStickyNote()
+
+        case "setEyeCareEnabled":
+            global EyeCareEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0
+            SaveEyeCareSettings()
+            UpdateEyeCareTimerState()
+
+        case "setEyeCareWorkMinutes":
+            global EyeCareWorkMinutes := Clamp(JsonGetInt(jsonStr, "value", 20), 1, 240)
+            SaveEyeCareSettings()
+
+        case "setEyeCareBreakSeconds":
+            global EyeCareBreakSeconds := Clamp(JsonGetInt(jsonStr, "value", 20), 5, 300)
+            SaveEyeCareSettings()
+
+        case "setEyeCareDimScreen":
+            global EyeCareDimScreen := JsonGetBool(jsonStr, "value") ? 1 : 0
+            SaveEyeCareSettings()
 
         case "resetAllHotkeys":
             ResetAllHotkeysToDefaults()
@@ -1058,10 +1137,35 @@ OnSaveLockCenterHk(newHk) {
     PushSettingsState()
 }
 
+OnSaveAudioSwitchHk(newHk) {
+    global AudioSwitchHotkey
+    AudioSwitchHotkey := newHk
+    SaveAudioSwitcherSettings()
+    ApplyAudioSwitchHotkey()
+    PushSettingsState()
+}
+
+OnSaveQuickTextHk(newHk) {
+    global QuickTextHotkey
+    QuickTextHotkey := newHk
+    SaveQuickTextSettings()
+    ApplyQuickTextHotkeys()
+    PushSettingsState()
+}
+
+OnSaveStickyNoteHk(newHk) {
+    global StickyNoteHotkey
+    StickyNoteHotkey := newHk
+    SaveQuickTextSettings()
+    ApplyQuickTextHotkeys()
+    PushSettingsState()
+}
+
 ResetAllHotkeysToDefaults() {
     global AOTHotkey, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey, WinMinimizeHotkey, WinRestoreHotkey
     global AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global MicMuteHotkey, MicPttHotkey, ScreenOffHotkey, PopupPickHotkey, LockCenterHotkey
+    global AudioSwitchHotkey, QuickTextHotkey, StickyNoteHotkey
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
 
@@ -1102,6 +1206,15 @@ ResetAllHotkeysToDefaults() {
     LockCenterHotkey := "^!l"
     SaveLockCenterHotkey()
     ApplyLockCenterHotkey()
+
+    AudioSwitchHotkey := "^!a"
+    SaveAudioSwitcherSettings()
+    ApplyAudioSwitchHotkey()
+
+    QuickTextHotkey := "^!q"
+    StickyNoteHotkey := "^!n"
+    SaveQuickTextSettings()
+    ApplyQuickTextHotkeys()
 
     RebuildTrayMenu()
     PushSettingsState()
