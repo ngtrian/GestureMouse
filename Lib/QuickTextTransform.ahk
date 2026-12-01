@@ -669,8 +669,12 @@ OnStickyNoteWebMessage(jsonStr) {
                 dx := JsonGetInt(jsonStr, "dx", 0)
                 dy := JsonGetInt(jsonStr, "dy", 0)
                 if (dx != 0 || dy != 0) {
-                    WinGetPos(&wx, &wy, , , "ahk_id " . SN_Hwnd)
-                    WinMove(wx + dx, wy + dy, , , "ahk_id " . SN_Hwnd)
+                    rc := Buffer(16, 0)
+                    if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+                        wx := NumGet(rc, 0, "Int")
+                        wy := NumGet(rc, 4, "Int")
+                        DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", wx + dx, "Int", wy + dy, "Int", 0, "Int", 0, "UInt", 0x0015)
+                    }
                 }
             }
         case "save":
@@ -871,14 +875,36 @@ html, body {
 .icon-btn svg { width: 13.5px; height: 13.5px; display: block; }
 .body {
   flex: 1;
-  padding: 8px 10px 10px 12px;
+  padding: 8px 10px 10px 10px;
   display: flex;
+  flex-direction: column;
+  gap: 7px;
   min-height: 0;
+  overflow-y: hidden;
 }
+.body.scrollable { overflow-y: auto; }
 .body.hidden { display: none; }
-textarea {
+.body::-webkit-scrollbar { width: 5px; }
+.body::-webkit-scrollbar-track { background: transparent; }
+.body::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
+
+.note-card {
+  border-radius: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  transition: border-color 0.14s ease;
+}
+.note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
+.note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
+.note-card.c2 { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.20); }
+.note-card.c3 { background: rgba(168, 85, 247, 0.08); border-color: rgba(168, 85, 247, 0.20); }
+[data-theme="dark"] .note-card.c0 { background: rgba(56, 189, 248, 0.11); border-color: rgba(56, 189, 248, 0.22); }
+[data-theme="dark"] .note-card.c1 { background: rgba(52, 211, 153, 0.11); border-color: rgba(52, 211, 153, 0.22); }
+[data-theme="dark"] .note-card.c2 { background: rgba(251, 191, 36, 0.11); border-color: rgba(251, 191, 36, 0.22); }
+[data-theme="dark"] .note-card.c3 { background: rgba(192, 132, 252, 0.11); border-color: rgba(192, 132, 252, 0.22); }
+
+.note-input {
   width: 100%;
-  height: 100%;
   border: none;
   outline: none;
   resize: none;
@@ -887,14 +913,11 @@ textarea {
   font-family: inherit;
   font-size: 12px;
   line-height: 1.45;
-  overflow-y: hidden;
+  overflow: hidden;
   user-select: text;
+  display: block;
 }
-textarea.scrollable { overflow-y: auto; }
-textarea::placeholder { color: var(--muted); opacity: 0.7; }
-textarea::-webkit-scrollbar { width: 5px; }
-textarea::-webkit-scrollbar-track { background: transparent; }
-textarea::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
+.note-input::placeholder { color: var(--muted); opacity: 0.7; }
 </style>
 </head>
 <body>
@@ -916,13 +939,10 @@ textarea::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 99
       </button>
     </div>
   </div>
-  <div class="body" id="bodyWrap">
-    <textarea id="txtNote" spellcheck="false"></textarea>
-  </div>
+  <div class="body" id="bodyWrap"></div>
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
-const txt = document.getElementById("txtNote");
 const hdr = document.getElementById("hdr");
 const bodyWrap = document.getElementById("bodyWrap");
 const btnPin = document.getElementById("btnPin");
@@ -932,21 +952,66 @@ const btnClose = document.getElementById("btnClose");
 const icoCollapse = document.getElementById("icoCollapse");
 const icoCopy = document.getElementById("icoCopy");
 
+const SEP = "\n──────────\n";
 let saveTimer = null;
 let isCollapsed = false;
-const MAX_CONTENT_H = 340;
+let currentPlaceholder = "";
+let lastRawText = null;
+const MAX_BODY_H = 356;
 const MIN_WIN_H = 120;
+
+function serializeNotes() {
+  const inputs = Array.from(bodyWrap.querySelectorAll(".note-input"));
+  return inputs.map(el => el.value).filter(v => v.trim() !== "").join(SEP);
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const joined = serializeNotes();
+    lastRawText = joined;
+    post({ action: "save", text: joined });
+  }, 220);
+}
+
+function resizeTextarea(ta) {
+  ta.style.height = "auto";
+  ta.style.height = ta.scrollHeight + "px";
+}
+
+function renderNotes(rawText) {
+  const norm = (rawText || "").replace(/\r\n/g, "\n");
+  let parts = norm.split(/\n?──────────\n?/).filter(s => s.trim() !== "");
+  if (parts.length === 0) parts = [""];
+  bodyWrap.innerHTML = "";
+  parts.forEach((part, idx) => {
+    const card = document.createElement("div");
+    card.className = "note-card c" + (idx % 4);
+    const ta = document.createElement("textarea");
+    ta.className = "note-input";
+    ta.rows = 1;
+    ta.spellcheck = false;
+    ta.placeholder = (idx === 0) ? currentPlaceholder : "";
+    ta.value = part;
+    ta.addEventListener("input", () => {
+      resizeTextarea(ta);
+      syncAutoHeight();
+      scheduleSave();
+    });
+    card.appendChild(ta);
+    bodyWrap.appendChild(card);
+    resizeTextarea(ta);
+  });
+}
 
 function syncAutoHeight() {
   if (isCollapsed) return;
-  const prevScroll = txt.scrollTop;
-  txt.style.height = "auto";
-  const sh = txt.scrollHeight;
-  const needScroll = sh > MAX_CONTENT_H;
-  txt.classList.toggle("scrollable", needScroll);
-  txt.style.height = "100%";
-  txt.scrollTop = prevScroll;
-  const desiredWinH = Math.max(MIN_WIN_H, Math.min(400, 34 + 18 + sh));
+  bodyWrap.querySelectorAll(".note-input").forEach(resizeTextarea);
+  const prevScroll = bodyWrap.scrollTop;
+  const needScroll = bodyWrap.scrollHeight > MAX_BODY_H;
+  bodyWrap.classList.toggle("scrollable", needScroll);
+  bodyWrap.scrollTop = prevScroll;
+  const desiredWinH = Math.max(MIN_WIN_H, Math.min(400, 34 + bodyWrap.scrollHeight + 4));
   post({ action: "autoHeight", height: desiredWinH });
 }
 
@@ -977,12 +1042,6 @@ hdr.addEventListener("dblclick", (e) => {
   post({ action: "toggleCollapse" });
 });
 
-txt.addEventListener("input", () => {
-  syncAutoHeight();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => post({ action: "save", text: txt.value }), 220);
-});
-
 btnPin.addEventListener("click", () => post({ action: "togglePin" }));
 btnCollapse.addEventListener("click", () => post({ action: "toggleCollapse" }));
 btnClose.addEventListener("click", () => post({ action: "close" }));
@@ -1002,7 +1061,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (!msg || msg.type !== "state") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   document.getElementById("lblTitle").textContent = msg.title || "Notes";
-  txt.placeholder = msg.placeholder || "";
+  currentPlaceholder = msg.placeholder || "";
   btnPin.title = msg.pinTip || "";
   btnCopy.title = msg.copyTip || "";
   btnCollapse.title = msg.collapseTip || "";
@@ -1014,8 +1073,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   icoCollapse.innerHTML = isCollapsed
     ? "<polyline points=\"6 9 12 15 18 9\"/>"
     : "<polyline points=\"18 15 12 9 6 15\"/>";
-  if (typeof msg.text === "string" && txt.value !== msg.text) {
-    txt.value = msg.text;
+  const incoming = (msg.text || "").replace(/\r\n/g, "\n");
+  if (lastRawText === null || incoming !== lastRawText.replace(/\r\n/g, "\n")) {
+    lastRawText = incoming;
+    renderNotes(incoming);
   }
   if (!isCollapsed) {
     requestAnimationFrame(syncAutoHeight);
