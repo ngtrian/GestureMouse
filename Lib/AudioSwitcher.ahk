@@ -93,7 +93,7 @@ GetPlaybackDevices() {
                         devId := StrGet(pId, "UTF-16")
                         DllCall("Ole32\CoTaskMemFree", "Ptr", pId)
                     }
-                    devName := ReadAudioPlaybackFriendlyName(dev)
+                    devName := IsSet(GetAudioDeviceFriendlyName) ? GetAudioDeviceFriendlyName(dev) : ReadAudioPlaybackFriendlyName(dev)
                     if (devId != "") {
                         if (devName = "")
                             devName := devId
@@ -113,7 +113,7 @@ ReadAudioPlaybackFriendlyName(dev) {
     propStore := 0
     name := ""
     try {
-        if (ComCall(6, dev, "UInt", 0, "Ptr*", &propStore, "Int") = 0 && propStore) {
+        if (ComCall(4, dev, "UInt", 0, "Ptr*", &propStore, "Int") = 0 && propStore) {
             pkey := Buffer(20, 0)
             DllCall("Ole32\CLSIDFromString", "WStr", "{A45C254E-DF1C-4EFD-8020-67D146A850E0}", "Ptr", pkey.Ptr)
             NumPut("UInt", 14, pkey, 16)

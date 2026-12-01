@@ -16,10 +16,13 @@ global QT_LastTipHwnd := 0
 
 global SN_Gui := ""
 global SN_Hwnd := 0
+global SN_HeaderBgCtrl := ""
+global SN_TitleCtrl := ""
+global SN_CopyBtn := ""
+global SN_ClearBtn := ""
 global SN_EditCtrl := ""
-global SN_CollapseBtn := ""
 global SN_Collapsed := false
-global SN_ExpandedH := 260
+global SN_ExpandedH := 280
 global SN_IsVisible := false
 
 InitQuickTextTransform() {
@@ -88,7 +91,20 @@ ApplyQuickTextHotkeys() {
 }
 
 QuickTextHotkeyHandler(*) {
-    Send("{Blind}{vkE8}")
+    global QuickTextHotkey
+    if (InStr(QuickTextHotkey, "^"))
+        KeyWait("Ctrl")
+    if (InStr(QuickTextHotkey, "!"))
+        KeyWait("Alt")
+    if (InStr(QuickTextHotkey, "+"))
+        KeyWait("Shift")
+    if (InStr(QuickTextHotkey, "#")) {
+        KeyWait("LWin")
+        KeyWait("RWin")
+    }
+    keyPart := RegExReplace(QuickTextHotkey, "^[*~$#!^+<>]+", "")
+    if (keyPart != "")
+        try KeyWait(keyPart)
     TriggerQuickTextTransform()
 }
 
@@ -362,7 +378,8 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(overrideText := "") {
-    global SN_Gui, SN_Hwnd, SN_EditCtrl, SN_CollapseBtn, SN_Collapsed, SN_ExpandedH, SN_IsVisible
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn
+    global SN_EditCtrl, SN_Collapsed, SN_ExpandedH, SN_IsVisible
 
     txt := (overrideText != "") ? overrideText : LoadStickyNoteText()
     if (IsObject(SN_Gui)) {
@@ -375,22 +392,50 @@ ShowStickyNote(overrideText := "") {
         return
     }
 
+    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
+    bgColor := isDark ? "1E1F24" : "FFFDF2"
+    hdrColor := isDark ? "2A2B32" : "F6EFC8"
+    txtColor := isDark ? "F1F5F9" : "1F2937"
+    mutedColor := isDark ? "94A3B8" : "6B7280"
+    borderColor := isDark ? 0x00423A38 : 0x00C0DAE5
+
     SN_Collapsed := false
-    g := Gui("+AlwaysOnTop +Resize +ToolWindow -MaximizeBox -MinimizeBox", L("SN_Title"))
-    g.BackColor := "1F242D"
-    g.MarginX := 10
-    g.MarginY := 8
-    g.SetFont("s9 cE2E8F0", "Segoe UI")
+    g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow", L("SN_Title"))
+    g.BackColor := bgColor
+    g.MarginX := 0
+    g.MarginY := 0
 
-    btnCopy := g.AddButton("xm ym w64 h24", L("SN_CopyBtn"))
-    btnCopy.OnEvent("Click", CopyStickyNote)
-    btnClear := g.AddButton("x+6 ym w60 h24", L("SN_ClearBtn"))
-    btnClear.OnEvent("Click", ClearStickyNote)
-    SN_CollapseBtn := g.AddButton("x+6 ym w32 h24", "▴")
-    SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
+    initW := 320
+    hdrH := 36
 
-    g.SetFont("s10 cF8FAFC", "Segoe UI")
-    SN_EditCtrl := g.AddEdit("xm y+8 w300 h210 Multi WantTab Background282E3A", txt)
+    ; Thanh tiêu đề phong cách macOS
+    SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
+    SN_HeaderBgCtrl.OnEvent("Click", StartStickyNoteDrag)
+
+    ; 3 nút traffic light (Đỏ: Đóng, Vàng: Thu gọn, Xanh: Sao chép nhanh)
+    dotRed := g.AddText("x14 y12 w12 h12 BackgroundFF5F56", "")
+    dotRed.OnEvent("Click", (*) => HideStickyNote())
+    dotYellow := g.AddText("x34 y12 w12 h12 BackgroundFFBD2E", "")
+    dotYellow.OnEvent("Click", ToggleStickyNoteCollapse)
+    dotGreen := g.AddText("x54 y12 w12 h12 Background27C93F", "")
+    dotGreen.OnEvent("Click", CopyStickyNote)
+
+    for dot in [dotRed, dotYellow, dotGreen] {
+        try DllCall("SetWindowRgn", "Ptr", dot.Hwnd, "Ptr", DllCall("CreateEllipticRgn", "Int", 0, "Int", 0, "Int", 13, "Int", 13, "Ptr"), "Int", 1)
+    }
+
+    g.SetFont("s9.5 Semibold c" . txtColor, "Segoe UI")
+    SN_TitleCtrl := g.AddText("x80 y9 w120 h18 Center Background" . hdrColor, L("SN_ShortTitle"))
+    SN_TitleCtrl.OnEvent("Click", StartStickyNoteDrag)
+
+    g.SetFont("s8.5 c" . mutedColor, "Segoe UI")
+    SN_CopyBtn := g.AddText("x212 y10 w52 h18 Right Background" . hdrColor, L("SN_CopyBtn"))
+    SN_CopyBtn.OnEvent("Click", CopyStickyNote)
+    SN_ClearBtn := g.AddText("x270 y10 w38 h18 Right Background" . hdrColor, L("SN_ClearBtn"))
+    SN_ClearBtn.OnEvent("Click", ClearStickyNote)
+
+    g.SetFont("s10.5 c" . txtColor, "Segoe UI")
+    SN_EditCtrl := g.AddEdit("x14 y46 w292 h220 Multi WantTab -E0x200 Background" . bgColor, txt)
     SN_EditCtrl.OnEvent("Change", OnStickyNoteEditChange)
 
     g.OnEvent("Size", OnStickyNoteResize)
@@ -398,16 +443,25 @@ ShowStickyNote(overrideText := "") {
     g.OnEvent("Escape", (*) => HideStickyNote())
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    g.Show("AutoSize Hide")
-    g.GetPos(, , &gw, &gh)
-    SN_ExpandedH := gh
-    px := waR - gw - 24
-    py := waB - gh - 28
-    g.Show("x" . px . " y" . py)
+    initH := 280
+    SN_ExpandedH := initH
+    px := waR - initW - 24
+    py := waB - initH - 28
+    g.Show("x" . px . " y" . py . " w" . initW . " h" . initH)
+
+    ; Bo góc & viền mảnh chuẩn Windows 11 / macOS
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderColor, "UInt", 4)
 
     SN_Gui := g
     SN_Hwnd := g.Hwnd
     SN_IsVisible := true
+}
+
+StartStickyNoteDrag(*) {
+    global SN_Hwnd
+    if (SN_Hwnd)
+        PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
 }
 
 OnStickyNoteEditChange(*) {
@@ -421,16 +475,26 @@ FlushStickyNoteSave(*) {
 }
 
 OnStickyNoteResize(guiObj, minMax, width, height) {
-    global SN_EditCtrl, SN_Collapsed
-    if (minMax = -1 || SN_Collapsed || !IsObject(SN_EditCtrl))
+    global SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_EditCtrl, SN_Collapsed
+    if (minMax = -1)
         return
-    newW := Max(180, width - 20)
-    newH := Max(80, height - 48)
-    SN_EditCtrl.Move(, , newW, newH)
+    if (IsObject(SN_HeaderBgCtrl))
+        SN_HeaderBgCtrl.Move(0, 0, width, 36)
+    if (IsObject(SN_TitleCtrl))
+        SN_TitleCtrl.Move(Max(74, (width - 120) // 2), 9, 120, 18)
+    if (IsObject(SN_ClearBtn))
+        SN_ClearBtn.Move(width - 48, 10, 36, 18)
+    if (IsObject(SN_CopyBtn))
+        SN_CopyBtn.Move(width - 106, 10, 52, 18)
+    if (!SN_Collapsed && IsObject(SN_EditCtrl)) {
+        newW := Max(180, width - 28)
+        newH := Max(80, height - 58)
+        SN_EditCtrl.Move(14, 46, newW, newH)
+    }
 }
 
 ToggleStickyNoteCollapse(*) {
-    global SN_Gui, SN_EditCtrl, SN_CollapseBtn, SN_Collapsed, SN_ExpandedH
+    global SN_Gui, SN_EditCtrl, SN_Collapsed, SN_ExpandedH
     if (!IsObject(SN_Gui))
         return
     SN_Collapsed := !SN_Collapsed
@@ -438,11 +502,9 @@ ToggleStickyNoteCollapse(*) {
         SN_Gui.GetPos(, , &gw, &gh)
         SN_ExpandedH := gh
         SN_EditCtrl.Visible := false
-        SN_CollapseBtn.Text := "▾"
-        SN_Gui.Show("h38")
+        SN_Gui.Show("h36")
     } else {
         SN_EditCtrl.Visible := true
-        SN_CollapseBtn.Text := "▴"
         SN_Gui.Show("h" . Max(140, SN_ExpandedH))
     }
 }

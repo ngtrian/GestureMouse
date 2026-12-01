@@ -545,11 +545,11 @@ InitLanguage() {
     v["Audio_OsdTitle"]         := "Thiết bị phát âm thanh"
     v["Audio_NoDevices"]        := "Không tìm thấy thiết bị phát đang bật"
 
-    ; Quick Text Transform & Sticky Note
-    v["Set_GroupQuickText"]     := "Biến đổi chữ nhanh & Ghi chú nổi"
-    v["QT_EnableChk"]           := "Bật thanh công cụ biến đổi chữ & Ghi chú nổi"
-    v["QT_HotkeyLbl"]           := "Phím tắt biến đổi chữ:"
-    v["SN_HotkeyLbl"]           := "Phím tắt mở/ẩn Ghi chú nổi:"
+    ; Quick Text & Notes
+    v["Set_GroupQuickText"]     := "Chữ nhanh & Ghi chú"
+    v["QT_EnableChk"]           := "Thanh công cụ xử lý chữ & Ghi chú nổi"
+    v["QT_HotkeyLbl"]           := "Phím tắt xử lý chữ:"
+    v["SN_HotkeyLbl"]           := "Phím tắt mở/ẩn Ghi chú:"
     v["SN_OpenBtn"]             := "Mở Ghi chú..."
     v["QT_NoSelection"]         := "Hãy bôi đen văn bản trước"
     v["QT_TipUpper"]            := "CHỮ HOA (UPPERCASE)"
@@ -559,9 +559,10 @@ InitLanguage() {
     v["QT_TipNoAccent"]         := "Bỏ dấu tiếng Việt"
     v["QT_TipNote"]             := "Thêm vào Ghi chú nổi"
     v["SN_Title"]               := "Ghi chú nổi - GestureMouse"
+    v["SN_ShortTitle"]          := "Ghi chú"
     v["SN_CopyBtn"]             := "Sao chép"
-    v["SN_ClearBtn"]            := "Xóa hết"
-    v["SN_Copied"]              := "✓ Đã sao chép ghi chú"
+    v["SN_ClearBtn"]            := "Xóa"
+    v["SN_Copied"]              := "✓ Đã sao chép"
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1114,10 +1115,10 @@ InitLanguage() {
     e["Audio_OsdTitle"]         := "Audio Output Device"
     e["Audio_NoDevices"]        := "No active playback devices found"
 
-    ; Quick Text Transform & Sticky Note
-    e["Set_GroupQuickText"]     := "Quick Text Transform & Sticky Note"
-    e["QT_EnableChk"]           := "Enable Quick Text Transform & Pinned Sticky Note"
-    e["QT_HotkeyLbl"]           := "Text transform hotkey:"
+    ; Quick Text & Notes
+    e["Set_GroupQuickText"]     := "Quick Text & Notes"
+    e["QT_EnableChk"]           := "Floating text toolbar & Pinned Sticky Note"
+    e["QT_HotkeyLbl"]           := "Quick Text hotkey:"
     e["SN_HotkeyLbl"]           := "Toggle Sticky Note hotkey:"
     e["SN_OpenBtn"]             := "Open Note..."
     e["QT_NoSelection"]         := "Please select some text first"
@@ -1128,9 +1129,10 @@ InitLanguage() {
     e["QT_TipNoAccent"]         := "Remove Vietnamese diacritics"
     e["QT_TipNote"]             := "Append to Sticky Note"
     e["SN_Title"]               := "Sticky Note - GestureMouse"
-    e["SN_CopyBtn"]             := "Copy All"
+    e["SN_ShortTitle"]          := "Notes"
+    e["SN_CopyBtn"]             := "Copy"
     e["SN_ClearBtn"]            := "Clear"
-    e["SN_Copied"]              := "✓ Note copied"
+    e["SN_Copied"]              := "✓ Copied"
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"
