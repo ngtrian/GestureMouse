@@ -8,12 +8,16 @@ global StickyNoteHotkey := "^!n"
 global QT_BarGui := ""
 global QT_BarHwnd := 0
 global QT_BarVisible := false
+global QT_BarBitmap := 0
+global QT_BarX := 0
+global QT_BarY := 0
+global QT_BarW := 0
+global QT_BarH := 0
+global QT_BtnRects := []
+global QT_HoverIdx := 0
 global QT_CapturedText := ""
 global QT_SavedClip := ""
 global QT_TargetHwnd := 0
-global QT_BtnTips := Map()
-global QT_BtnMeta := Map()
-global QT_LastTipHwnd := 0
 
 global SN_Gui := ""
 global SN_Hwnd := 0
@@ -49,7 +53,6 @@ InitQuickTextTransform() {
     }
 
     ApplyQuickTextHotkeys()
-    OnMessage(0x0200, OnQTBarMouseMove)
     OnExit(CleanupQuickTextTransform)
 }
 
@@ -93,6 +96,7 @@ ApplyQuickTextHotkeys() {
 
 QuickTextHotkeyHandler(*) {
     global QuickTextHotkey
+    Send("{Blind}{vkE8}")
     if (InStr(QuickTextHotkey, "^"))
         KeyWait("Ctrl")
     if (InStr(QuickTextHotkey, "!"))
@@ -106,6 +110,7 @@ QuickTextHotkeyHandler(*) {
     keyPart := RegExReplace(QuickTextHotkey, "^[*~$#!^+<>]+", "")
     if (keyPart != "")
         try KeyWait(keyPart)
+    Sleep(30)
     TriggerQuickTextTransform()
 }
 
@@ -123,8 +128,8 @@ TriggerQuickTextTransform() {
     QT_TargetHwnd := Integer(WinExist("A"))
     QT_SavedClip := ClipboardAll()
     A_Clipboard := ""
-    Send("^c")
-    if (!ClipWait(0.35)) {
+    SendInput("^{vk43}")
+    if (!ClipWait(0.5)) {
         A_Clipboard := QT_SavedClip
         QT_SavedClip := ""
         ToolTip(L("QT_NoSelection"))
@@ -144,51 +149,36 @@ TriggerQuickTextTransform() {
 }
 
 ShowQuickTextBar() {
-    global QT_BarGui, QT_BarHwnd, QT_BarVisible, QT_BtnTips, QT_BtnMeta, QT_LastTipHwnd
+    global QT_BarGui, QT_BarHwnd, QT_BarVisible
+    global QT_BarX, QT_BarY, QT_BarW, QT_BarH, QT_BtnRects, QT_HoverIdx
 
     CloseQuickTextBar()
-    QT_BtnTips := Map()
-    QT_BtnMeta := Map()
-    QT_LastTipHwnd := 0
+    if (IsSet(EnsureMicGdip) && !EnsureMicGdip())
+        return
 
-    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
-    bgColor := isDark ? "1E2028" : "FFFFFF"
-    pillBg := isDark ? "2B2E3B" : "F1F5F9"
-    pillHover := isDark ? "3B4254" : "E2E8F0"
-    txtColor := isDark ? "F8FAFC" : "0F172A"
-    accentBg := isDark ? "1E3A5F" : "DBEAFE"
-    accentTxt := isDark ? "60A5FA" : "1D4ED8"
-    borderColor := isDark ? 0x00443B34 : 0x00E8DFD5
-
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow", "QuickTextBar")
-    g.BackColor := bgColor
-    g.MarginX := 8
-    g.MarginY := 8
+    scale := A_ScreenDPI / 96.0
+    padX := Round(9 * scale)
+    padY := Round(7 * scale)
+    gap := Round(6 * scale)
+    btnH := Round(40 * scale)
 
     items := [
-        { key: "1", label: "AA",  w: 40, accent: false, tip: L("QT_TipUpper"),    fn: (*) => ExecuteQuickTextAction(1) },
-        { key: "2", label: "aa",  w: 40, accent: false, tip: L("QT_TipLower"),    fn: (*) => ExecuteQuickTextAction(2) },
-        { key: "3", label: "Aa",  w: 40, accent: false, tip: L("QT_TipTitle"),    fn: (*) => ExecuteQuickTextAction(3) },
-        { key: "4", label: "A.",  w: 40, accent: false, tip: L("QT_TipSentence"), fn: (*) => ExecuteQuickTextAction(4) },
-        { key: "5", label: "Â→A", w: 48, accent: false, tip: L("QT_TipNoAccent"), fn: (*) => ExecuteQuickTextAction(5) },
-        { key: "6", label: "✎+",  w: 44, accent: true,  tip: L("QT_TipNote"),     fn: (*) => ExecuteQuickTextAction(6) }
+        { key: "1", label: "AA",  w: Round(42 * scale), accent: false, tip: L("QT_TipUpper") },
+        { key: "2", label: "aa",  w: Round(42 * scale), accent: false, tip: L("QT_TipLower") },
+        { key: "3", label: "Aa",  w: Round(42 * scale), accent: false, tip: L("QT_TipTitle") },
+        { key: "4", label: "A.",  w: Round(42 * scale), accent: false, tip: L("QT_TipSentence") },
+        { key: "5", label: "Â→A", w: Round(50 * scale), accent: false, tip: L("QT_TipNoAccent") },
+        { key: "6", label: "✎+",  w: Round(46 * scale), accent: true,  tip: L("QT_TipNote") }
     ]
 
+    QT_BtnRects := []
+    curX := padX
     for idx, it in items {
-        bBg := it.accent ? accentBg : pillBg
-        bTxt := it.accent ? accentTxt : txtColor
-        g.SetFont("s9.5 w600 c" . bTxt, "Segoe UI")
-        opts := (idx = 1 ? "xm ym " : "x+6 ym ") . "w" . it.w . " h30 Center +0x0200 Background" . bBg
-        btn := g.AddText(opts, it.label)
-        btn.OnEvent("Click", it.fn)
-        try DllCall("SetWindowRgn", "Ptr", btn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", it.w + 1, "Int", 31, "Int", 9, "Int", 9, "Ptr"), "Int", 1)
-        QT_BtnTips[btn.Hwnd] := it.key . ". " . it.tip
-        QT_BtnMeta[btn.Hwnd] := { ctrl: btn, normalBg: bBg, hoverBg: pillHover }
+        QT_BtnRects.Push({ idx: idx, x: curX, y: padY, w: it.w, h: btnH, key: it.key, label: it.label, accent: it.accent, tip: it.tip })
+        curX += it.w + gap
     }
-
-    g.OnEvent("Escape", (*) => CloseQuickTextBar())
-    g.Show("AutoSize Hide")
-    g.GetPos(, , &gw, &gh)
+    barW := curX - gap + padX
+    barH := btnH + padY * 2
 
     pt := Buffer(8, 0)
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
@@ -196,20 +186,175 @@ ShowQuickTextBar() {
     my := NumGet(pt, 4, "Int")
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    px := Min(Max(mx - (gw // 2), waL + 8), waR - gw - 8)
-    py := my - gh - 14
+    px := Min(Max(mx - (barW // 2), waL + 8), waR - barW - 8)
+    ; Dời xích lên để không che dòng chữ đang chọn
+    py := my - barH - Round(30 * scale)
     if (py < waT + 8)
-        py := Min(my + 20, waB - gh - 8)
+        py := Min(my + Round(24 * scale), waB - barH - 8)
 
-    g.Show("x" . px . " y" . py)
+    QT_BarX := px
+    QT_BarY := py
+    QT_BarW := barW
+    QT_BarH := barH
+    QT_HoverIdx := 0
+
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000", "QuickTextBar")
+    g.OnEvent("Escape", (*) => CloseQuickTextBar())
     QT_BarGui := g
     QT_BarHwnd := g.Hwnd
+
+    if (!RenderQuickTextBarBitmap(scale))
+        return
+    PresentQuickTextBarBitmap()
+    DllCall("ShowWindow", "Ptr", QT_BarHwnd, "Int", 5) ; SW_SHOW
+    DllCall("SetWindowPos", "Ptr", QT_BarHwnd, "Ptr", -1, "Int", px, "Int", py, "Int", barW, "Int", barH, "UInt", 0x0043)
+    WinActivate("ahk_id " . QT_BarHwnd)
     QT_BarVisible := true
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderColor, "UInt", 4)
 
     SetQuickTextBarHotkeys(true)
     OnMessage(0x0006, OnQTBarActivate)
+    OnMessage(0x0200, OnQTBarMouseMove)
+    OnMessage(0x0201, OnQTBarLButtonDown)
+}
+
+RenderQuickTextBarBitmap(scale) {
+    global QT_BarBitmap, QT_BarW, QT_BarH, QT_BtnRects, QT_HoverIdx
+
+    if (QT_BarBitmap) {
+        DllCall("DeleteObject", "Ptr", QT_BarBitmap)
+        QT_BarBitmap := 0
+    }
+
+    w := QT_BarW, h := QT_BarH
+    pBitmap := 0, pGraphics := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
+    if (!pBitmap)
+        return false
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
+    if (!pGraphics) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return false
+    }
+
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
+
+    ; Nền pill GDI+ giống MicMute
+    barPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, 14.0 * scale)
+    if (barPath) {
+        pBgBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xEC1C1E22, "Ptr*", &pBgBrush)
+        if (pBgBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", barPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
+        }
+        pBorderPen := 0
+        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x55FFFFFF, "Float", 1.1 * scale, "Int", 2, "Ptr*", &pBorderPen)
+        if (pBorderPen) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBorderPen, "Ptr", barPath)
+            DllCall("gdiplus\GdipDeletePen", "Ptr", pBorderPen)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", barPath)
+    }
+
+    for _, b in QT_BtnRects {
+        isHover := (b.idx = QT_HoverIdx)
+        btnFill := b.accent
+            ? (isHover ? 0x6638BDF8 : 0x3838BDF8)
+            : (isHover ? 0x44FFFFFF : 0x1EFFFFFF)
+        btnBorder := b.accent ? 0x7738BDF8 : (isHover ? 0x55FFFFFF : 0x22FFFFFF)
+        numCol := b.accent ? 0xFF93C5FD : 0xFF94A3B8
+        lblCol := b.accent ? 0xFF7DD3FC : 0xFFF8FAFC
+
+        bPath := CreateMicRoundedRectPath(b.x, b.y, b.w, b.h, 9.0 * scale)
+        if (bPath) {
+            pBBrush := 0
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnFill, "Ptr*", &pBBrush)
+            if (pBBrush) {
+                DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBBrush, "Ptr", bPath)
+                DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBBrush)
+            }
+            pBPen := 0
+            DllCall("gdiplus\GdipCreatePen1", "UInt", btnBorder, "Float", 1.0 * scale, "Int", 2, "Ptr*", &pBPen)
+            if (pBPen) {
+                DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBPen, "Ptr", bPath)
+                DllCall("gdiplus\GdipDeletePen", "Ptr", pBPen)
+            }
+            DllCall("gdiplus\GdipDeletePath", "Ptr", bPath)
+        }
+
+        ; Số nhỏ bên trên ở mỗi nút
+        DrawQTCenteredText(pGraphics, b.key, b.x, b.y + 2.0 * scale, b.w, 12.0 * scale, 6.8 * scale, 0, numCol)
+        ; Icon / ký hiệu chính
+        DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 13.0 * scale, b.w, 24.0 * scale, 9.8 * scale, 1, lblCol)
+    }
+
+    hBitmap := 0
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    if (!hBitmap)
+        return false
+    QT_BarBitmap := hBitmap
+    return true
+}
+
+DrawQTCenteredText(pGraphics, text, x, y, w, h, fontSize, isBold, argbColor) {
+    pFamily := 0, pFont := 0, pFormat := 0, pBrush := 0
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFamily)
+    if (!pFamily)
+        return
+    DllCall("gdiplus\GdipCreateFont", "Ptr", pFamily, "Float", fontSize, "Int", isBold ? 1 : 0, "Int", 0, "Ptr*", &pFont)
+    DllCall("gdiplus\GdipCreateStringFormat", "Int", 0, "Int", 0, "Ptr*", &pFormat)
+    if (pFormat) {
+        DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFormat, "Int", 1) ; Center
+        DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", pFormat, "Int", 1) ; Middle
+    }
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", argbColor, "Ptr*", &pBrush)
+    if (pFont && pFormat && pBrush) {
+        rc := Buffer(16, 0)
+        NumPut("Float", x, rc, 0), NumPut("Float", y, rc, 4), NumPut("Float", w, rc, 8), NumPut("Float", h, rc, 12)
+        DllCall("gdiplus\GdipDrawString", "Ptr", pGraphics, "WStr", text, "Int", -1, "Ptr", pFont, "Ptr", rc.Ptr, "Ptr", pFormat, "Ptr", pBrush)
+    }
+    if (pBrush)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
+    if (pFormat)
+        DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", pFormat)
+    if (pFont)
+        DllCall("gdiplus\GdipDeleteFont", "Ptr", pFont)
+    DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFamily)
+}
+
+PresentQuickTextBarBitmap() {
+    global QT_BarHwnd, QT_BarBitmap, QT_BarX, QT_BarY, QT_BarW, QT_BarH
+    if (!QT_BarHwnd || !QT_BarBitmap)
+        return
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", QT_BarBitmap, "Ptr")
+
+    ptDst := Buffer(8, 0), NumPut("Int", QT_BarX, "Int", QT_BarY, ptDst)
+    sz := Buffer(8, 0), NumPut("Int", QT_BarW, "Int", QT_BarH, sz)
+    ptSrc := Buffer(8, 0)
+    blend := Buffer(4, 0)
+    NumPut("UChar", 0, "UChar", 0, "UChar", 255, "UChar", 1, blend)
+
+    DllCall("UpdateLayeredWindow", "Ptr", QT_BarHwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+
+    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
+    DllCall("DeleteDC", "Ptr", hdcMem)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+}
+
+HitTestQTBarButton(lx, ly) {
+    global QT_BtnRects
+    for _, b in QT_BtnRects {
+        if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h)
+            return b.idx
+    }
+    return 0
 }
 
 OnQTBarActivate(wParam, lParam, msg, hwnd) {
@@ -219,33 +364,32 @@ OnQTBarActivate(wParam, lParam, msg, hwnd) {
 }
 
 OnQTBarMouseMove(wParam, lParam, msg, hwnd) {
-    global QT_BarVisible, QT_BtnTips, QT_BtnMeta, QT_LastTipHwnd
-    if (!QT_BarVisible)
+    global QT_BarVisible, QT_BarHwnd, QT_HoverIdx, QT_BtnRects
+    if (!QT_BarVisible || hwnd != QT_BarHwnd)
         return
-    if (QT_BtnTips.Has(hwnd)) {
-        if (QT_LastTipHwnd != hwnd) {
-            if (QT_LastTipHwnd && QT_BtnMeta.Has(QT_LastTipHwnd)) {
-                prev := QT_BtnMeta[QT_LastTipHwnd]
-                try prev.ctrl.Opt("Background" . prev.normalBg)
-                try prev.ctrl.Redraw()
-            }
-            QT_LastTipHwnd := hwnd
-            if (QT_BtnMeta.Has(hwnd)) {
-                cur := QT_BtnMeta[hwnd]
-                try cur.ctrl.Opt("Background" . cur.hoverBg)
-                try cur.ctrl.Redraw()
-            }
-            ToolTip(QT_BtnTips[hwnd])
-        }
-    } else if (QT_LastTipHwnd != 0) {
-        if (QT_BtnMeta.Has(QT_LastTipHwnd)) {
-            prev := QT_BtnMeta[QT_LastTipHwnd]
-            try prev.ctrl.Opt("Background" . prev.normalBg)
-            try prev.ctrl.Redraw()
-        }
-        QT_LastTipHwnd := 0
-        ToolTip()
+    lx := lParam & 0xFFFF
+    ly := (lParam >> 16) & 0xFFFF
+    hit := HitTestQTBarButton(lx, ly)
+    if (hit != QT_HoverIdx) {
+        QT_HoverIdx := hit
+        if (RenderQuickTextBarBitmap(A_ScreenDPI / 96.0))
+            PresentQuickTextBarBitmap()
+        if (hit > 0 && hit <= QT_BtnRects.Length)
+            ToolTip(QT_BtnRects[hit].tip)
+        else
+            ToolTip()
     }
+}
+
+OnQTBarLButtonDown(wParam, lParam, msg, hwnd) {
+    global QT_BarVisible, QT_BarHwnd
+    if (!QT_BarVisible || hwnd != QT_BarHwnd)
+        return
+    lx := lParam & 0xFFFF
+    ly := (lParam >> 16) & 0xFFFF
+    hit := HitTestQTBarButton(lx, ly)
+    if (hit > 0)
+        ExecuteQuickTextAction(hit)
 }
 
 SetQuickTextBarHotkeys(enable) {
@@ -272,12 +416,18 @@ QTBarKeyHandler(ThisHotkey) {
 }
 
 CloseQuickTextBar(*) {
-    global QT_BarGui, QT_BarHwnd, QT_BarVisible, QT_LastTipHwnd
+    global QT_BarGui, QT_BarHwnd, QT_BarVisible, QT_BarBitmap, QT_HoverIdx
     SetQuickTextBarHotkeys(false)
     OnMessage(0x0006, OnQTBarActivate, 0)
+    OnMessage(0x0200, OnQTBarMouseMove, 0)
+    OnMessage(0x0201, OnQTBarLButtonDown, 0)
     QT_BarVisible := false
-    QT_LastTipHwnd := 0
+    QT_HoverIdx := 0
     ToolTip()
+    if (QT_BarBitmap) {
+        DllCall("DeleteObject", "Ptr", QT_BarBitmap)
+        QT_BarBitmap := 0
+    }
     if (IsObject(QT_BarGui)) {
         try QT_BarGui.Destroy()
         QT_BarGui := ""

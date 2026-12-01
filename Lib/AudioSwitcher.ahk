@@ -223,7 +223,8 @@ ShowAudioSwitchOsd(deviceName, success := true) {
     }
 
     scale := A_ScreenDPI / 96.0
-    osdW := Round(296 * scale)
+    charW := Round(StrLen(deviceName) * 7.8 * scale)
+    osdW := Max(Round(280 * scale), Min(Round(440 * scale), Round(92 * scale) + charW))
     osdH := Round(58 * scale)
 
     MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
@@ -339,17 +340,18 @@ RenderAudioSwitchOsdBitmap(w, h, scale, titleText, subText, success := true) {
 }
 
 DrawAudioSpeakerVectorIcon(pGraphics, cx, cy, scale, color) {
-    ; Thân loa (polygon)
-    pts := Buffer(40, 0)
-    NumPut("Float", cx - 7.5 * scale, pts, 0),  NumPut("Float", cy - 3.0 * scale, pts, 4)
-    NumPut("Float", cx - 3.5 * scale, pts, 8),  NumPut("Float", cy - 3.0 * scale, pts, 12)
-    NumPut("Float", cx + 1.5 * scale, pts, 16), NumPut("Float", cy - 7.0 * scale, pts, 20)
-    NumPut("Float", cx + 1.5 * scale, pts, 24), NumPut("Float", cy + 7.0 * scale, pts, 28)
-    NumPut("Float", cx - 3.5 * scale, pts, 32), NumPut("Float", cy + 3.0 * scale, pts, 36)
+    ; Thân loa đối xứng 6 điểm
+    pts := Buffer(48, 0)
+    NumPut("Float", cx - 8.0 * scale, pts, 0),  NumPut("Float", cy - 3.2 * scale, pts, 4)
+    NumPut("Float", cx - 3.8 * scale, pts, 8),  NumPut("Float", cy - 3.2 * scale, pts, 12)
+    NumPut("Float", cx + 1.2 * scale, pts, 16), NumPut("Float", cy - 7.2 * scale, pts, 20)
+    NumPut("Float", cx + 1.2 * scale, pts, 24), NumPut("Float", cy + 7.2 * scale, pts, 28)
+    NumPut("Float", cx - 3.8 * scale, pts, 32), NumPut("Float", cy + 3.2 * scale, pts, 36)
+    NumPut("Float", cx - 8.0 * scale, pts, 40), NumPut("Float", cy + 3.2 * scale, pts, 44)
     pPoly := 0
     DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPoly)
     if (pPoly) {
-        DllCall("gdiplus\GdipAddPathPolygon", "Ptr", pPoly, "Ptr", pts.Ptr, "Int", 5)
+        DllCall("gdiplus\GdipAddPathPolygon", "Ptr", pPoly, "Ptr", pts.Ptr, "Int", 6)
         pBrush := 0
         DllCall("gdiplus\GdipCreateSolidFill", "UInt", color, "Ptr*", &pBrush)
         if (pBrush) {
