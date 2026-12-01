@@ -25,9 +25,11 @@ global SN_HeaderBgCtrl := ""
 global SN_TitleCtrl := ""
 global SN_CopyBtn := ""
 global SN_ClearBtn := ""
+global SN_CollapseBtn := ""
+global SN_CloseBtn := ""
 global SN_EditCtrl := ""
 global SN_Collapsed := false
-global SN_ExpandedH := 280
+global SN_ExpandedH := 300
 global SN_IsVisible := false
 
 InitQuickTextTransform() {
@@ -559,7 +561,7 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(overrideText := "") {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_CollapseBtn, SN_CloseBtn
     global SN_EditCtrl, SN_Collapsed, SN_ExpandedH, SN_IsVisible
 
     txt := (overrideText != "") ? overrideText : LoadStickyNoteText()
@@ -576,11 +578,12 @@ ShowStickyNote(overrideText := "") {
     }
 
     isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
-    bgColor := isDark ? "1E1F24" : "FFFDF2"
-    hdrColor := isDark ? "2A2B32" : "F6EFC8"
-    txtColor := isDark ? "F1F5F9" : "1F2937"
-    mutedColor := isDark ? "94A3B8" : "6B7280"
-    borderColor := isDark ? 0x00423A38 : 0x00C0DAE5
+    bgColor := isDark ? "202020" : "FFFFFF"
+    hdrColor := isDark ? "2B2B2B" : "F3F4F6"
+    pillBtnBg := isDark ? "383838" : "E5E7EB"
+    txtColor := isDark ? "F8FAFC" : "0F172A"
+    mutedColor := isDark ? "CBD5E1" : "475569"
+    borderColor := isDark ? 0x00404040 : 0x00D8D4D0
 
     SN_Collapsed := false
     g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow", L("SN_Title"))
@@ -588,39 +591,33 @@ ShowStickyNote(overrideText := "") {
     g.MarginX := 0
     g.MarginY := 0
 
-    initW := 340
+    initW := 360
     hdrH := 38
 
-    ; Thanh tiêu đề phong cách macOS (không gắn SS_NOTIFY để không chặn click các nút phía trên)
+    ; Thanh tiêu đề phong cách Windows 11 (không gắn SS_NOTIFY để không chặn click các nút phía trên)
     SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
 
-    ; 3 nút traffic light (Đỏ: Đóng, Vàng: Thu gọn, Xanh: Sao chép nhanh)
-    dotRed := g.AddText("x14 y13 w12 h12 BackgroundFF5F56", "")
-    dotRed.OnEvent("Click", (*) => HideStickyNote())
-    dotYellow := g.AddText("x34 y13 w12 h12 BackgroundFFBD2E", "")
-    dotYellow.OnEvent("Click", ToggleStickyNoteCollapse)
-    dotGreen := g.AddText("x54 y13 w12 h12 Background27C93F", "")
-    dotGreen.OnEvent("Click", CopyStickyNote)
-
-    for dot in [dotRed, dotYellow, dotGreen] {
-        try DllCall("SetWindowRgn", "Ptr", dot.Hwnd, "Ptr", DllCall("CreateEllipticRgn", "Int", 0, "Int", 0, "Int", 13, "Int", 13, "Ptr"), "Int", 1)
-    }
-
     g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x80 y10 w110 h18 Center Background" . hdrColor, L("SN_ShortTitle"))
+    SN_TitleCtrl := g.AddText("x14 y10 w110 h18 Left Background" . hdrColor, L("SN_ShortTitle"))
 
-    pillBtnBg := isDark ? "363842" : "EAE2BD"
     g.SetFont("s8.5 w600 c" . txtColor, "Segoe UI")
-    SN_CopyBtn := g.AddText("x204 y8 w68 h22 Center +0x0200 Background" . pillBtnBg, L("SN_CopyBtn"))
+    SN_CopyBtn := g.AddText("x144 y8 w66 h22 Center +0x0200 Background" . pillBtnBg, L("SN_CopyBtn"))
     SN_CopyBtn.OnEvent("Click", CopyStickyNote)
-    try DllCall("SetWindowRgn", "Ptr", SN_CopyBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 69, "Int", 23, "Int", 8, "Int", 8, "Ptr"), "Int", 1)
+    try DllCall("SetWindowRgn", "Ptr", SN_CopyBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 67, "Int", 23, "Int", 6, "Int", 6, "Ptr"), "Int", 1)
 
-    SN_ClearBtn := g.AddText("x278 y8 w48 h22 Center +0x0200 Background" . pillBtnBg, L("SN_ClearBtn"))
+    SN_ClearBtn := g.AddText("x216 y8 w50 h22 Center +0x0200 Background" . pillBtnBg, L("SN_ClearBtn"))
     SN_ClearBtn.OnEvent("Click", ClearStickyNote)
-    try DllCall("SetWindowRgn", "Ptr", SN_ClearBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 49, "Int", 23, "Int", 8, "Int", 8, "Ptr"), "Int", 1)
+    try DllCall("SetWindowRgn", "Ptr", SN_ClearBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 51, "Int", 23, "Int", 6, "Int", 6, "Ptr"), "Int", 1)
+
+    g.SetFont("s9 c" . mutedColor, "Segoe UI")
+    SN_CollapseBtn := g.AddText("x284 y7 w28 h24 Center +0x0200 Background" . hdrColor, "─")
+    SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
+
+    SN_CloseBtn := g.AddText("x318 y7 w28 h24 Center +0x0200 Background" . hdrColor, "✕")
+    SN_CloseBtn.OnEvent("Click", (*) => HideStickyNote())
 
     g.SetFont("s10.5 c" . txtColor, "Segoe UI")
-    SN_EditCtrl := g.AddEdit("x14 y48 w312 h222 Multi WantTab -E0x200 Background" . bgColor, txt)
+    SN_EditCtrl := g.AddEdit("x14 y48 w332 h238 Multi WantTab -E0x200 Background" . bgColor, txt)
     SN_EditCtrl.OnEvent("Change", OnStickyNoteEditChange)
 
     g.OnEvent("Size", OnStickyNoteResize)
@@ -628,15 +625,15 @@ ShowStickyNote(overrideText := "") {
     g.OnEvent("Escape", (*) => HideStickyNote())
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    initH := 284
+    initH := 300
     SN_ExpandedH := initH
-    px := waR - initW - 24
-    py := waB - initH - 28
+    px := waL + ((waR - waL - initW) // 2)
+    py := waT + ((waB - waT - initH) // 2)
     g.Show("x" . px . " y" . py . " w" . initW . " h" . initH)
 
-    ; Bo góc & viền mảnh chuẩn Windows 11 / macOS
+    ; Bo góc & viền mảnh chuẩn Windows 11
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderColor, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", borderColor, "UInt", 4)
 
     SN_Gui := g
     SN_Hwnd := g.Hwnd
@@ -673,17 +670,21 @@ FlushStickyNoteSave(*) {
 }
 
 OnStickyNoteResize(guiObj, minMax, width, height) {
-    global SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_EditCtrl, SN_Collapsed
+    global SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_CollapseBtn, SN_CloseBtn, SN_EditCtrl, SN_Collapsed
     if (minMax = -1)
         return
     if (IsObject(SN_HeaderBgCtrl))
         SN_HeaderBgCtrl.Move(0, 0, width, 38)
     if (IsObject(SN_TitleCtrl))
-        SN_TitleCtrl.Move(Max(74, (width - 110) // 2), 10, 110, 18)
+        SN_TitleCtrl.Move(14, 10, 110, 18)
+    if (IsObject(SN_CloseBtn))
+        SN_CloseBtn.Move(width - 42, 7, 28, 24)
+    if (IsObject(SN_CollapseBtn))
+        SN_CollapseBtn.Move(width - 76, 7, 28, 24)
     if (IsObject(SN_ClearBtn))
-        SN_ClearBtn.Move(width - 60, 8, 48, 22)
+        SN_ClearBtn.Move(width - 144, 8, 50, 22)
     if (IsObject(SN_CopyBtn))
-        SN_CopyBtn.Move(width - 134, 8, 68, 22)
+        SN_CopyBtn.Move(width - 216, 8, 66, 22)
     if (!SN_Collapsed && IsObject(SN_EditCtrl)) {
         newW := Max(180, width - 28)
         newH := Max(80, height - 60)
