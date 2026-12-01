@@ -25,6 +25,10 @@ global allowMedia                := 0
 global allowNav                  := 0
 global autoLockIdleEnabled       := 1
 global autoLockIdleMinutes       := 5
+global showDesktopOnIdleLock     := 0
+global idleShowDesktopSavedHwnds := []
+global idleShowDesktopActiveHwnd := 0
+global idleShowDesktopApplied    := false
 global preventScreenOff          := 0
 global preventSleep              := 1
 global preventSleepUnlimited     := 1
@@ -141,7 +145,7 @@ LockCenterHotkeyHandler(*) {
 LoadLockSettings() {
     global lockKeyboardEnabled, mouseLockEnabled, lockMouseClick, lockMouseWheel, lockMouseMove
     global allowMouseMove, allowMouseWheel, allowSpace, allowMedia, allowNav
-    global autoLockIdleEnabled, autoLockIdleMinutes, UNLOCK_KEYWORD, KEYWORD_LENGTH
+    global autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock, UNLOCK_KEYWORD, KEYWORD_LENGTH
     global preventScreenOff, preventSleep, preventSleepUnlimited, preventSleepHours, preventSleepMinutes
     global requireCodeForTimerEdit, windowsLogonOnly, alwaysShowLockToast
     global centerLockType, centerUseTimer, centerTimerMinutes, centerRepeat
@@ -167,6 +171,7 @@ LoadLockSettings() {
     allowMedia          := RegReadInt(regPath, "AllowMedia", 0)
     allowNav            := RegReadInt(regPath, "AllowNav", 0)
     autoLockIdleEnabled := RegReadInt(regPath, "AutoLockIdleEnabled", 1)
+    showDesktopOnIdleLock := RegReadInt(regPath, "ShowDesktopOnIdleLock", 0) ? 1 : 0
 
     val := ""
     try val := RegRead(regPath, "AutoLockIdleMinutes")
@@ -227,7 +232,7 @@ RegReadInt(regPath, valueName, defaultVal) {
 }
 
 SaveLockSettings() {
-    global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes
+    global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventScreenOff, preventSleep, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
     regPath := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
@@ -235,6 +240,7 @@ SaveLockSettings() {
     try RegWrite(mouseLockEnabled ? 1 : 0, "REG_DWORD", regPath, "mouseLockEnabled")
     try RegWrite(autoLockIdleEnabled ? 1 : 0, "REG_DWORD", regPath, "AutoLockIdleEnabled")
     try RegWrite(Integer(autoLockIdleMinutes), "REG_DWORD", regPath, "AutoLockIdleMinutes")
+    try RegWrite(showDesktopOnIdleLock ? 1 : 0, "REG_DWORD", regPath, "ShowDesktopOnIdleLock")
     try RegWrite(preventScreenOff ? 1 : 0, "REG_DWORD", regPath, "PreventScreenOff")
     try RegWrite(preventSleep ? 1 : 0, "REG_DWORD", regPath, "PreventSleep")
     try RegWrite(windowsLogonOnly ? 1 : 0, "REG_DWORD", regPath, "WindowsLogonOnly")
@@ -302,7 +308,7 @@ CheckAutoLockIdle() {
         idleSeconds := idleMs // 1000
         thresholdSec := autoLockIdleMinutes * 60
         if (idleSeconds >= thresholdSec)
-            ActivateLock(0)
+            ActivateLock(0, 0, true)
     }
 }
 
@@ -1456,9 +1462,69 @@ WakeDisplayOnUnlock() {
     try PostMessage(0x112, 0xF170, -1,, "Program Manager")
 }
 
-ActivateLock(mode := 0, targetHwnd := 0) {
+MinimizeWindowsForIdleLock() {
+    global idleShowDesktopSavedHwnds, idleShowDesktopActiveHwnd, idleShowDesktopApplied
+
+    idleShowDesktopSavedHwnds := []
+    idleShowDesktopActiveHwnd := 0
+    try idleShowDesktopActiveHwnd := WinGetID("A")
+
+    dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    enumState := { hwnds: [], titles: [], seen: Map(), allowMin: false }
+    pState := ObjPtrAddRef(enumState)
+    static cbIdleEnum := 0
+    if (!cbIdleEnum)
+        cbIdleEnum := CallbackCreate(EnumFocusWindowsProc, "Fast", 2)
+    DllCall("EnumWindows", "Ptr", cbIdleEnum, "Ptr", pState)
+    ObjRelease(pState)
+    DetectHiddenWindows(dhw)
+
+    curPid := DllCall("GetCurrentProcessId", "UInt")
+    for _, hwnd in enumState.hwnds {
+        winPid := 0
+        try winPid := WinGetPID("ahk_id " . hwnd)
+        if (winPid = curPid)
+            continue
+        idleShowDesktopSavedHwnds.Push(hwnd)
+        DllCall("ShowWindowAsync", "Ptr", hwnd, "Int", 6) ; SW_MINIMIZE
+    }
+    idleShowDesktopApplied := true
+}
+
+RestoreWindowsAfterIdleLock() {
+    global idleShowDesktopSavedHwnds, idleShowDesktopActiveHwnd, idleShowDesktopApplied
+
+    if (!idleShowDesktopApplied)
+        return
+
+    savedHwnds := idleShowDesktopSavedHwnds
+    activeHwnd := idleShowDesktopActiveHwnd
+    idleShowDesktopSavedHwnds := []
+    idleShowDesktopActiveHwnd := 0
+    idleShowDesktopApplied := false
+
+    if (savedHwnds.Length = 0)
+        return
+
+    ; Khôi phục theo thứ tự ngược lại (từ dưới lên trên) để giữ nguyên Z-order ban đầu
+    idx := savedHwnds.Length
+    while (idx >= 1) {
+        hwnd := savedHwnds[idx]
+        if (hwnd && DllCall("IsWindow", "Ptr", hwnd) && DllCall("IsIconic", "Ptr", hwnd))
+            DllCall("ShowWindowAsync", "Ptr", hwnd, "Int", 9) ; SW_RESTORE
+        idx--
+    }
+
+    if (activeHwnd && DllCall("IsWindow", "Ptr", activeHwnd)) {
+        Sleep(40)
+        try WinActivate("ahk_id " . activeHwnd)
+    }
+}
+
+ActivateLock(mode := 0, targetHwnd := 0, fromIdle := false) {
     global isLocked, hKeyboardHook, hMouseHook, pKeyboardHookCb, pMouseHookCb
-    global lockMode, hFocusWnd, focusWndTitle, mouseLockEnabled, LockUnlockBuffer
+    global lockMode, hFocusWnd, focusWndTitle, mouseLockEnabled, LockUnlockBuffer, showDesktopOnIdleLock
 
     LoadLockSettings()
 
@@ -1502,6 +1568,9 @@ ActivateLock(mode := 0, targetHwnd := 0) {
         pMouseHookCb := CallbackCreate(MouseProc, "Fast", 3)
     if (!hMouseHook && (mouseLockEnabled || lockMode == 1))
         hMouseHook := DllCall("SetWindowsHookEx", "Int", 14, "Ptr", pMouseHookCb, "Ptr", DllCall("GetModuleHandle", "Ptr", 0, "Ptr"), "UInt", 0, "Ptr")
+
+    if (lockMode == 0 && fromIdle && showDesktopOnIdleLock)
+        MinimizeWindowsForIdleLock()
 
     ApplyLockPowerPolicy()
     ShowNotification()
@@ -1551,6 +1620,8 @@ UnlockKeyboard(fromWindowsSession := false) {
     SendLevel(1)
     SendInput("{Ctrl Up}{Alt Up}")
     SendLevel(0)
+
+    RestoreWindowsAfterIdleLock()
 
     if (!fromWindowsSession)
         WakeDisplayOnUnlock()
@@ -1934,4 +2005,5 @@ LockCleanup(*) {
         pMouseHookCb := 0
     }
     ClearLockPowerPolicy()
+    RestoreWindowsAfterIdleLock()
 }

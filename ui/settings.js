@@ -316,6 +316,8 @@ function applyStrings() {
     txtSearch.placeholder = currentLang === "en" ? "Search settings... (Ctrl+F)" : "Tìm cài đặt... (Ctrl+F)";
   }
   const isEn = (currentLang === "en");
+  const hkTip = isEn ? "Click to change hotkey" : "Nhấn để đổi phím tắt";
+  document.querySelectorAll(".hotkey-pill-btn").forEach(btn => { btn.title = hkTip; });
   const setT = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   setT("quickTogglesTitle", isEn ? "Quick Controls" : "Điều khiển nhanh");
   const quickGrid = document.getElementById("quickGrid");
@@ -431,7 +433,7 @@ function renderAboutShortcuts() {
     {
       title: t("Set_GroupAOT", isEn ? "Always On Top" : "Ghim cửa sổ luôn trên cùng"),
       desc: t("AOT_Desc", isEn ? "Pin/unpin the active window with an indicator border" : "Ghim/bỏ ghim cửa sổ hiện tại kèm viền nhận diện"),
-      kbd: fmt(st.aotHotkey, "Ctrl + Alt + T")
+      kbd: `${fmt(st.aotHotkey, "Ctrl + Alt + T")} / ${fmt(st.aotClickThroughHotkey, "Ctrl + Alt + X")}`
     },
     {
       title: t("Set_GroupMinRestore", isEn ? "Minimize & Restore Window" : "Thu nhỏ & Phục hồi cửa sổ"),
@@ -540,6 +542,13 @@ function applyState(data) {
   document.getElementById("chkAotEnabled").checked = !!st.aotEnabled;
   document.getElementById("chkAotBorder").checked = !!st.aotBorder;
   renderHotkeyPills("lblAotHotkey", st.aotHotkey, "btnClearAotHk");
+  const aotOpacity = (st.aotOpacity !== undefined) ? st.aotOpacity : 100;
+  document.getElementById("rngAotOpacity").value = aotOpacity;
+  document.getElementById("lblAotOpacityVal").textContent = aotOpacity + "%";
+  document.getElementById("chkAotAutoClickThrough").checked = !!st.aotAutoClickThrough;
+  renderHotkeyPills("lblAotClickThroughHk", st.aotClickThroughHotkey, "");
+  renderHotkeyPills("lblAotOpacityUpHk", st.aotOpacityUpHotkey, "");
+  renderHotkeyPills("lblAotOpacityDownHk", st.aotOpacityDownHotkey, "");
   const unpinBtn = document.getElementById("btnUnpinAll");
   const baseUnpin = t("AOT_UnpinAllBtn", "Unpin All");
   unpinBtn.textContent = st.aotPinnedCount > 0 ? `${baseUnpin} (${st.aotPinnedCount})` : baseUnpin;
@@ -601,6 +610,7 @@ function applyState(data) {
   document.getElementById("chkAlwaysToast").checked = !!st.alwaysShowLockToast;
   document.getElementById("chkIdleLock").checked = !!st.idleLockEnabled;
   document.getElementById("numIdleMins").value = st.idleLockMinutes ?? 5;
+  document.getElementById("chkIdleShowDesktop").checked = !!st.showDesktopOnIdleLock;
   document.getElementById("chkPreventSleep").checked = !!st.preventSleep;
   document.getElementById("chkPreventScreen").checked = !!st.preventScreenOff;
   document.getElementById("chkWinLogonOnly").checked = !!st.windowsLogonOnly;
@@ -632,7 +642,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
 
 let activeHotkeyRecord = null;
 const HOTKEY_BTN_MAP = {
-  aot:       { btnId: "btnPickAotHk",     action: "pickAotHotkey" },
+  aot:             { btnId: "btnPickAotHk",           action: "pickAotHotkey" },
+  aotClickThrough: { btnId: "btnPickAotClickThrough", action: "pickAotClickThroughHotkey" },
+  aotOpacityUp:    { btnId: "btnPickAotOpacityUp",    action: "pickAotOpacityUpHotkey" },
+  aotOpacityDown:  { btnId: "btnPickAotOpacityDown",  action: "pickAotOpacityDownHotkey" },
   winMin:    { btnId: "btnPickWinMinHk",  action: "pickWinMinimizeHotkey" },
   winRest:   { btnId: "btnPickWinRestHk", action: "pickWinRestoreHotkey" },
   awsFwd:    { btnId: "btnPickAwsFwd",    action: "pickAwsFwdHotkey" },
@@ -872,6 +885,17 @@ document.getElementById("btnMrExcluded").addEventListener("click", () => openExc
 document.getElementById("chkAotEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setAotEnabled", value: e.target.checked }); });
 document.getElementById("chkAotBorder").addEventListener("change", (e) => sendChange({ action: "setAotBorder", value: e.target.checked }));
 document.getElementById("btnPickAotHk").addEventListener("click", () => startInlineHotkey("aot"));
+document.getElementById("rngAotOpacity").addEventListener("input", (e) => {
+  document.getElementById("lblAotOpacityVal").textContent = e.target.value + "%";
+});
+document.getElementById("rngAotOpacity").addEventListener("change", (e) => {
+  document.getElementById("lblAotOpacityVal").textContent = e.target.value + "%";
+  sendChange({ action: "setAotOpacity", value: Number(e.target.value) });
+});
+document.getElementById("chkAotAutoClickThrough").addEventListener("change", (e) => sendChange({ action: "setAotAutoClickThrough", value: e.target.checked }));
+document.getElementById("btnPickAotClickThrough").addEventListener("click", () => startInlineHotkey("aotClickThrough"));
+document.getElementById("btnPickAotOpacityUp").addEventListener("click", () => startInlineHotkey("aotOpacityUp"));
+document.getElementById("btnPickAotOpacityDown").addEventListener("click", () => startInlineHotkey("aotOpacityDown"));
 document.getElementById("btnUnpinAll").addEventListener("click", () => post({ action: "unpinAllAot" }));
 
 document.getElementById("chkWinMinEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); syncQuickTiles(); sendChange({ action: "setWinMinRestoreEnabled", value: e.target.checked }); });
@@ -912,6 +936,7 @@ document.getElementById("chkLockMouse").addEventListener("change", (e) => sendCh
 document.getElementById("chkAlwaysToast").addEventListener("change", (e) => sendChange({ action: "setAlwaysShowLockToast", value: e.target.checked }));
 document.getElementById("chkIdleLock").addEventListener("change", (e) => sendChange({ action: "setIdleLockEnabled", value: e.target.checked }));
 document.getElementById("numIdleMins").addEventListener("change", (e) => sendChange({ action: "setIdleLockMinutes", value: Number(e.target.value) }));
+document.getElementById("chkIdleShowDesktop").addEventListener("change", (e) => sendChange({ action: "setShowDesktopOnIdleLock", value: e.target.checked }));
 document.getElementById("chkPreventSleep").addEventListener("change", (e) => { syncQuickTiles(); sendChange({ action: "setPreventSleep", value: e.target.checked }); });
 document.getElementById("chkPreventScreen").addEventListener("change", (e) => sendChange({ action: "setPreventScreenOff", value: e.target.checked }));
 document.getElementById("chkWinLogonOnly").addEventListener("change", (e) => sendChange({ action: "setWindowsLogonOnly", value: e.target.checked }));

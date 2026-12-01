@@ -6,6 +6,11 @@ global AOTHotkey := "^!t"
 global AOTBorderEnabled := 1
 global AOTBorderAlpha := 165
 global AOTBorderThickness := 1.3
+global AOTDefaultOpacity := 100
+global AOTAutoClickThrough := 0
+global AOTClickThroughHotkey := "^!x"
+global AOTOpacityUpHotkey := "^!Up"
+global AOTOpacityDownHotkey := "^!Down"
 global AOTPinnedWindows := Map()
 global AOTBorderHwnds := Map()
 global AOTWinEventHooks := []
@@ -19,6 +24,7 @@ global AOTCachedAccentRgb := -1
 ; Khởi tạo module Always On Top
 InitAlwaysOnTop() {
     global AOTEnabled, AOTHotkey, AOTBorderEnabled, AOTBorderAlpha, AOTBorderThickness
+    global AOTDefaultOpacity, AOTAutoClickThrough, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey
     global AOTPinnedWindows, AOTBorderHwnds, AOTWinEventHooks, AOTWinEventCallback
     global AOTGdipModule, AOTGdipToken, AOTLastSyncTick, AOTSyncPending, AOTCachedAccentRgb
 
@@ -27,6 +33,11 @@ InitAlwaysOnTop() {
     AOTBorderEnabled := 1
     AOTBorderAlpha := 165
     AOTBorderThickness := 1.3
+    AOTDefaultOpacity := 100
+    AOTAutoClickThrough := 0
+    AOTClickThroughHotkey := "^!x"
+    AOTOpacityUpHotkey := "^!Up"
+    AOTOpacityDownHotkey := "^!Down"
     AOTPinnedWindows := Map()
     AOTBorderHwnds := Map()
     AOTWinEventHooks := []
@@ -53,6 +64,28 @@ InitAlwaysOnTop() {
         valBorder := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTBorderEnabled")
         if (valBorder != "")
             AOTBorderEnabled := valBorder ? 1 : 0
+    }
+    try {
+        valOpacity := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTDefaultOpacity")
+        if (valOpacity != "")
+            AOTDefaultOpacity := Max(20, Min(100, Integer(valOpacity)))
+    }
+    try {
+        valAutoCt := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTAutoClickThrough")
+        if (valAutoCt != "")
+            AOTAutoClickThrough := valAutoCt ? 1 : 0
+    }
+    try {
+        valCtHk := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTClickThroughHotkey")
+        AOTClickThroughHotkey := valCtHk
+    }
+    try {
+        valOpUpHk := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTOpacityUpHotkey")
+        AOTOpacityUpHotkey := valOpUpHk
+    }
+    try {
+        valOpDnHk := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTOpacityDownHotkey")
+        AOTOpacityDownHotkey := valOpDnHk
     }
 
     ApplyAOTHotkey()
@@ -125,20 +158,75 @@ ReleaseAOTGdip() {
 }
 
 ApplyAOTHotkey() {
-    global AllHotkeysEnabled, AOTEnabled, AOTHotkey
+    global AllHotkeysEnabled, AOTEnabled, AOTHotkey, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey
     static registeredHotkey := ""
+    static registeredCtHotkey := ""
+    static registeredOpUpHotkey := ""
+    static registeredOpDnHotkey := ""
+    static wheelRegistered := false
 
     if (registeredHotkey != "") {
         try Hotkey(registeredHotkey, ToggleAlwaysOnTopHotkey, "Off")
         registeredHotkey := ""
     }
-
-    if (AllHotkeysEnabled && AOTEnabled && AOTHotkey != "") {
-        try {
-            Hotkey(AOTHotkey, ToggleAlwaysOnTopHotkey, "On")
-            registeredHotkey := AOTHotkey
-        }
+    if (registeredCtHotkey != "") {
+        try Hotkey(registeredCtHotkey, ToggleAOTClickThroughHotkey, "Off")
+        registeredCtHotkey := ""
     }
+    if (registeredOpUpHotkey != "") {
+        try Hotkey(registeredOpUpHotkey, AOTOpacityUpHotkeyHandler, "Off")
+        registeredOpUpHotkey := ""
+    }
+    if (registeredOpDnHotkey != "") {
+        try Hotkey(registeredOpDnHotkey, AOTOpacityDownHotkeyHandler, "Off")
+        registeredOpDnHotkey := ""
+    }
+    if (wheelRegistered) {
+        HotIf(AOTWheelHotIf)
+        try Hotkey("^!WheelUp", AOTOpacityWheelUp, "Off")
+        try Hotkey("^!WheelDown", AOTOpacityWheelDown, "Off")
+        HotIf()
+        wheelRegistered := false
+    }
+
+    if (AllHotkeysEnabled && AOTEnabled) {
+        if (AOTHotkey != "") {
+            try {
+                Hotkey(AOTHotkey, ToggleAlwaysOnTopHotkey, "On")
+                registeredHotkey := AOTHotkey
+            }
+        }
+        if (AOTClickThroughHotkey != "") {
+            try {
+                Hotkey(AOTClickThroughHotkey, ToggleAOTClickThroughHotkey, "On")
+                registeredCtHotkey := AOTClickThroughHotkey
+            }
+        }
+        if (AOTOpacityUpHotkey != "") {
+            try {
+                Hotkey(AOTOpacityUpHotkey, AOTOpacityUpHotkeyHandler, "On")
+                registeredOpUpHotkey := AOTOpacityUpHotkey
+            }
+        }
+        if (AOTOpacityDownHotkey != "") {
+            try {
+                Hotkey(AOTOpacityDownHotkey, AOTOpacityDownHotkeyHandler, "On")
+                registeredOpDnHotkey := AOTOpacityDownHotkey
+            }
+        }
+        HotIf(AOTWheelHotIf)
+        try {
+            Hotkey("^!WheelUp", AOTOpacityWheelUp, "On")
+            Hotkey("^!WheelDown", AOTOpacityWheelDown, "On")
+            wheelRegistered := true
+        }
+        HotIf()
+    }
+}
+
+AOTWheelHotIf(*) {
+    global AllHotkeysEnabled, AOTEnabled, AOTPinnedWindows
+    return (AllHotkeysEnabled && AOTEnabled && AOTPinnedWindows.Count > 0)
 }
 
 ToggleAlwaysOnTopHotkey(*) {
@@ -146,14 +234,42 @@ ToggleAlwaysOnTopHotkey(*) {
     ToggleAlwaysOnTop()
 }
 
+ToggleAOTClickThroughHotkey(*) {
+    Send("{Blind}{vkE8}")
+    ToggleAOTClickThrough()
+}
+
+AOTOpacityUpHotkeyHandler(*) {
+    Send("{Blind}{vkE8}")
+    AdjustAOTOpacity(5)
+}
+
+AOTOpacityDownHotkeyHandler(*) {
+    Send("{Blind}{vkE8}")
+    AdjustAOTOpacity(-5)
+}
+
+AOTOpacityWheelUp(*) {
+    if (!AdjustAOTOpacityAtCursor(5))
+        Send("{Blind}{WheelUp}")
+}
+
+AOTOpacityWheelDown(*) {
+    if (!AdjustAOTOpacityAtCursor(-5))
+        Send("{Blind}{WheelDown}")
+}
+
 ToggleAlwaysOnTop(hWnd := 0) {
-    global AOTEnabled, AOTPinnedWindows
+    global AOTEnabled, AOTPinnedWindows, AOTDefaultOpacity, AOTAutoClickThrough
 
     if (!AOTEnabled)
         return
 
-    if (!hWnd)
-        hWnd := WinExist("A")
+    if (!hWnd) {
+        hCursorPinned := GetAOTPinnedWindowAtCursor()
+        hActive := WinExist("A")
+        hWnd := (hActive && AOTPinnedWindows.Has(Integer(hActive))) ? hActive : (hCursorPinned ? hCursorPinned : hActive)
+    }
     hWnd := Integer(hWnd)
     if (!hWnd || !IsAOTAllowedWindow(hWnd))
         return
@@ -164,6 +280,13 @@ ToggleAlwaysOnTop(hWnd := 0) {
     if (AOTPinnedWindows.Has(hWnd) && isTopmost) {
         UnpinAlwaysOnTopWindow(hWnd)
     } else {
+        hadLayered := (exStyle & 0x80000) != 0
+        hadTransparent := (exStyle & 0x20) != 0
+        origAlpha := ""
+        if (hadLayered) {
+            try origAlpha := WinGetTransparent("ahk_id " . hWnd)
+        }
+
         DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
         exStyleAfter := GetWindowLongPtrCompat(hWnd, -20)
         if (!(exStyleAfter & 0x8)) {
@@ -172,14 +295,188 @@ ToggleAlwaysOnTop(hWnd := 0) {
         }
 
         if (!AOTPinnedWindows.Has(hWnd)) {
-            AOTPinnedWindows[hWnd] := { borderGui: "", borderHwnd: 0, x: -99999, y: -99999, w: 0, h: 0, visible: false, clipKey: "", accentRgb: -1, forceZ: false }
+            AOTPinnedWindows[hWnd] := {
+                borderGui: "", borderHwnd: 0, x: -99999, y: -99999, w: 0, h: 0,
+                visible: false, clipKey: "", accentRgb: -1, forceZ: false, dashed: false,
+                opacity: AOTDefaultOpacity,
+                clickThrough: AOTAutoClickThrough ? true : false,
+                hadLayered: hadLayered,
+                hadTransparent: hadTransparent,
+                origAlpha: origAlpha
+            }
         }
+        ApplyAOTWindowEffects(hWnd)
         StartAOTTracking()
         SyncAllAOTBorders()
     }
 
     if (IsSet(UpdateTrayTip))
         UpdateTrayTip()
+}
+
+GetAOTPinnedWindowAtCursor() {
+    global AOTPinnedWindows
+    if (AOTPinnedWindows.Count = 0)
+        return 0
+    pt := Buffer(8, 0)
+    if (!DllCall("GetCursorPos", "Ptr", pt.Ptr))
+        return 0
+    mx := NumGet(pt, 0, "Int")
+    my := NumGet(pt, 4, "Int")
+
+    dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    bestHwnd := 0
+    curHwnd := DllCall("GetTopWindow", "Ptr", 0, "Ptr")
+    while (curHwnd) {
+        hInt := Integer(curHwnd)
+        if (AOTPinnedWindows.Has(hInt) && DllCall("IsWindowVisible", "Ptr", hInt) && !DllCall("IsIconic", "Ptr", hInt)) {
+            if (GetAOTWindowBounds(hInt, &wx, &wy, &ww, &wh)) {
+                if (mx >= wx && mx < wx + ww && my >= wy && my < wy + wh) {
+                    bestHwnd := hInt
+                    break
+                }
+            }
+        }
+        curHwnd := DllCall("GetWindow", "Ptr", curHwnd, "UInt", 2, "Ptr")
+    }
+    DetectHiddenWindows(dhw)
+    return bestHwnd
+}
+
+SetAOTWindowOpacity(hWnd, alpha) {
+    exStyle := GetWindowLongPtrCompat(hWnd, -20)
+    if (!(exStyle & 0x80000))
+        SetWindowLongPtrCompat(hWnd, -20, exStyle | 0x80000)
+    if (!DllCall("SetLayeredWindowAttributes", "Ptr", hWnd, "UInt", 0, "UChar", alpha, "UInt", 2))
+        try WinSetTransparent(alpha, "ahk_id " . hWnd)
+}
+
+ApplyAOTWindowEffects(hWnd) {
+    global AOTPinnedWindows
+    hWnd := Integer(hWnd)
+    if (!AOTPinnedWindows.Has(hWnd) || !DllCall("IsWindow", "Ptr", hWnd))
+        return
+    info := AOTPinnedWindows[hWnd]
+    opacity := Max(20, Min(100, Integer(info.opacity)))
+    alpha := Round(opacity * 255 / 100)
+    exStyle := GetWindowLongPtrCompat(hWnd, -20)
+
+    if (info.clickThrough) {
+        if (!(exStyle & 0x80000) || !(exStyle & 0x20))
+            SetWindowLongPtrCompat(hWnd, -20, exStyle | 0x80000 | 0x20)
+        SetAOTWindowOpacity(hWnd, alpha)
+    } else {
+        if (!info.hadTransparent && (exStyle & 0x20))
+            SetWindowLongPtrCompat(hWnd, -20, exStyle & ~0x20)
+        if (opacity < 100) {
+            SetAOTWindowOpacity(hWnd, alpha)
+        } else if (info.hadLayered) {
+            if (info.origAlpha != "") {
+                SetAOTWindowOpacity(hWnd, Integer(info.origAlpha))
+            } else {
+                SetAOTWindowOpacity(hWnd, 255)
+            }
+        } else {
+            try WinSetTransparent("Off", "ahk_id " . hWnd)
+        }
+    }
+}
+
+RestoreAOTWindowEffects(hWnd, info) {
+    hWnd := Integer(hWnd)
+    if (!DllCall("IsWindow", "Ptr", hWnd))
+        return
+    exStyle := GetWindowLongPtrCompat(hWnd, -20)
+    if (!info.hadTransparent && (exStyle & 0x20))
+        SetWindowLongPtrCompat(hWnd, -20, exStyle & ~0x20)
+    if (!info.hadLayered) {
+        try WinSetTransparent("Off", "ahk_id " . hWnd)
+    } else if (info.origAlpha != "") {
+        try WinSetTransparent(info.origAlpha, "ahk_id " . hWnd)
+    }
+}
+
+ToggleAOTClickThrough(hWnd := 0) {
+    global AOTEnabled, AOTPinnedWindows
+    if (!AOTEnabled)
+        return
+    if (!hWnd) {
+        hWnd := GetAOTPinnedWindowAtCursor()
+        if (!hWnd) {
+            hActive := Integer(WinExist("A"))
+            if (hActive && AOTPinnedWindows.Has(hActive))
+                hWnd := hActive
+            else if (AOTPinnedWindows.Count = 1) {
+                for k in AOTPinnedWindows
+                    hWnd := Integer(k)
+            }
+        }
+    }
+    hWnd := Integer(hWnd)
+    if (!hWnd || !AOTPinnedWindows.Has(hWnd)) {
+        ShowAOTFeedback(L("AOT_ClickThroughNeedPin"))
+        return
+    }
+    info := AOTPinnedWindows[hWnd]
+    info.clickThrough := !info.clickThrough
+    ApplyAOTWindowEffects(hWnd)
+    SyncAllAOTBorders()
+}
+
+AdjustAOTOpacity(delta) {
+    global AOTEnabled, AOTPinnedWindows
+    if (!AOTEnabled || AOTPinnedWindows.Count = 0)
+        return false
+    hWnd := GetAOTPinnedWindowAtCursor()
+    if (!hWnd) {
+        hActive := Integer(WinExist("A"))
+        if (hActive && AOTPinnedWindows.Has(hActive))
+            hWnd := hActive
+        else if (AOTPinnedWindows.Count = 1) {
+            for k in AOTPinnedWindows
+                hWnd := Integer(k)
+        }
+    }
+    if (!hWnd || !AOTPinnedWindows.Has(hWnd))
+        return false
+    return ApplyAOTOpacityDelta(hWnd, delta)
+}
+
+AdjustAOTOpacityAtCursor(delta) {
+    global AOTEnabled, AOTPinnedWindows
+    if (!AOTEnabled || AOTPinnedWindows.Count = 0)
+        return false
+    hWnd := GetAOTPinnedWindowAtCursor()
+    if (!hWnd || !AOTPinnedWindows.Has(hWnd))
+        return false
+    return ApplyAOTOpacityDelta(hWnd, delta)
+}
+
+ApplyAOTOpacityDelta(hWnd, delta) {
+    global AOTPinnedWindows
+    info := AOTPinnedWindows[hWnd]
+    newOpacity := Max(20, Min(100, Integer(info.opacity) + delta))
+    if (newOpacity != info.opacity) {
+        info.opacity := newOpacity
+        ApplyAOTWindowEffects(hWnd)
+    }
+    ShowAOTFeedback(L("AOT_OpacityOsd") . info.opacity . "%")
+    return true
+}
+
+ApplyDefaultOpacityToPinnedWindows() {
+    global AOTPinnedWindows, AOTDefaultOpacity
+    for hWnd, info in AOTPinnedWindows {
+        info.opacity := AOTDefaultOpacity
+        ApplyAOTWindowEffects(hWnd)
+    }
+}
+
+SetWindowLongPtrCompat(hWnd, idx, val) {
+    if (A_PtrSize = 8)
+        return DllCall("SetWindowLongPtr", "Ptr", hWnd, "Int", idx, "Ptr", val, "Ptr")
+    return DllCall("SetWindowLong", "Ptr", hWnd, "Int", idx, "Int", val, "Int")
 }
 
 GetWindowLongPtrCompat(hWnd, idx) {
@@ -322,12 +619,13 @@ TryFastMoveAOTBorder(hWnd) {
 UnpinAlwaysOnTopWindow(hWnd) {
     global AOTPinnedWindows
     hWnd := Integer(hWnd)
-    if (DllCall("IsWindow", "Ptr", hWnd))
-        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
     if (AOTPinnedWindows.Has(hWnd)) {
+        RestoreAOTWindowEffects(hWnd, AOTPinnedWindows[hWnd])
         DestroyAOTBorderGui(AOTPinnedWindows[hWnd])
         AOTPinnedWindows.Delete(hWnd)
     }
+    if (DllCall("IsWindow", "Ptr", hWnd))
+        DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
     if (AOTPinnedWindows.Count = 0) {
         StopAOTTracking()
         ReleaseAOTGdip()
@@ -343,12 +641,13 @@ UnpinAllAlwaysOnTop(*) {
         keys.Push(hWnd)
     for hWnd in keys {
         hWnd := Integer(hWnd)
-        if (DllCall("IsWindow", "Ptr", hWnd))
-            DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
         if (AOTPinnedWindows.Has(hWnd)) {
+            RestoreAOTWindowEffects(hWnd, AOTPinnedWindows[hWnd])
             DestroyAOTBorderGui(AOTPinnedWindows[hWnd])
             AOTPinnedWindows.Delete(hWnd)
         }
+        if (DllCall("IsWindow", "Ptr", hWnd))
+            DllCall("SetWindowPos", "Ptr", hWnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013)
     }
     StopAOTTracking()
     ReleaseAOTGdip()
@@ -577,21 +876,27 @@ UpdateAOTBorderForWindow(hWnd, zRanks := "", accentRgb := -1, occList := "") {
     }
 
     hBorder := info.borderHwnd
+    isDashed := info.HasOwnProp("clickThrough") ? !!info.clickThrough : false
     sizeChanged := (bw != info.w || bh != info.h)
     clipChanged := (clipKey != info.clipKey)
     colorChanged := (accentRgb != info.accentRgb)
+    dashChanged := (!info.HasOwnProp("dashed") || isDashed != info.dashed)
     posChanged := (bx != info.x || by != info.y)
 
-    if (sizeChanged || clipChanged || colorChanged || !info.visible) {
+    if (sizeChanged || clipChanged || colorChanged || dashChanged || !info.visible) {
         radius := GetAOTWindowCornerRadius(hWnd)
-        argb := ((AOTBorderAlpha & 0xFF) << 24) | (accentRgb & 0xFFFFFF)
-        if (DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, AOTBorderThickness, argb, occluders)) {
+        borderColor := isDashed ? 0xFF6D00 : (accentRgb & 0xFFFFFF)
+        borderAlpha := isDashed ? 240 : AOTBorderAlpha
+        borderThick := isDashed ? (AOTBorderThickness * 2.0) : AOTBorderThickness
+        argb := ((borderAlpha & 0xFF) << 24) | borderColor
+        if (DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, borderThick, argb, occluders, isDashed)) {
             info.x := bx
             info.y := by
             info.w := bw
             info.h := bh
             info.clipKey := clipKey
             info.accentRgb := accentRgb
+            info.dashed := isDashed
             if (!info.visible || info.forceZ) {
                 DllCall("SetWindowPos", "Ptr", hBorder, "Ptr", -1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0053)
                 info.visible := true
@@ -627,7 +932,7 @@ GetAOTWindowCornerRadius(hWnd) {
     return 8 * (A_ScreenDPI / 96)
 }
 
-DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
+DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders, isDashed := false) {
     if (!EnsureAOTGdip() || bw <= 2 || bh <= 2)
         return false
 
@@ -672,6 +977,12 @@ DrawAOTBorderGdip(hBorder, bx, by, bw, bh, radius, penWidth, argb, occluders) {
 
         DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", penWidth, "Int", 2, "Ptr*", &pPen)
         if (pPen) {
+            if (isDashed) {
+                dashArr := Buffer(8, 0)
+                NumPut("Float", 6.0, dashArr, 0)
+                NumPut("Float", 4.0, dashArr, 4)
+                DllCall("gdiplus\GdipSetPenDashArray", "Ptr", pPen, "Ptr", dashArr.Ptr, "Int", 2)
+            }
             DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPen, "Ptr", pPath)
             DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
         }

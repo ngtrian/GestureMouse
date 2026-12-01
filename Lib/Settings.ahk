@@ -193,6 +193,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global AppVersion, AppReleaseDate, SettingsInitialTab
     global MoveResizeEnabled, MoveResizeModifier, MoveResizeDisableGameMode, MoveResizeShowOSD
     global AOTEnabled, AOTBorderEnabled, AOTHotkey, AOTPinnedWindows
+    global AOTDefaultOpacity, AOTAutoClickThrough, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey
     global WinMinRestoreEnabled, WinMinRestoreTrackManual, WinMinimizeHotkey, WinRestoreHotkey
     global AppWinSwitchEnabled, AppWinSwitchShowPreview, AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global MicMuteEnabled, MicMuteHotkey, MicPttHotkey, MicPttInvert, MicMuteReleaseDelay
@@ -200,7 +201,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global ScreenOffEnabled, ScreenOffHotkey
     global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
     global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
-    global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes
+    global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
 
@@ -216,6 +217,9 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     stringsProp := includeStrings ? ('"strings":' . GetLangJson() . ',') : ""
 
     aotHkTxt := (AOTHotkey != "") ? FormatAOTHotkeyText(AOTHotkey) : L("AOT_NoHotkey")
+    aotCtHkTxt := (AOTClickThroughHotkey != "") ? FormatAOTHotkeyText(AOTClickThroughHotkey) : L("AOT_NoHotkey")
+    aotOpUpHkTxt := (AOTOpacityUpHotkey != "") ? FormatAOTHotkeyText(AOTOpacityUpHotkey) : L("AOT_NoHotkey")
+    aotOpDnHkTxt := (AOTOpacityDownHotkey != "") ? FormatAOTHotkeyText(AOTOpacityDownHotkey) : L("AOT_NoHotkey")
     winMinHkTxt := (WinMinimizeHotkey != "") ? FormatHotkeyText(WinMinimizeHotkey) : L("AOT_NoHotkey")
     winRestHkTxt := (WinRestoreHotkey != "") ? FormatHotkeyText(WinRestoreHotkey) : L("AOT_NoHotkey")
     awsFwdTxt := (AppWinSwitchHotkey != "") ? FormatAppWinSwitchHotkeyText(AppWinSwitchHotkey) : L("AOT_NoHotkey")
@@ -262,6 +266,11 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"aotEnabled":' . (AOTEnabled ? "true" : "false") . ','
             . '"aotBorder":' . (AOTBorderEnabled ? "true" : "false") . ','
             . '"aotHotkey":"' . EscapeJsonStr(aotHkTxt) . '",'
+            . '"aotOpacity":' . Integer(AOTDefaultOpacity) . ','
+            . '"aotAutoClickThrough":' . (AOTAutoClickThrough ? "true" : "false") . ','
+            . '"aotClickThroughHotkey":"' . EscapeJsonStr(aotCtHkTxt) . '",'
+            . '"aotOpacityUpHotkey":"' . EscapeJsonStr(aotOpUpHkTxt) . '",'
+            . '"aotOpacityDownHotkey":"' . EscapeJsonStr(aotOpDnHkTxt) . '",'
             . '"aotPinnedCount":' . aotCount . ','
             . '"winMinEnabled":' . (WinMinRestoreEnabled ? "true" : "false") . ','
             . '"winMinTrackManual":' . (WinMinRestoreTrackManual ? "true" : "false") . ','
@@ -296,6 +305,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"lockMouse":' . (mouseLockEnabled ? "true" : "false") . ','
             . '"idleLockEnabled":' . (autoLockIdleEnabled ? "true" : "false") . ','
             . '"idleLockMinutes":' . Integer(autoLockIdleMinutes) . ','
+            . '"showDesktopOnIdleLock":' . (showDesktopOnIdleLock ? "true" : "false") . ','
             . '"preventSleep":' . (preventSleep ? "true" : "false") . ','
             . '"preventScreenOff":' . (preventScreenOff ? "true" : "false") . ','
             . '"windowsLogonOnly":' . (windowsLogonOnly ? "true" : "false") . ','
@@ -358,7 +368,10 @@ OnSettingsWebMessage(jsonStr) {
         case "clearHotkey":
             target := JsonGetStr(jsonStr, "id")
             switch target {
-                case "aot":       OnSaveAotHotkey("")
+                case "aot":             OnSaveAotHotkey("")
+                case "aotClickThrough": OnSaveAotClickThroughHotkey("")
+                case "aotOpacityUp":    OnSaveAotOpacityUpHotkey("")
+                case "aotOpacityDown":  OnSaveAotOpacityDownHotkey("")
                 case "winMin":    OnSaveWinMinHotkey("")
                 case "winRest":   OnSaveWinRestHotkey("")
                 case "awsFwd":    OnSaveAwsFwdHk("")
@@ -421,6 +434,24 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickAotHotkey":
             StartSettingsInlineHotkey("aot", AOTHotkey, "^!t", OnSaveAotHotkey)
+
+        case "setAotOpacity":
+            AOTDefaultOpacity := Clamp(JsonGetInt(jsonStr, "value", 100), 20, 100)
+            try RegWrite(AOTDefaultOpacity, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTDefaultOpacity")
+            ApplyDefaultOpacityToPinnedWindows()
+
+        case "setAotAutoClickThrough":
+            AOTAutoClickThrough := JsonGetBool(jsonStr, "value") ? 1 : 0
+            try RegWrite(AOTAutoClickThrough, "REG_DWORD", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTAutoClickThrough")
+
+        case "pickAotClickThroughHotkey":
+            StartSettingsInlineHotkey("aotClickThrough", AOTClickThroughHotkey, "^!x", OnSaveAotClickThroughHotkey)
+
+        case "pickAotOpacityUpHotkey":
+            StartSettingsInlineHotkey("aotOpacityUp", AOTOpacityUpHotkey, "^!Up", OnSaveAotOpacityUpHotkey)
+
+        case "pickAotOpacityDownHotkey":
+            StartSettingsInlineHotkey("aotOpacityDown", AOTOpacityDownHotkey, "^!Down", OnSaveAotOpacityDownHotkey)
 
         case "unpinAllAot":
             UnpinAllAlwaysOnTop()
@@ -748,6 +779,10 @@ OnSettingsWebMessage(jsonStr) {
             SaveLockSettings()
             InitAutoLockTimer()
 
+        case "setShowDesktopOnIdleLock":
+            global showDesktopOnIdleLock := JsonGetBool(jsonStr, "value") ? 1 : 0
+            SaveLockSettings()
+
         case "setPreventSleep":
             global preventSleep := JsonGetBool(jsonStr, "value") ? 1 : 0
             SaveLockSettings()
@@ -923,6 +958,30 @@ OnSaveAotHotkey(newHk) {
     PushSettingsState()
 }
 
+OnSaveAotClickThroughHotkey(newHk) {
+    global AOTClickThroughHotkey
+    AOTClickThroughHotkey := newHk
+    try RegWrite(AOTClickThroughHotkey, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTClickThroughHotkey")
+    ApplyAOTHotkey()
+    PushSettingsState()
+}
+
+OnSaveAotOpacityUpHotkey(newHk) {
+    global AOTOpacityUpHotkey
+    AOTOpacityUpHotkey := newHk
+    try RegWrite(AOTOpacityUpHotkey, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTOpacityUpHotkey")
+    ApplyAOTHotkey()
+    PushSettingsState()
+}
+
+OnSaveAotOpacityDownHotkey(newHk) {
+    global AOTOpacityDownHotkey
+    AOTOpacityDownHotkey := newHk
+    try RegWrite(AOTOpacityDownHotkey, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "AOTOpacityDownHotkey")
+    ApplyAOTHotkey()
+    PushSettingsState()
+}
+
 OnSaveWinMinHotkey(newHk) {
     global WinMinimizeHotkey
     WinMinimizeHotkey := newHk
@@ -1000,7 +1059,7 @@ OnSaveLockCenterHk(newHk) {
 }
 
 ResetAllHotkeysToDefaults() {
-    global AOTHotkey, WinMinimizeHotkey, WinRestoreHotkey
+    global AOTHotkey, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey, WinMinimizeHotkey, WinRestoreHotkey
     global AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global MicMuteHotkey, MicPttHotkey, ScreenOffHotkey, PopupPickHotkey, LockCenterHotkey
 
@@ -1008,6 +1067,12 @@ ResetAllHotkeysToDefaults() {
 
     AOTHotkey := "^!t"
     try RegWrite(AOTHotkey, "REG_SZ", regKey, "AOTHotkey")
+    AOTClickThroughHotkey := "^!x"
+    try RegWrite(AOTClickThroughHotkey, "REG_SZ", regKey, "AOTClickThroughHotkey")
+    AOTOpacityUpHotkey := "^!Up"
+    try RegWrite(AOTOpacityUpHotkey, "REG_SZ", regKey, "AOTOpacityUpHotkey")
+    AOTOpacityDownHotkey := "^!Down"
+    try RegWrite(AOTOpacityDownHotkey, "REG_SZ", regKey, "AOTOpacityDownHotkey")
     ApplyAOTHotkey()
 
     WinMinimizeHotkey := "^#Down"

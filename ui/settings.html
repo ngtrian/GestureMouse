@@ -295,13 +295,34 @@
               <label class="switch"><input type="checkbox" id="chkAotBorder" /><span class="slider"></span></label>
             </div>
             <div class="row">
+              <div class="row-label" data-i18n="AOT_HotkeyLbl">Phím tắt:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotHk"><span id="lblAotHotkey">Ctrl + Alt + T</span></button>
+            </div>
+            <div class="row">
               <div>
-                <div class="row-label" data-i18n="AOT_HotkeyLbl">Phím tắt:</div>
-                <div class="row-sub" id="lblAotHotkey">Ctrl + Alt + T</div>
+                <div class="row-label" data-i18n="AOT_OpacityLbl">Độ mờ mặc định khi ghim:</div>
+                <div class="row-sub" data-i18n="AOT_OpacitySub">Giữ Ctrl + Alt + Cuộn chuột trên cửa sổ đang ghim để chỉnh nhanh</div>
               </div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickAotHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
+              <div class="inline-controls" style="gap:10px;">
+                <input type="range" id="rngAotOpacity" min="20" max="100" step="5" value="100" style="width:120px;accent-color:var(--accent);" />
+                <span id="lblAotOpacityVal" style="min-width:38px;text-align:right;font-size:12px;font-weight:600;">100%</span>
               </div>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_OpacityUpHkLbl">Phím tắt tăng độ rõ (ít mờ):</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotOpacityUp"><span id="lblAotOpacityUpHk">Ctrl + Alt + ↑</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_OpacityDownHkLbl">Phím tắt giảm độ rõ (mờ hơn):</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotOpacityDown"><span id="lblAotOpacityDownHk">Ctrl + Alt + ↓</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_AutoClickThroughChk">Tự động bật xuyên chuột (Click-through) khi ghim</div>
+              <label class="switch"><input type="checkbox" id="chkAotAutoClickThrough" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_ClickThroughHkLbl">Phím tắt bật/tắt xuyên chuột:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotClickThrough"><span id="lblAotClickThroughHk">Ctrl + Alt + X</span></button>
             </div>
           </div>
         </div>
@@ -326,22 +347,12 @@
               <label class="switch"><input type="checkbox" id="chkWinMinTrack" /><span class="slider"></span></label>
             </div>
             <div class="row">
-              <div>
-                <div class="row-label" data-i18n="Min_HotkeyLbl">Thu nhỏ cửa sổ:</div>
-                <div class="row-sub" id="lblWinMinHk">Ctrl + Win + Down</div>
-              </div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickWinMinHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="Min_HotkeyLbl">Thu nhỏ cửa sổ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickWinMinHk"><span id="lblWinMinHk">Ctrl + Win + Down</span></button>
             </div>
             <div class="row">
-              <div>
-                <div class="row-label" data-i18n="Rest_HotkeyLbl">Phục hồi cửa sổ:</div>
-                <div class="row-sub" id="lblWinRestHk">Ctrl + Win + Up</div>
-              </div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickWinRestHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="Rest_HotkeyLbl">Phục hồi cửa sổ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickWinRestHk"><span id="lblWinRestHk">Ctrl + Win + Up</span></button>
             </div>
             <div class="row">
               <div>
@@ -372,16 +383,12 @@
               <label class="switch"><input type="checkbox" id="chkAwsPreview" /><span class="slider"></span></label>
             </div>
             <div class="row">
-              <div><div class="row-label" data-i18n="AWS_FwdHotkeyLbl">Tiến:</div><div class="row-sub" id="lblAwsFwd">Alt + `</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickAwsFwd" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="AWS_FwdHotkeyLbl">Tiến:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAwsFwd"><span id="lblAwsFwd">Alt + `</span></button>
             </div>
             <div class="row">
-              <div><div class="row-label" data-i18n="AWS_BackHotkeyLbl">Lùi:</div><div class="row-sub" id="lblAwsBack">Alt + Shift + `</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickAwsBack" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="AWS_BackHotkeyLbl">Lùi:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAwsBack"><span id="lblAwsBack">Alt + Shift + `</span></button>
             </div>
           </div>
         </div>
@@ -417,16 +424,12 @@
           </div>
           <div class="expander-body">
             <div class="row">
-              <div><div class="row-label" data-i18n="Mic_ToggleHkLbl">Tắt/Bật mic:</div><div class="row-sub" id="lblMicToggle">Ctrl + Alt + M</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickMicToggle" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="Mic_ToggleHkLbl">Tắt/Bật mic:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickMicToggle"><span id="lblMicToggle">Ctrl + Alt + M</span></button>
             </div>
             <div class="row">
-              <div><div class="row-label" data-i18n="Mic_PttHkLbl">Push-to-Talk:</div><div class="row-sub" id="lblMicPtt">CapsLock</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickMicPtt" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="Mic_PttHkLbl">Push-to-Talk:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickMicPtt"><span id="lblMicPtt">CapsLock</span></button>
             </div>
             <div class="row">
               <div><div class="row-label" data-i18n="Mic_PttInvertChk">Push to reverse</div><div class="row-sub" data-i18n="Mic_PttInvertDesc"></div></div>
@@ -481,10 +484,8 @@
           </div>
           <div class="expander-body">
             <div class="row">
-              <div><div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div><div class="row-sub" id="lblScreenOffHk">Win + Esc</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickScreenOff" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickScreenOff"><span id="lblScreenOffHk">Win + Esc</span></button>
             </div>
           </div>
         </div>
@@ -506,10 +507,8 @@
           </div>
           <div class="expander-body">
             <div class="row">
-              <div><div class="row-label" data-i18n="Popup_PickHotkeyLbl">Phím chọn nhanh popup:</div><div class="row-sub" id="lblPopupPickHk">Ctrl + Alt + P</div></div>
-              <div class="inline-controls">
-                <button class="btn" id="btnPickPopupHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-              </div>
+              <div class="row-label" data-i18n="Popup_PickHotkeyLbl">Phím chọn nhanh popup:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickPopupHk"><span id="lblPopupPickHk">Ctrl + Alt + P</span></button>
             </div>
           </div>
         </div>
@@ -558,10 +557,8 @@
             <button class="btn btn-primary" id="btnOpenLockCenter" data-i18n="LC_Title">Trung tâm Khóa...</button>
           </div>
           <div class="row">
-            <div><div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div><div class="row-sub" id="lblLockCenterHk">Ctrl + Alt + L</div></div>
-            <div class="inline-controls">
-              <button class="btn" id="btnPickLockCenterHk" data-i18n="AOT_ChangeHotkeyBtn">Đổi phím tắt</button>
-            </div>
+            <div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div>
+            <button type="button" class="hotkey-pill-btn" id="btnPickLockCenterHk"><span id="lblLockCenterHk">Ctrl + Alt + L</span></button>
           </div>
           <div class="row">
             <div class="row-label" data-i18n="Opt_LockKB">Khóa bàn phím</div>
@@ -593,6 +590,13 @@
           <div class="row">
             <div class="row-label" data-i18n="Set_IdleLockMins">Thời gian chờ tự khóa (phút):</div>
             <input type="number" id="numIdleMins" min="1" max="1440" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_IdleShowDesktopChk">Show Desktop khi tự động khóa (Idle)</div>
+              <div class="row-sub" data-i18n="Set_IdleShowDesktopDesc">Thu nhỏ các cửa sổ đang mở và khôi phục lại như cũ khi mở khóa</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkIdleShowDesktop" /><span class="slider"></span></label>
           </div>
           <div class="row">
             <div class="row-label" data-i18n="Set_PreventSleepChk">Ngăn máy tính vào chế độ Sleep khi đang khóa</div>
