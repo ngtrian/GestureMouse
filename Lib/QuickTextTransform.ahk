@@ -216,6 +216,7 @@ ShowQuickTextBar() {
     OnMessage(0x0006, OnQTBarActivate)
     OnMessage(0x0200, OnQTBarMouseMove)
     OnMessage(0x0201, OnQTBarLButtonDown)
+    OnMessage(0x02A3, OnQTBarMouseLeave)
 }
 
 RenderQuickTextBarBitmap(scale) {
@@ -397,6 +398,12 @@ OnQTBarMouseMove(wParam, lParam, msg, hwnd) {
     global QT_BarVisible, QT_BarHwnd, QT_HoverIdx, QT_BtnRects
     if (!QT_BarVisible || hwnd != QT_BarHwnd)
         return
+    tme := Buffer(A_PtrSize = 8 ? 24 : 16, 0)
+    NumPut("UInt", tme.Size, tme, 0)
+    NumPut("UInt", 0x00000002, tme, 4) ; TME_LEAVE
+    NumPut("Ptr", QT_BarHwnd, tme, 8)
+    DllCall("TrackMouseEvent", "Ptr", tme.Ptr)
+
     lx := lParam & 0xFFFF
     ly := (lParam >> 16) & 0xFFFF
     hit := HitTestQTBarButton(lx, ly)
@@ -409,6 +416,18 @@ OnQTBarMouseMove(wParam, lParam, msg, hwnd) {
         else
             ToolTip()
     }
+}
+
+OnQTBarMouseLeave(wParam, lParam, msg, hwnd) {
+    global QT_BarVisible, QT_BarHwnd, QT_HoverIdx
+    if (!QT_BarVisible || hwnd != QT_BarHwnd)
+        return
+    if (QT_HoverIdx != 0) {
+        QT_HoverIdx := 0
+        if (RenderQuickTextBarBitmap(A_ScreenDPI / 96.0))
+            PresentQuickTextBarBitmap()
+    }
+    ToolTip()
 }
 
 OnQTBarLButtonDown(wParam, lParam, msg, hwnd) {
@@ -451,6 +470,7 @@ CloseQuickTextBar(*) {
     OnMessage(0x0006, OnQTBarActivate, 0)
     OnMessage(0x0200, OnQTBarMouseMove, 0)
     OnMessage(0x0201, OnQTBarLButtonDown, 0)
+    OnMessage(0x02A3, OnQTBarMouseLeave, 0)
     QT_BarVisible := false
     QT_HoverIdx := 0
     ToolTip()
@@ -685,9 +705,19 @@ OnStickyNoteWebMessage(jsonStr) {
             txt := StrReplace(txt, "\t", "`t")
             SaveStickyNoteText(txt)
         case "copy":
-            txt := LoadStickyNoteText()
-            if (txt != "")
+            txt := JsonGetStr(jsonStr, "text")
+            if (txt != "") {
+                txt := StrReplace(txt, "\r\n", "`r`n")
+                txt := StrReplace(txt, "\n", "`r`n")
+                txt := StrReplace(txt, "\r", "`r")
+                txt := StrReplace(txt, "\t", "`t")
                 A_Clipboard := txt
+                SaveStickyNoteText(txt)
+            } else {
+                savedTxt := LoadStickyNoteText()
+                if (savedTxt != "")
+                    A_Clipboard := savedTxt
+            }
         case "togglePin":
             SN_Pinned := !SN_Pinned
             if (IsObject(SN_Gui))
@@ -696,12 +726,14 @@ OnStickyNoteWebMessage(jsonStr) {
         case "toggleCollapse":
             SN_Collapsed := !SN_Collapsed
             if (IsObject(SN_Gui) && SN_Hwnd) {
-                WinGetPos(, , &cw, &ch, "ahk_id " . SN_Hwnd)
-                if (SN_Collapsed) {
-                    SN_LastExpandedH := Max(120, ch)
-                    WinMove(, , , 34, "ahk_id " . SN_Hwnd)
-                } else {
-                    WinMove(, , , Max(120, SN_LastExpandedH), "ahk_id " . SN_Hwnd)
+                rc := Buffer(16, 0)
+                if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+                    cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+                    ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+                    if (SN_Collapsed)
+                        SN_LastExpandedH := Max(120, ch)
+                    newH := SN_Collapsed ? 34 : Max(120, SN_LastExpandedH)
+                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
                 }
             }
             PushStickyNoteState()
@@ -710,9 +742,13 @@ OnStickyNoteWebMessage(jsonStr) {
                 return
             targetH := Clamp(JsonGetInt(jsonStr, "height", 160), 120, 420)
             SN_LastExpandedH := targetH
-            WinGetPos(, , &cw, &ch, "ahk_id " . SN_Hwnd)
-            if (Abs(ch - targetH) > 2)
-                WinMove(, , , targetH, "ahk_id " . SN_Hwnd)
+            rc := Buffer(16, 0)
+            if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+                cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+                ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+                if (Abs(ch - targetH) > 2)
+                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
+            }
         case "close":
             HideStickyNote()
     }
@@ -1046,7 +1082,7 @@ btnPin.addEventListener("click", () => post({ action: "togglePin" }));
 btnCollapse.addEventListener("click", () => post({ action: "toggleCollapse" }));
 btnClose.addEventListener("click", () => post({ action: "close" }));
 btnCopy.addEventListener("click", () => {
-  post({ action: "copy" });
+  post({ action: "copy", text: serializeNotes() });
   icoCopy.innerHTML = "<polyline points=\"20 6 9 17 4 12\"/>";
   btnCopy.classList.add("active");
   setTimeout(() => {
