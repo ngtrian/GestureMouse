@@ -223,8 +223,10 @@ ShowAudioSwitchOsd(deviceName, success := true) {
     }
 
     scale := A_ScreenDPI / 96.0
-    charW := Round(StrLen(deviceName) * 7.8 * scale)
-    osdW := Max(Round(280 * scale), Min(Round(440 * scale), Round(92 * scale) + charW))
+    measuredW := MeasureAudioOsdTextWidth(deviceName, 10.5 * scale, 1)
+    subMeasuredW := MeasureAudioOsdTextWidth(L("Audio_OsdTitle"), 8.5 * scale, 0)
+    maxTextW := Max(measuredW, subMeasuredW)
+    osdW := Max(Round(280 * scale), Min(Round(540 * scale), Round(86 * scale + maxTextW)))
     osdH := Round(58 * scale)
 
     MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
@@ -246,6 +248,37 @@ ShowAudioSwitchOsd(deviceName, success := true) {
     AudioSwitchOsdVisible := true
 
     SetTimer(AudioSwitchOsdHoldTimer, -1600)
+}
+
+MeasureAudioOsdTextWidth(text, fontSize, isBold := 0) {
+    pBmp := 0, pG := 0, pFamily := 0, pFont := 0, pFormat := 0
+    w := 0.0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", 16, "Int", 16, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBmp)
+    if (!pBmp)
+        return StrLen(text) * 9.0
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &pG)
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFamily)
+    if (pG && pFamily) {
+        DllCall("gdiplus\GdipCreateFont", "Ptr", pFamily, "Float", fontSize, "Int", isBold ? 1 : 0, "Int", 0, "Ptr*", &pFont)
+        DllCall("gdiplus\GdipCreateStringFormat", "Int", 0, "Int", 0, "Ptr*", &pFormat)
+        if (pFont && pFormat) {
+            layoutRc := Buffer(16, 0)
+            NumPut("Float", 0.0, layoutRc, 0), NumPut("Float", 0.0, layoutRc, 4), NumPut("Float", 2000.0, layoutRc, 8), NumPut("Float", 100.0, layoutRc, 12)
+            outRc := Buffer(16, 0)
+            DllCall("gdiplus\GdipMeasureString", "Ptr", pG, "WStr", text, "Int", -1, "Ptr", pFont, "Ptr", layoutRc.Ptr, "Ptr", pFormat, "Ptr", outRc.Ptr, "Int*", 0, "Int*", 0)
+            w := NumGet(outRc, 8, "Float") + 10.0
+        }
+    }
+    if (pFormat)
+        DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", pFormat)
+    if (pFont)
+        DllCall("gdiplus\GdipDeleteFont", "Ptr", pFont)
+    if (pFamily)
+        DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFamily)
+    if (pG)
+        DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pG)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
+    return (w > 0) ? w : (StrLen(text) * 9.0)
 }
 
 TestAudioSwitchOsd(*) {

@@ -563,6 +563,13 @@ InitLanguage() {
     v["SN_CopyBtn"]             := "Sao chép"
     v["SN_ClearBtn"]            := "Xóa"
     v["SN_Copied"]              := "✓ Đã sao chép"
+    v["QT_AddedToNoteTitle"]    := "Đã thêm vào Ghi chú"
+    v["QT_AddedToNoteSub"]      := "Bấm {1} để xem lại"
+    v["SN_PinTip"]              := "Ghim luôn nổi"
+    v["SN_CopyTip"]             := "Sao chép tất cả"
+    v["SN_CollapseTip"]         := "Thu gọn / Mở rộng"
+    v["SN_CloseTip"]            := "Đóng"
+    v["SN_Placeholder"]         := "Nhập ghi chú nhanh tại đây..."
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1133,6 +1140,13 @@ InitLanguage() {
     e["SN_CopyBtn"]             := "Copy"
     e["SN_ClearBtn"]            := "Clear"
     e["SN_Copied"]              := "✓ Copied"
+    e["QT_AddedToNoteTitle"]    := "Added to Notes"
+    e["QT_AddedToNoteSub"]      := "Press {1} to view"
+    e["SN_PinTip"]              := "Pin on top"
+    e["SN_CopyTip"]             := "Copy all"
+    e["SN_CollapseTip"]         := "Collapse / Expand"
+    e["SN_CloseTip"]            := "Close"
+    e["SN_Placeholder"]         := "Write a quick note here..."
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"

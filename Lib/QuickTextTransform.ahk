@@ -1,4 +1,4 @@
-﻿; QuickTextTransform.ahk - Biến đổi chữ nhanh tại chỗ (Floating Icon Bar) & Ghi chú nổi (Sticky Note) (AutoHotkey v2)
+﻿; QuickTextTransform.ahk - Thanh chữ nhanh (GDI+) & Ghi chú nổi hiện đại (WebView2) (AutoHotkey v2)
 #Requires AutoHotkey v2.0
 
 global QuickTextEnabled := 1
@@ -19,18 +19,25 @@ global QT_CapturedText := ""
 global QT_SavedClip := ""
 global QT_TargetHwnd := 0
 
+global QT_OsdGui := ""
+global QT_OsdHwnd := 0
+global QT_OsdBitmap := 0
+global QT_OsdAlpha := 255
+global QT_OsdVisible := false
+global QT_OsdX := 0
+global QT_OsdY := 0
+global QT_OsdW := 0
+global QT_OsdH := 0
+
 global SN_Gui := ""
 global SN_Hwnd := 0
-global SN_HeaderBgCtrl := ""
-global SN_TitleCtrl := ""
-global SN_CopyBtn := ""
-global SN_ClearBtn := ""
-global SN_CollapseBtn := ""
-global SN_CloseBtn := ""
-global SN_EditCtrl := ""
-global SN_Collapsed := false
-global SN_ExpandedH := 300
+global SN_WV := ""
+global SN_WebReady := false
 global SN_IsVisible := false
+global SN_Pinned := false
+global SN_Collapsed := false
+global SN_LastWidth := 340
+global SN_LastExpandedH := 180
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
@@ -150,6 +157,9 @@ TriggerQuickTextTransform() {
     ShowQuickTextBar()
 }
 
+; ========================================================
+; THANH ICON NỔI GDI+ (COMPACT FLOATING ACTION BAR)
+; ========================================================
 ShowQuickTextBar() {
     global QT_BarGui, QT_BarHwnd, QT_BarVisible
     global QT_BarX, QT_BarY, QT_BarW, QT_BarH, QT_BtnRects, QT_HoverIdx
@@ -159,24 +169,24 @@ ShowQuickTextBar() {
         return
 
     scale := A_ScreenDPI / 96.0
-    padX := Round(9 * scale)
-    padY := Round(7 * scale)
-    gap := Round(6 * scale)
-    btnH := Round(40 * scale)
+    padX := Round(7 * scale)
+    padY := Round(6 * scale)
+    gap := Round(5 * scale)
+    btnH := Round(34 * scale)
 
     items := [
-        { key: "1", label: "AA",  w: Round(48 * scale), accent: false, tip: L("QT_TipUpper") },
-        { key: "2", label: "aa",  w: Round(48 * scale), accent: false, tip: L("QT_TipLower") },
-        { key: "3", label: "Aa",  w: Round(48 * scale), accent: false, tip: L("QT_TipTitle") },
-        { key: "4", label: "A.",  w: Round(48 * scale), accent: false, tip: L("QT_TipSentence") },
-        { key: "5", label: "Â→A", w: Round(58 * scale), accent: false, tip: L("QT_TipNoAccent") },
-        { key: "6", label: "✎+",  w: Round(50 * scale), accent: true,  tip: L("QT_TipNote") }
+        { key: "1", label: "AA",  w: Round(38 * scale), accent: false, isNote: false, tip: L("QT_TipUpper") },
+        { key: "2", label: "aa",  w: Round(38 * scale), accent: false, isNote: false, tip: L("QT_TipLower") },
+        { key: "3", label: "Aa",  w: Round(38 * scale), accent: false, isNote: false, tip: L("QT_TipTitle") },
+        { key: "4", label: "A.",  w: Round(38 * scale), accent: false, isNote: false, tip: L("QT_TipSentence") },
+        { key: "5", label: "Â→A", w: Round(46 * scale), accent: false, isNote: false, tip: L("QT_TipNoAccent") },
+        { key: "6", label: "",    w: Round(40 * scale), accent: true,  isNote: true,  tip: L("QT_TipNote") }
     ]
 
     QT_BtnRects := []
     curX := padX
     for idx, it in items {
-        QT_BtnRects.Push({ idx: idx, x: curX, y: padY, w: it.w, h: btnH, key: it.key, label: it.label, accent: it.accent, tip: it.tip })
+        QT_BtnRects.Push({ idx: idx, x: curX, y: padY, w: it.w, h: btnH, key: it.key, label: it.label, accent: it.accent, isNote: it.isNote, tip: it.tip })
         curX += it.w + gap
     }
     barW := curX - gap + padX
@@ -189,7 +199,6 @@ ShowQuickTextBar() {
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     px := Min(Max(mx - (barW // 2), waL + 8), waR - barW - 8)
-    ; Dời xích lên để không che dòng chữ đang chọn
     py := my - barH - Round(30 * scale)
     if (py < waT + 8)
         py := Min(my + Round(24 * scale), waB - barH - 8)
@@ -208,7 +217,7 @@ ShowQuickTextBar() {
     if (!RenderQuickTextBarBitmap(scale))
         return
     PresentQuickTextBarBitmap()
-    DllCall("ShowWindow", "Ptr", QT_BarHwnd, "Int", 5) ; SW_SHOW
+    DllCall("ShowWindow", "Ptr", QT_BarHwnd, "Int", 5)
     DllCall("SetWindowPos", "Ptr", QT_BarHwnd, "Ptr", -1, "Int", px, "Int", py, "Int", barW, "Int", barH, "UInt", 0x0043)
     WinActivate("ahk_id " . QT_BarHwnd)
     QT_BarVisible := true
@@ -243,8 +252,7 @@ RenderQuickTextBarBitmap(scale) {
     DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
     DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
 
-    ; Nền pill GDI+ giống MicMute
-    barPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, 14.0 * scale)
+    barPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, 12.0 * scale)
     if (barPath) {
         pBgBrush := 0
         DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xEC1C1E22, "Ptr*", &pBgBrush)
@@ -270,7 +278,7 @@ RenderQuickTextBarBitmap(scale) {
         numCol := b.accent ? 0xFF93C5FD : 0xFF94A3B8
         lblCol := b.accent ? 0xFF7DD3FC : 0xFFF8FAFC
 
-        bPath := CreateMicRoundedRectPath(b.x, b.y, b.w, b.h, 9.0 * scale)
+        bPath := CreateMicRoundedRectPath(b.x, b.y, b.w, b.h, 8.0 * scale)
         if (bPath) {
             pBBrush := 0
             DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnFill, "Ptr*", &pBBrush)
@@ -287,10 +295,12 @@ RenderQuickTextBarBitmap(scale) {
             DllCall("gdiplus\GdipDeletePath", "Ptr", bPath)
         }
 
-        ; Icon / ký hiệu chính lớn ở giữa nút
-        DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 1.0 * scale, b.w - 4.0 * scale, b.h - 2.0 * scale, 12.2 * scale, 1, lblCol)
-        ; Số nhỏ gọn ở góc trên phải
-        DrawQTCenteredText(pGraphics, b.key, b.x + b.w - 13.0 * scale, b.y + 2.0 * scale, 11.0 * scale, 11.0 * scale, 6.2 * scale, 0, numCol)
+        if (b.isNote) {
+            DrawQTNotePlusVectorIcon(pGraphics, b.x + (b.w - 3.0 * scale) / 2.0, b.y + b.h / 2.0, scale, lblCol)
+        } else {
+            DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 1.0 * scale, b.w - 4.0 * scale, b.h - 2.0 * scale, 11.0 * scale, 1, lblCol)
+        }
+        DrawQTCenteredText(pGraphics, b.key, b.x + b.w - 11.5 * scale, b.y + 1.5 * scale, 10.0 * scale, 10.0 * scale, 5.8 * scale, 0, numCol)
     }
 
     hBitmap := 0
@@ -303,6 +313,34 @@ RenderQuickTextBarBitmap(scale) {
     return true
 }
 
+DrawQTNotePlusVectorIcon(pGraphics, cx, cy, scale, color) {
+    ; Khung trang ghi chú bo góc + dấu cộng ở góc phải dưới
+    w := 12.0 * scale
+    h := 14.0 * scale
+    x := cx - w / 2.0
+    y := cy - h / 2.0
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", color, "Float", 1.5 * scale, "Int", 2, "Ptr*", &pPen)
+    if (pPen) {
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2)
+        DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPen, "Int", 2)
+        pDoc := CreateMicRoundedRectPath(x, y, w, h, 2.2 * scale)
+        if (pDoc) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPen, "Ptr", pDoc)
+            DllCall("gdiplus\GdipDeletePath", "Ptr", pDoc)
+        }
+        ; 2 dòng kẻ ngang trong ghi chú
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x + 3.0 * scale, "Float", y + 4.5 * scale, "Float", x + w - 3.0 * scale, "Float", y + 4.5 * scale)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x + 3.0 * scale, "Float", y + 8.0 * scale, "Float", x + w - 4.5 * scale, "Float", y + 8.0 * scale)
+        ; Dấu + nhỏ bên phải dưới
+        px := x + w + 2.5 * scale
+        py := y + h - 2.0 * scale
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", px - 2.6 * scale, "Float", py, "Float", px + 2.6 * scale, "Float", py)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", px, "Float", py - 2.6 * scale, "Float", px, "Float", py + 2.6 * scale)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    }
+}
+
 DrawQTCenteredText(pGraphics, text, x, y, w, h, fontSize, isBold, argbColor) {
     pFamily := 0, pFont := 0, pFormat := 0, pBrush := 0
     DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFamily)
@@ -311,8 +349,8 @@ DrawQTCenteredText(pGraphics, text, x, y, w, h, fontSize, isBold, argbColor) {
     DllCall("gdiplus\GdipCreateFont", "Ptr", pFamily, "Float", fontSize, "Int", isBold ? 1 : 0, "Int", 0, "Ptr*", &pFont)
     DllCall("gdiplus\GdipCreateStringFormat", "Int", 0, "Int", 0, "Ptr*", &pFormat)
     if (pFormat) {
-        DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFormat, "Int", 1) ; Center
-        DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", pFormat, "Int", 1) ; Middle
+        DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFormat, "Int", 1)
+        DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", pFormat, "Int", 1)
     }
     DllCall("gdiplus\GdipCreateSolidFill", "UInt", argbColor, "Ptr*", &pBrush)
     if (pFont && pFormat && pBrush) {
@@ -514,7 +552,168 @@ QT_RemoveVietnameseDiacritics(str) {
 }
 
 ; ========================================================
-; GHI CHÚ NỔI (PINNED STICKY NOTE)
+; OSD THÔNG BÁO ĐÃ THÊM VÀO GHI CHÚ (GDI+ PILL)
+; ========================================================
+ShowQuickTextOsd(titleText, subText) {
+    global QT_OsdGui, QT_OsdHwnd, QT_OsdAlpha, QT_OsdVisible
+    global QT_OsdX, QT_OsdY, QT_OsdW, QT_OsdH
+
+    if (IsSet(EnsureMicGdip) && !EnsureMicGdip())
+        return
+
+    SetTimer(QTOsdHoldTimer, 0)
+    SetTimer(QTOsdFadeTimer, 0)
+
+    if (!QT_OsdHwnd) {
+        QT_OsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +E0x08000000")
+        QT_OsdHwnd := QT_OsdGui.Hwnd
+    }
+
+    scale := A_ScreenDPI / 96.0
+    osdW := Round(270 * scale)
+    osdH := Round(58 * scale)
+
+    MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
+    osdX := Round(waL + (waR - waL - osdW) / 2)
+    osdY := Round(waB - osdH - 28 * scale)
+
+    QT_OsdW := osdW
+    QT_OsdH := osdH
+    QT_OsdX := osdX
+    QT_OsdY := osdY
+
+    if (!RenderQTOsdBitmap(osdW, osdH, scale, titleText, subText))
+        return
+
+    QT_OsdAlpha := 255
+    PresentQTOsdBitmap(255)
+    DllCall("ShowWindow", "Ptr", QT_OsdHwnd, "Int", 8)
+    DllCall("SetWindowPos", "Ptr", QT_OsdHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
+    QT_OsdVisible := true
+
+    SetTimer(QTOsdHoldTimer, -1800)
+}
+
+RenderQTOsdBitmap(w, h, scale, titleText, subText) {
+    global QT_OsdBitmap
+
+    if (QT_OsdBitmap) {
+        DllCall("DeleteObject", "Ptr", QT_OsdBitmap)
+        QT_OsdBitmap := 0
+    }
+
+    pBitmap := 0, pGraphics := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
+    if (!pBitmap)
+        return false
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
+    if (!pGraphics) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return false
+    }
+
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
+
+    radius := h / 2.0
+    pPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, radius - 1.0)
+    if (pPath) {
+        pBgBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xE81C1E22, "Ptr*", &pBgBrush)
+        if (pBgBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
+        }
+        pBorderPen := 0
+        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x6638BDF8, "Float", 1.2 * scale, "Int", 2, "Ptr*", &pBorderPen)
+        if (pBorderPen) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBorderPen, "Ptr", pPath)
+            DllCall("gdiplus\GdipDeletePen", "Ptr", pBorderPen)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+    }
+
+    badgeSize := 36.0 * scale
+    badgeX := 11.0 * scale
+    badgeY := (h - badgeSize) / 2.0
+    pBadgeBrush := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0x3338BDF8, "Ptr*", &pBadgeBrush)
+    if (pBadgeBrush) {
+        DllCall("gdiplus\GdipFillEllipse", "Ptr", pGraphics, "Ptr", pBadgeBrush, "Float", badgeX, "Float", badgeY, "Float", badgeSize, "Float", badgeSize)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBadgeBrush)
+    }
+    DrawQTNotePlusVectorIcon(pGraphics, badgeX + badgeSize / 2.0 - 1.5 * scale, badgeY + badgeSize / 2.0, scale, 0xFF38BDF8)
+
+    textX := badgeX + badgeSize + 12.0 * scale
+    textW := w - textX - 16.0 * scale
+    DrawMicOsdText(pGraphics, titleText, textX, 9.0 * scale, textW, 22.0 * scale, 10.5 * scale, 1, 0xFFFFFFFF)
+    DrawMicOsdText(pGraphics, subText,   textX, 30.0 * scale, textW, 18.0 * scale, 8.5 * scale,  0, 0xFFB8C0CC)
+
+    hBitmap := 0
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    if (!hBitmap)
+        return false
+    QT_OsdBitmap := hBitmap
+    return true
+}
+
+PresentQTOsdBitmap(alpha := 255) {
+    global QT_OsdHwnd, QT_OsdBitmap, QT_OsdX, QT_OsdY, QT_OsdW, QT_OsdH
+    if (!QT_OsdHwnd || !QT_OsdBitmap)
+        return
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", QT_OsdBitmap, "Ptr")
+
+    ptDst := Buffer(8, 0), NumPut("Int", QT_OsdX, "Int", QT_OsdY, ptDst)
+    sz := Buffer(8, 0), NumPut("Int", QT_OsdW, "Int", QT_OsdH, sz)
+    ptSrc := Buffer(8, 0)
+    blend := Buffer(4, 0)
+    NumPut("UChar", 0, "UChar", 0, "UChar", alpha, "UChar", 1, blend)
+
+    DllCall("UpdateLayeredWindow", "Ptr", QT_OsdHwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+
+    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
+    DllCall("DeleteDC", "Ptr", hdcMem)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+}
+
+QTOsdHoldTimer() {
+    SetTimer(QTOsdFadeTimer, 16)
+}
+
+QTOsdFadeTimer() {
+    global QT_OsdAlpha
+    QT_OsdAlpha -= 24
+    if (QT_OsdAlpha <= 0) {
+        QT_OsdAlpha := 0
+        SetTimer(QTOsdFadeTimer, 0)
+        HideQuickTextOsd()
+    } else {
+        PresentQTOsdBitmap(QT_OsdAlpha)
+    }
+}
+
+HideQuickTextOsd(*) {
+    global QT_OsdHwnd, QT_OsdVisible, QT_OsdBitmap
+    SetTimer(QTOsdHoldTimer, 0)
+    SetTimer(QTOsdFadeTimer, 0)
+    if (QT_OsdHwnd && QT_OsdVisible) {
+        DllCall("ShowWindow", "Ptr", QT_OsdHwnd, "Int", 0)
+        QT_OsdVisible := false
+    }
+    if (QT_OsdBitmap) {
+        DllCall("DeleteObject", "Ptr", QT_OsdBitmap)
+        QT_OsdBitmap := 0
+    }
+}
+
+; ========================================================
+; GHI CHÚ NỔI HIỆN ĐẠI (WEBVIEW2 STICKY NOTE)
 ; ========================================================
 GetStickyNoteFilePath() {
     dir := A_AppData . "\GestureMouse"
@@ -541,201 +740,422 @@ SaveStickyNoteText(txt) {
 }
 
 AppendToStickyNote(txt) {
-    global SN_EditCtrl, SN_IsVisible
-    existing := (SN_IsVisible && IsObject(SN_EditCtrl)) ? SN_EditCtrl.Value : LoadStickyNoteText()
+    global SN_IsVisible, SN_WebReady, SN_WV, StickyNoteHotkey
+    existing := LoadStickyNoteText()
     sep := (existing != "" && SubStr(existing, -1) != "`n") ? "`r`n" : ""
     updated := existing . sep . txt
     SaveStickyNoteText(updated)
-    ShowStickyNote(updated)
+
+    if (SN_IsVisible && SN_WebReady && IsObject(SN_WV))
+        PushStickyNoteState()
+
+    hkTxt := (StickyNoteHotkey != "" && IsSet(FormatHotkeyText)) ? FormatHotkeyText(StickyNoteHotkey) : StickyNoteHotkey
+    ShowQuickTextOsd(L("QT_AddedToNoteTitle"), Format(L("QT_AddedToNoteSub"), hkTxt))
 }
 
 ToggleStickyNote() {
     global QuickTextEnabled, SN_Gui, SN_IsVisible
     if (!QuickTextEnabled)
         return
-    if (SN_IsVisible && IsObject(SN_Gui)) {
+    if (SN_IsVisible && IsObject(SN_Gui))
         HideStickyNote()
-    } else {
+    else
         ShowStickyNote()
-    }
 }
 
-ShowStickyNote(overrideText := "") {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_CollapseBtn, SN_CloseBtn
-    global SN_EditCtrl, SN_Collapsed, SN_ExpandedH, SN_IsVisible
+ShowStickyNote() {
+    global SN_Gui, SN_Hwnd, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_Collapsed, SN_LastWidth, SN_LastExpandedH
 
-    txt := (overrideText != "") ? overrideText : LoadStickyNoteText()
-    if (IsObject(SN_Gui)) {
-        if (overrideText != "" && IsObject(SN_EditCtrl))
-            SN_EditCtrl.Value := txt
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
+
+    if (IsObject(SN_Gui) && SN_Hwnd && DllCall("IsWindow", "Ptr", SN_Hwnd)) {
         if (SN_Collapsed)
-            ToggleStickyNoteCollapse()
+            SN_Collapsed := false
+        if (IsObject(SN_WV))
+            SN_WV.SetVisible(true)
         SN_Gui.Show()
+        WinActivate("ahk_id " . SN_Hwnd)
         SN_IsVisible := true
-        OnMessage(0x0201, OnSNLButtonDown)
-        OnMessage(0x0006, OnSNActivate)
+        if (SN_WebReady)
+            PushStickyNoteState()
+        SetTimer(CheckStickyNoteFocus, 90)
         return
     }
 
-    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
-    bgColor := isDark ? "202020" : "FFFFFF"
-    hdrColor := isDark ? "2B2B2B" : "F3F4F6"
-    pillBtnBg := isDark ? "383838" : "E5E7EB"
-    txtColor := isDark ? "F8FAFC" : "0F172A"
-    mutedColor := isDark ? "CBD5E1" : "475569"
-    borderColor := isDark ? 0x00404040 : 0x00D8D4D0
-
+    SN_WebReady := false
     SN_Collapsed := false
-    g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow", L("SN_Title"))
-    g.BackColor := bgColor
-    g.MarginX := 0
-    g.MarginY := 0
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize260x42", L("SN_Title"))
+    g.BackColor := isDark ? "1E2028" : "FFFFFF"
+    SN_Gui := g
+    SN_Hwnd := g.Hwnd
 
-    initW := 360
-    hdrH := 38
-
-    ; Thanh tiêu đề phong cách Windows 11 (không gắn SS_NOTIFY để không chặn click các nút phía trên)
-    SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
-
-    g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x14 y10 w110 h18 Left Background" . hdrColor, L("SN_ShortTitle"))
-
-    g.SetFont("s8.5 w600 c" . txtColor, "Segoe UI")
-    SN_CopyBtn := g.AddText("x144 y8 w66 h22 Center +0x0200 Background" . pillBtnBg, L("SN_CopyBtn"))
-    SN_CopyBtn.OnEvent("Click", CopyStickyNote)
-    try DllCall("SetWindowRgn", "Ptr", SN_CopyBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 67, "Int", 23, "Int", 6, "Int", 6, "Ptr"), "Int", 1)
-
-    SN_ClearBtn := g.AddText("x216 y8 w50 h22 Center +0x0200 Background" . pillBtnBg, L("SN_ClearBtn"))
-    SN_ClearBtn.OnEvent("Click", ClearStickyNote)
-    try DllCall("SetWindowRgn", "Ptr", SN_ClearBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 51, "Int", 23, "Int", 6, "Int", 6, "Ptr"), "Int", 1)
-
-    g.SetFont("s9 c" . mutedColor, "Segoe UI")
-    SN_CollapseBtn := g.AddText("x284 y7 w28 h24 Center +0x0200 Background" . hdrColor, "─")
-    SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
-
-    SN_CloseBtn := g.AddText("x318 y7 w28 h24 Center +0x0200 Background" . hdrColor, "✕")
-    SN_CloseBtn.OnEvent("Click", (*) => HideStickyNote())
-
-    g.SetFont("s10.5 c" . txtColor, "Segoe UI")
-    SN_EditCtrl := g.AddEdit("x14 y48 w332 h238 Multi WantTab -E0x200 Background" . bgColor, txt)
-    SN_EditCtrl.OnEvent("Change", OnStickyNoteEditChange)
-
-    g.OnEvent("Size", OnStickyNoteResize)
+    g.OnEvent("Size", OnStickyNoteSize)
     g.OnEvent("Close", (*) => HideStickyNote())
     g.OnEvent("Escape", (*) => HideStickyNote())
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    initH := 300
-    SN_ExpandedH := initH
+    initW := SN_LastWidth
+    initH := SN_LastExpandedH
     px := waL + ((waR - waL - initW) // 2)
     py := waT + ((waB - waT - initH) // 2)
     g.Show("x" . px . " y" . py . " w" . initW . " h" . initH)
 
-    ; Bo góc & viền mảnh chuẩn Windows 11
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", borderColor, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
-    SN_Gui := g
-    SN_Hwnd := g.Hwnd
     SN_IsVisible := true
-    OnMessage(0x0201, OnSNLButtonDown)
-    OnMessage(0x0006, OnSNActivate)
+    try {
+        SN_WV := WebView2Host(g, "", OnStickyNoteWebReady, bgArgb)
+        SN_WV.OnMessage := OnStickyNoteWebMessage
+    }
+    SetTimer(CheckStickyNoteFocus, 90)
 }
 
-OnSNLButtonDown(wParam, lParam, msg, hwnd) {
-    global SN_Hwnd, SN_IsVisible
-    if (!SN_IsVisible || !SN_Hwnd)
-        return
-    if (hwnd = SN_Hwnd) {
-        y := (lParam >> 16) & 0xFFFF
-        if (y <= 38)
-            PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+OnStickyNoteWebReady(wv) {
+    wv.NavigateToString(GetStickyNoteHtml())
+}
+
+OnStickyNoteWebMessage(jsonStr) {
+    global SN_Gui, SN_Hwnd, SN_Pinned, SN_Collapsed, SN_LastWidth, SN_LastExpandedH, SN_WebReady
+
+    action := JsonGetStr(jsonStr, "action")
+    switch action {
+        case "ready":
+            SN_WebReady := true
+            PushStickyNoteState()
+        case "drag":
+            if (SN_Hwnd)
+                PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+        case "save":
+            txt := JsonGetStr(jsonStr, "text")
+            SaveStickyNoteText(txt)
+        case "copy":
+            txt := LoadStickyNoteText()
+            if (txt != "")
+                A_Clipboard := txt
+        case "togglePin":
+            SN_Pinned := !SN_Pinned
+            if (IsObject(SN_Gui))
+                SN_Gui.Opt(SN_Pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
+            PushStickyNoteState()
+        case "toggleCollapse":
+            SN_Collapsed := !SN_Collapsed
+            if (IsObject(SN_Gui) && SN_Hwnd) {
+                WinGetPos(, , &cw, &ch, "ahk_id " . SN_Hwnd)
+                if (SN_Collapsed) {
+                    SN_LastExpandedH := Max(120, ch)
+                    WinMove(, , , 42, "ahk_id " . SN_Hwnd)
+                } else {
+                    WinMove(, , , Max(120, SN_LastExpandedH), "ahk_id " . SN_Hwnd)
+                }
+            }
+            PushStickyNoteState()
+        case "autoHeight":
+            if (SN_Collapsed || !SN_Hwnd)
+                return
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 160), 120, 420)
+            SN_LastExpandedH := targetH
+            WinGetPos(, , &cw, &ch, "ahk_id " . SN_Hwnd)
+            if (Abs(ch - targetH) > 2)
+                WinMove(, , , targetH, "ahk_id " . SN_Hwnd)
+        case "close":
+            HideStickyNote()
     }
 }
 
-OnSNActivate(wParam, lParam, msg, hwnd) {
-    global SN_Hwnd, SN_IsVisible
-    if (SN_IsVisible && hwnd = SN_Hwnd && (wParam & 0xFFFF) = 0)
-        SetTimer(HideStickyNote, -10)
+PushStickyNoteState() {
+    global SN_WV, SN_WebReady, SN_Pinned, SN_Collapsed
+    if (!SN_WebReady || !IsObject(SN_WV))
+        return
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    txt := LoadStickyNoteText()
+    payload := '{"type":"state"'
+        . ',"dark":' . (isDark ? "true" : "false")
+        . ',"pinned":' . (SN_Pinned ? "true" : "false")
+        . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
+        . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
+        . ',"placeholder":"' . EscapeJsonStr(L("SN_Placeholder")) . '"'
+        . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
+        . ',"copyTip":"' . EscapeJsonStr(L("SN_CopyTip")) . '"'
+        . ',"collapseTip":"' . EscapeJsonStr(L("SN_CollapseTip")) . '"'
+        . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
+        . ',"text":"' . EscapeJsonStr(txt) . '"'
+        . '}'
+    SN_WV.PostWebMessageAsJson(payload)
 }
 
-OnStickyNoteEditChange(*) {
-    SetTimer(FlushStickyNoteSave, -300)
-}
-
-FlushStickyNoteSave(*) {
-    global SN_EditCtrl
-    if (IsObject(SN_EditCtrl))
-        SaveStickyNoteText(SN_EditCtrl.Value)
-}
-
-OnStickyNoteResize(guiObj, minMax, width, height) {
-    global SN_HeaderBgCtrl, SN_TitleCtrl, SN_CopyBtn, SN_ClearBtn, SN_CollapseBtn, SN_CloseBtn, SN_EditCtrl, SN_Collapsed
+OnStickyNoteSize(guiObj, minMax, width, height) {
+    global SN_WV, SN_LastWidth
     if (minMax = -1)
         return
-    if (IsObject(SN_HeaderBgCtrl))
-        SN_HeaderBgCtrl.Move(0, 0, width, 38)
-    if (IsObject(SN_TitleCtrl))
-        SN_TitleCtrl.Move(14, 10, 110, 18)
-    if (IsObject(SN_CloseBtn))
-        SN_CloseBtn.Move(width - 42, 7, 28, 24)
-    if (IsObject(SN_CollapseBtn))
-        SN_CollapseBtn.Move(width - 76, 7, 28, 24)
-    if (IsObject(SN_ClearBtn))
-        SN_ClearBtn.Move(width - 144, 8, 50, 22)
-    if (IsObject(SN_CopyBtn))
-        SN_CopyBtn.Move(width - 216, 8, 66, 22)
-    if (!SN_Collapsed && IsObject(SN_EditCtrl)) {
-        newW := Max(180, width - 28)
-        newH := Max(80, height - 60)
-        SN_EditCtrl.Move(14, 48, newW, newH)
-    }
+    if (width > 100)
+        SN_LastWidth := width
+    if (IsObject(SN_WV))
+        SN_WV.Resize()
 }
 
-ToggleStickyNoteCollapse(*) {
-    global SN_Gui, SN_EditCtrl, SN_Collapsed, SN_ExpandedH
-    if (!IsObject(SN_Gui))
+CheckStickyNoteFocus() {
+    global SN_IsVisible, SN_Hwnd, SN_Pinned
+    if (!SN_IsVisible || !SN_Hwnd) {
+        SetTimer(CheckStickyNoteFocus, 0)
         return
-    SN_Collapsed := !SN_Collapsed
-    if (SN_Collapsed) {
-        SN_Gui.GetPos(, , &gw, &gh)
-        SN_ExpandedH := gh
-        SN_EditCtrl.Visible := false
-        SN_Gui.Show("h38")
-    } else {
-        SN_EditCtrl.Visible := true
-        SN_Gui.Show("h" . Max(140, SN_ExpandedH))
     }
-}
-
-CopyStickyNote(*) {
-    global SN_EditCtrl
-    if (IsObject(SN_EditCtrl) && SN_EditCtrl.Value != "") {
-        A_Clipboard := SN_EditCtrl.Value
-        ToolTip(L("SN_Copied"))
-        SetTimer(() => ToolTip(), -1000)
-    }
-}
-
-ClearStickyNote(*) {
-    global SN_EditCtrl
-    if (IsObject(SN_EditCtrl)) {
-        SN_EditCtrl.Value := ""
-        SaveStickyNoteText("")
-    }
+    if (SN_Pinned)
+        return
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (fg != SN_Hwnd && !DllCall("IsChild", "Ptr", SN_Hwnd, "Ptr", fg))
+        HideStickyNote()
 }
 
 HideStickyNote(*) {
-    global SN_Gui, SN_IsVisible
-    OnMessage(0x0201, OnSNLButtonDown, 0)
-    OnMessage(0x0006, OnSNActivate, 0)
-    FlushStickyNoteSave()
+    global SN_Gui, SN_WV, SN_IsVisible
+    SetTimer(CheckStickyNoteFocus, 0)
+    if (IsObject(SN_WV))
+        SN_WV.SetVisible(false)
     if (IsObject(SN_Gui))
         SN_Gui.Hide()
     SN_IsVisible := false
 }
 
 CleanupQuickTextTransform(*) {
+    global SN_Gui, SN_WV, QT_OsdGui, QT_OsdHwnd
     CloseQuickTextBar()
-    FlushStickyNoteSave()
+    HideQuickTextOsd()
+    if (IsObject(QT_OsdGui)) {
+        try QT_OsdGui.Destroy()
+        QT_OsdGui := ""
+    }
+    QT_OsdHwnd := 0
+    SetTimer(CheckStickyNoteFocus, 0)
+    if (IsObject(SN_WV)) {
+        try SN_WV.Dispose()
+        SN_WV := ""
+    }
+    if (IsObject(SN_Gui)) {
+        try SN_Gui.Destroy()
+        SN_Gui := ""
+    }
+}
+
+GetStickyNoteHtml() {
+    return '
+(
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+:root {
+  --bg: #ffffff;
+  --hdr: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --hover: rgba(15, 23, 42, 0.07);
+  --accent: #2563eb;
+  --accent-bg: rgba(37, 99, 235, 0.12);
+  --scroll: rgba(100, 116, 139, 0.35);
+}
+[data-theme="dark"] {
+  --bg: #1e2028;
+  --hdr: #252832;
+  --border: #2e323f;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --hover: rgba(255, 255, 255, 0.08);
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.16);
+  --scroll: rgba(148, 163, 184, 0.35);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.hdr {
+  height: 42px;
+  min-height: 42px;
+  background: var(--hdr);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+  cursor: grab;
+}
+.hdr.collapsed { border-bottom: none; }
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.1px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn.active { background: var(--accent-bg); color: var(--accent); }
+.icon-btn.close:hover { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+.icon-btn svg { width: 15px; height: 15px; }
+.body {
+  flex: 1;
+  padding: 10px 12px 12px 14px;
+  display: flex;
+  min-height: 0;
+}
+.body.hidden { display: none; }
+textarea {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-y: hidden;
+  user-select: text;
+}
+textarea.scrollable { overflow-y: auto; }
+textarea::placeholder { color: var(--muted); opacity: 0.7; }
+textarea::-webkit-scrollbar { width: 5px; }
+textarea::-webkit-scrollbar-track { background: transparent; }
+textarea::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="hdr" id="hdr">
+    <span class="title" id="lblTitle">Notes</span>
+    <div class="actions">
+      <button class="icon-btn" id="btnPin" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      </button>
+      <button class="icon-btn" id="btnCopy" type="button">
+        <svg id="icoCopy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <button class="icon-btn" id="btnCollapse" type="button">
+        <svg id="icoCollapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </button>
+      <button class="icon-btn close" id="btnClose" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="body" id="bodyWrap">
+    <textarea id="txtNote" spellcheck="false"></textarea>
+  </div>
+</div>
+<script>
+const post = (obj) => window.chrome?.webview?.postMessage(JSON.stringify(obj));
+const txt = document.getElementById("txtNote");
+const hdr = document.getElementById("hdr");
+const bodyWrap = document.getElementById("bodyWrap");
+const btnPin = document.getElementById("btnPin");
+const btnCopy = document.getElementById("btnCopy");
+const btnCollapse = document.getElementById("btnCollapse");
+const btnClose = document.getElementById("btnClose");
+const icoCollapse = document.getElementById("icoCollapse");
+const icoCopy = document.getElementById("icoCopy");
+
+let saveTimer = null;
+let isCollapsed = false;
+const MAX_CONTENT_H = 356;
+const MIN_WIN_H = 132;
+
+function syncAutoHeight() {
+  if (isCollapsed) return;
+  const prevScroll = txt.scrollTop;
+  txt.style.height = "auto";
+  const sh = txt.scrollHeight;
+  const needScroll = sh > MAX_CONTENT_H;
+  txt.classList.toggle("scrollable", needScroll);
+  txt.style.height = "100%";
+  txt.scrollTop = prevScroll;
+  const desiredWinH = Math.max(MIN_WIN_H, Math.min(420, 42 + 24 + sh));
+  post({ action: "autoHeight", height: desiredWinH });
+}
+
+hdr.addEventListener("mousedown", (e) => {
+  if (e.target.closest(".icon-btn")) return;
+  post({ action: "drag" });
+});
+
+txt.addEventListener("input", () => {
+  syncAutoHeight();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => post({ action: "save", text: txt.value }), 220);
+});
+
+btnPin.addEventListener("click", () => post({ action: "togglePin" }));
+btnCollapse.addEventListener("click", () => post({ action: "toggleCollapse" }));
+btnClose.addEventListener("click", () => post({ action: "close" }));
+btnCopy.addEventListener("click", () => {
+  post({ action: "copy" });
+  icoCopy.innerHTML = "<polyline points=\"20 6 9 17 4 12\"/>";
+  btnCopy.classList.add("active");
+  setTimeout(() => {
+    icoCopy.innerHTML = "<rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\" ry=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/>";
+    btnCopy.classList.remove("active");
+  }, 1100);
+});
+
+window.chrome?.webview?.addEventListener("message", (e) => {
+  let msg = e.data;
+  if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
+  if (!msg || msg.type !== "state") return;
+  document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
+  document.getElementById("lblTitle").textContent = msg.title || "Notes";
+  txt.placeholder = msg.placeholder || "";
+  btnPin.title = msg.pinTip || "";
+  btnCopy.title = msg.copyTip || "";
+  btnCollapse.title = msg.collapseTip || "";
+  btnClose.title = msg.closeTip || "";
+  btnPin.classList.toggle("active", !!msg.pinned);
+  isCollapsed = !!msg.collapsed;
+  hdr.classList.toggle("collapsed", isCollapsed);
+  bodyWrap.classList.toggle("hidden", isCollapsed);
+  icoCollapse.innerHTML = isCollapsed
+    ? "<polyline points=\"6 9 12 15 18 9\"/>"
+    : "<polyline points=\"18 15 12 9 6 15\"/>";
+  if (typeof msg.text === "string" && txt.value !== msg.text) {
+    txt.value = msg.text;
+  }
+  if (!isCollapsed) {
+    requestAnimationFrame(syncAutoHeight);
+  }
+});
+
+post({ action: "ready" });
+</script>
+</body>
+</html>
+)'
 }
