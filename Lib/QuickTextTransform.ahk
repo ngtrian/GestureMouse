@@ -728,9 +728,8 @@ SaveStickyNoteText(txt) {
 
 AppendToStickyNote(txt) {
     global SN_IsVisible, SN_WebReady, SN_WV, StickyNoteHotkey
-    existing := LoadStickyNoteText()
-    sep := (existing != "" && SubStr(existing, -1) != "`n") ? "`r`n" : ""
-    updated := existing . sep . txt
+    existing := Trim(LoadStickyNoteText(), " `t`r`n")
+    updated := (existing != "") ? (existing . "`r`n──────────`r`n" . txt) : txt
     SaveStickyNoteText(updated)
 
     if (SN_IsVisible && SN_WebReady && IsObject(SN_WV))
@@ -772,7 +771,7 @@ ShowStickyNote() {
 
     SN_WebReady := false
     SN_Collapsed := false
-    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize260x42", L("SN_Title"))
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize260x34", L("SN_Title"))
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
@@ -811,9 +810,15 @@ OnStickyNoteWebMessage(jsonStr) {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
-        case "drag":
-            if (SN_Hwnd)
-                PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+        case "moveBy":
+            if (SN_Hwnd) {
+                dx := JsonGetInt(jsonStr, "dx", 0)
+                dy := JsonGetInt(jsonStr, "dy", 0)
+                if (dx != 0 || dy != 0) {
+                    WinGetPos(&wx, &wy, , , "ahk_id " . SN_Hwnd)
+                    WinMove(wx + dx, wy + dy, , , "ahk_id " . SN_Hwnd)
+                }
+            }
         case "save":
             txt := JsonGetStr(jsonStr, "text")
             txt := StrReplace(txt, "\r\n", "`r`n")
@@ -836,7 +841,7 @@ OnStickyNoteWebMessage(jsonStr) {
                 WinGetPos(, , &cw, &ch, "ahk_id " . SN_Hwnd)
                 if (SN_Collapsed) {
                     SN_LastExpandedH := Max(120, ch)
-                    WinMove(, , , 42, "ahk_id " . SN_Hwnd)
+                    WinMove(, , , 34, "ahk_id " . SN_Hwnd)
                 } else {
                     WinMove(, , , Max(120, SN_LastExpandedH), "ahk_id " . SN_Hwnd)
                 }
@@ -974,33 +979,36 @@ html, body {
   height: 100%;
 }
 .hdr {
-  height: 42px;
-  min-height: 42px;
+  height: 34px;
+  min-height: 34px;
   background: var(--hdr);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px 0 14px;
+  padding: 0 8px 0 12px;
   cursor: grab;
 }
 .hdr.collapsed { border-bottom: none; }
 .title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   color: var(--text);
   letter-spacing: -0.1px;
+  display: flex;
+  align-items: center;
 }
 .actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 .icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   display: inline-flex;
@@ -1012,10 +1020,10 @@ html, body {
 .icon-btn:hover { background: var(--hover); color: var(--text); }
 .icon-btn.active { background: var(--accent-bg); color: var(--accent); }
 .icon-btn.close:hover { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
-.icon-btn svg { width: 15px; height: 15px; }
+.icon-btn svg { width: 13.5px; height: 13.5px; display: block; }
 .body {
   flex: 1;
-  padding: 10px 12px 12px 14px;
+  padding: 8px 10px 10px 12px;
   display: flex;
   min-height: 0;
 }
@@ -1029,8 +1037,8 @@ textarea {
   background: transparent;
   color: var(--text);
   font-family: inherit;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.45;
   overflow-y: hidden;
   user-select: text;
 }
@@ -1078,8 +1086,8 @@ const icoCopy = document.getElementById("icoCopy");
 
 let saveTimer = null;
 let isCollapsed = false;
-const MAX_CONTENT_H = 356;
-const MIN_WIN_H = 132;
+const MAX_CONTENT_H = 340;
+const MIN_WIN_H = 120;
 
 function syncAutoHeight() {
   if (isCollapsed) return;
@@ -1090,13 +1098,35 @@ function syncAutoHeight() {
   txt.classList.toggle("scrollable", needScroll);
   txt.style.height = "100%";
   txt.scrollTop = prevScroll;
-  const desiredWinH = Math.max(MIN_WIN_H, Math.min(420, 42 + 24 + sh));
+  const desiredWinH = Math.max(MIN_WIN_H, Math.min(400, 34 + 18 + sh));
   post({ action: "autoHeight", height: desiredWinH });
 }
 
+let dragState = null;
 hdr.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || e.target.closest(".icon-btn")) return;
+  dragState = { lastX: e.screenX, lastY: e.screenY, moved: false };
+  hdr.style.cursor = "grabbing";
+});
+window.addEventListener("mousemove", (e) => {
+  if (!dragState) return;
+  const dx = e.screenX - dragState.lastX;
+  const dy = e.screenY - dragState.lastY;
+  if (!dragState.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+  dragState.moved = true;
+  dragState.lastX = e.screenX;
+  dragState.lastY = e.screenY;
+  if (dx !== 0 || dy !== 0) post({ action: "moveBy", dx, dy });
+});
+window.addEventListener("mouseup", () => {
+  if (dragState) {
+    dragState = null;
+    hdr.style.cursor = "grab";
+  }
+});
+hdr.addEventListener("dblclick", (e) => {
   if (e.target.closest(".icon-btn")) return;
-  post({ action: "drag" });
+  post({ action: "toggleCollapse" });
 });
 
 txt.addEventListener("input", () => {
