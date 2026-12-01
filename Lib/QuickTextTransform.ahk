@@ -165,12 +165,12 @@ ShowQuickTextBar() {
     btnH := Round(40 * scale)
 
     items := [
-        { key: "1", label: "AA",  w: Round(42 * scale), accent: false, tip: L("QT_TipUpper") },
-        { key: "2", label: "aa",  w: Round(42 * scale), accent: false, tip: L("QT_TipLower") },
-        { key: "3", label: "Aa",  w: Round(42 * scale), accent: false, tip: L("QT_TipTitle") },
-        { key: "4", label: "A.",  w: Round(42 * scale), accent: false, tip: L("QT_TipSentence") },
-        { key: "5", label: "Â→A", w: Round(50 * scale), accent: false, tip: L("QT_TipNoAccent") },
-        { key: "6", label: "✎+",  w: Round(46 * scale), accent: true,  tip: L("QT_TipNote") }
+        { key: "1", label: "AA",  w: Round(48 * scale), accent: false, tip: L("QT_TipUpper") },
+        { key: "2", label: "aa",  w: Round(48 * scale), accent: false, tip: L("QT_TipLower") },
+        { key: "3", label: "Aa",  w: Round(48 * scale), accent: false, tip: L("QT_TipTitle") },
+        { key: "4", label: "A.",  w: Round(48 * scale), accent: false, tip: L("QT_TipSentence") },
+        { key: "5", label: "Â→A", w: Round(58 * scale), accent: false, tip: L("QT_TipNoAccent") },
+        { key: "6", label: "✎+",  w: Round(50 * scale), accent: true,  tip: L("QT_TipNote") }
     ]
 
     QT_BtnRects := []
@@ -287,10 +287,10 @@ RenderQuickTextBarBitmap(scale) {
             DllCall("gdiplus\GdipDeletePath", "Ptr", bPath)
         }
 
-        ; Số nhỏ bên trên ở mỗi nút
-        DrawQTCenteredText(pGraphics, b.key, b.x, b.y + 2.0 * scale, b.w, 12.0 * scale, 6.8 * scale, 0, numCol)
-        ; Icon / ký hiệu chính
-        DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 13.0 * scale, b.w, 24.0 * scale, 9.8 * scale, 1, lblCol)
+        ; Icon / ký hiệu chính lớn ở giữa nút
+        DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 1.0 * scale, b.w - 4.0 * scale, b.h - 2.0 * scale, 12.2 * scale, 1, lblCol)
+        ; Số nhỏ gọn ở góc trên phải
+        DrawQTCenteredText(pGraphics, b.key, b.x + b.w - 13.0 * scale, b.y + 2.0 * scale, 11.0 * scale, 11.0 * scale, 6.2 * scale, 0, numCol)
     }
 
     hBitmap := 0
