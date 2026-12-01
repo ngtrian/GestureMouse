@@ -19,16 +19,6 @@ global QT_CapturedText := ""
 global QT_SavedClip := ""
 global QT_TargetHwnd := 0
 
-global QT_OsdGui := ""
-global QT_OsdHwnd := 0
-global QT_OsdBitmap := 0
-global QT_OsdAlpha := 255
-global QT_OsdVisible := false
-global QT_OsdX := 0
-global QT_OsdY := 0
-global QT_OsdW := 0
-global QT_OsdH := 0
-
 global SN_Gui := ""
 global SN_Hwnd := 0
 global SN_WV := ""
@@ -555,148 +545,12 @@ QT_RemoveVietnameseDiacritics(str) {
 ; OSD THÔNG BÁO ĐÃ THÊM VÀO GHI CHÚ (GDI+ PILL)
 ; ========================================================
 ShowQuickTextOsd(msgText) {
-    global QT_OsdGui, QT_OsdHwnd, QT_OsdAlpha, QT_OsdVisible
-    global QT_OsdX, QT_OsdY, QT_OsdW, QT_OsdH
-
-    if (IsSet(EnsureMicGdip) && !EnsureMicGdip())
+    if (IsSet(ShowToastBanner)) {
+        ShowToastBanner(msgText, 1800)
         return
-
-    SetTimer(QTOsdHoldTimer, 0)
-    SetTimer(QTOsdFadeTimer, 0)
-
-    if (!QT_OsdHwnd) {
-        QT_OsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +E0x08000000")
-        QT_OsdHwnd := QT_OsdGui.Hwnd
     }
-
-    scale := A_ScreenDPI / 96.0
-    txtW := IsSet(MeasureAudioOsdTextWidth) ? MeasureAudioOsdTextWidth(msgText, 9.5 * scale, 1) : (StrLen(msgText) * 8.0 * scale)
-    osdW := Max(Round(210 * scale), Min(Round(440 * scale), Round(txtW + 36 * scale)))
-    osdH := Round(36 * scale)
-
-    MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
-    osdX := Round(waL + (waR - waL - osdW) / 2)
-    osdY := Round(waB - osdH - 28 * scale)
-
-    QT_OsdW := osdW
-    QT_OsdH := osdH
-    QT_OsdX := osdX
-    QT_OsdY := osdY
-
-    if (!RenderQTOsdBitmap(osdW, osdH, scale, msgText))
-        return
-
-    QT_OsdAlpha := 255
-    PresentQTOsdBitmap(255)
-    DllCall("ShowWindow", "Ptr", QT_OsdHwnd, "Int", 8)
-    DllCall("SetWindowPos", "Ptr", QT_OsdHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
-    QT_OsdVisible := true
-
-    SetTimer(QTOsdHoldTimer, -1600)
-}
-
-RenderQTOsdBitmap(w, h, scale, msgText) {
-    global QT_OsdBitmap
-
-    if (QT_OsdBitmap) {
-        DllCall("DeleteObject", "Ptr", QT_OsdBitmap)
-        QT_OsdBitmap := 0
-    }
-
-    pBitmap := 0, pGraphics := 0
-    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
-    if (!pBitmap)
-        return false
-    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
-    if (!pGraphics) {
-        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
-        return false
-    }
-
-    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
-    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
-    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
-    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
-
-    radius := h / 2.0
-    pPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, radius - 1.0)
-    if (pPath) {
-        pBgBrush := 0
-        DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xEA181A1F, "Ptr*", &pBgBrush)
-        if (pBgBrush) {
-            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pPath)
-            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
-        }
-        pBorderPen := 0
-        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x5538BDF8, "Float", 1.1 * scale, "Int", 2, "Ptr*", &pBorderPen)
-        if (pBorderPen) {
-            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBorderPen, "Ptr", pPath)
-            DllCall("gdiplus\GdipDeletePen", "Ptr", pBorderPen)
-        }
-        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
-    }
-
-    DrawQTCenteredText(pGraphics, msgText, 12.0 * scale, 0.0, w - 24.0 * scale, h, 9.5 * scale, 1, 0xFFF1F5F9)
-
-    hBitmap := 0
-    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
-    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
-    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
-    if (!hBitmap)
-        return false
-    QT_OsdBitmap := hBitmap
-    return true
-}
-
-PresentQTOsdBitmap(alpha := 255) {
-    global QT_OsdHwnd, QT_OsdBitmap, QT_OsdX, QT_OsdY, QT_OsdW, QT_OsdH
-    if (!QT_OsdHwnd || !QT_OsdBitmap)
-        return
-    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
-    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
-    oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", QT_OsdBitmap, "Ptr")
-
-    ptDst := Buffer(8, 0), NumPut("Int", QT_OsdX, "Int", QT_OsdY, ptDst)
-    sz := Buffer(8, 0), NumPut("Int", QT_OsdW, "Int", QT_OsdH, sz)
-    ptSrc := Buffer(8, 0)
-    blend := Buffer(4, 0)
-    NumPut("UChar", 0, "UChar", 0, "UChar", alpha, "UChar", 1, blend)
-
-    DllCall("UpdateLayeredWindow", "Ptr", QT_OsdHwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
-
-    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
-    DllCall("DeleteDC", "Ptr", hdcMem)
-    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
-}
-
-QTOsdHoldTimer() {
-    SetTimer(QTOsdFadeTimer, 16)
-}
-
-QTOsdFadeTimer() {
-    global QT_OsdAlpha
-    QT_OsdAlpha -= 24
-    if (QT_OsdAlpha <= 0) {
-        QT_OsdAlpha := 0
-        SetTimer(QTOsdFadeTimer, 0)
-        HideQuickTextOsd()
-    } else {
-        PresentQTOsdBitmap(QT_OsdAlpha)
-    }
-}
-
-HideQuickTextOsd(*) {
-    global QT_OsdHwnd, QT_OsdVisible, QT_OsdBitmap
-    SetTimer(QTOsdHoldTimer, 0)
-    SetTimer(QTOsdFadeTimer, 0)
-    if (QT_OsdHwnd && QT_OsdVisible) {
-        DllCall("ShowWindow", "Ptr", QT_OsdHwnd, "Int", 0)
-        QT_OsdVisible := false
-    }
-    if (QT_OsdBitmap) {
-        DllCall("DeleteObject", "Ptr", QT_OsdBitmap)
-        QT_OsdBitmap := 0
-    }
+    ToolTip(msgText)
+    SetTimer(() => ToolTip(), -1500)
 }
 
 ; ========================================================
@@ -915,14 +769,8 @@ HideStickyNote(*) {
 }
 
 CleanupQuickTextTransform(*) {
-    global SN_Gui, SN_WV, QT_OsdGui, QT_OsdHwnd
+    global SN_Gui, SN_WV
     CloseQuickTextBar()
-    HideQuickTextOsd()
-    if (IsObject(QT_OsdGui)) {
-        try QT_OsdGui.Destroy()
-        QT_OsdGui := ""
-    }
-    QT_OsdHwnd := 0
     SetTimer(CheckStickyNoteFocus, 0)
     if (IsObject(SN_WV)) {
         try SN_WV.Dispose()
