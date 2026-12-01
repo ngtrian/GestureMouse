@@ -259,14 +259,14 @@ MeasureAudioOsdTextWidth(text, fontSize, isBold := 0) {
     DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &pG)
     DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFamily)
     if (pG && pFamily) {
-        DllCall("gdiplus\GdipCreateFont", "Ptr", pFamily, "Float", fontSize, "Int", isBold ? 1 : 0, "Int", 0, "Ptr*", &pFont)
-        DllCall("gdiplus\GdipCreateStringFormat", "Int", 0, "Int", 0, "Ptr*", &pFormat)
+        DllCall("gdiplus\GdipCreateFont", "Ptr", pFamily, "Float", fontSize, "Int", isBold ? 1 : 0, "Int", 3, "Ptr*", &pFont)
+        DllCall("gdiplus\GdipCreateStringFormat", "Int", 0x1000, "UShort", 0, "Ptr*", &pFormat)
         if (pFont && pFormat) {
             layoutRc := Buffer(16, 0)
             NumPut("Float", 0.0, layoutRc, 0), NumPut("Float", 0.0, layoutRc, 4), NumPut("Float", 2000.0, layoutRc, 8), NumPut("Float", 100.0, layoutRc, 12)
             outRc := Buffer(16, 0)
             DllCall("gdiplus\GdipMeasureString", "Ptr", pG, "WStr", text, "Int", -1, "Ptr", pFont, "Ptr", layoutRc.Ptr, "Ptr", pFormat, "Ptr", outRc.Ptr, "Int*", 0, "Int*", 0)
-            w := NumGet(outRc, 8, "Float") + 10.0
+            w := NumGet(outRc, 8, "Float") + 16.0
         }
     }
     if (pFormat)

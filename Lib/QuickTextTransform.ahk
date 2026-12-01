@@ -172,7 +172,7 @@ ShowQuickTextBar() {
     padX := Round(7 * scale)
     padY := Round(6 * scale)
     gap := Round(5 * scale)
-    btnH := Round(34 * scale)
+    btnH := Round(38 * scale)
 
     items := [
         { key: "1", label: "AA",  w: Round(38 * scale), accent: false, isNote: false, tip: L("QT_TipUpper") },
@@ -275,7 +275,7 @@ RenderQuickTextBarBitmap(scale) {
             ? (isHover ? 0x6638BDF8 : 0x3838BDF8)
             : (isHover ? 0x44FFFFFF : 0x1EFFFFFF)
         btnBorder := b.accent ? 0x7738BDF8 : (isHover ? 0x55FFFFFF : 0x22FFFFFF)
-        numCol := b.accent ? 0xFF93C5FD : 0xFF94A3B8
+        numCol := b.accent ? 0xFFBAE6FD : 0xFFE2E8F0
         lblCol := b.accent ? 0xFF7DD3FC : 0xFFF8FAFC
 
         bPath := CreateMicRoundedRectPath(b.x, b.y, b.w, b.h, 8.0 * scale)
@@ -296,11 +296,11 @@ RenderQuickTextBarBitmap(scale) {
         }
 
         if (b.isNote) {
-            DrawQTNotePlusVectorIcon(pGraphics, b.x + (b.w - 3.0 * scale) / 2.0, b.y + b.h / 2.0, scale, lblCol)
+            DrawQTNotePlusVectorIcon(pGraphics, b.x + (b.w - 4.0 * scale) / 2.0, b.y + (b.h + 4.0 * scale) / 2.0, scale, lblCol)
         } else {
-            DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 1.0 * scale, b.w - 4.0 * scale, b.h - 2.0 * scale, 11.0 * scale, 1, lblCol)
+            DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 5.0 * scale, b.w - 4.0 * scale, b.h - 6.0 * scale, 10.8 * scale, 1, lblCol)
         }
-        DrawQTCenteredText(pGraphics, b.key, b.x + b.w - 11.5 * scale, b.y + 1.5 * scale, 10.0 * scale, 10.0 * scale, 5.8 * scale, 0, numCol)
+        DrawQTCenteredText(pGraphics, b.key, b.x + b.w - 13.0 * scale, b.y + 1.0 * scale, 12.0 * scale, 12.0 * scale, 7.6 * scale, 1, numCol)
     }
 
     hBitmap := 0
@@ -554,7 +554,7 @@ QT_RemoveVietnameseDiacritics(str) {
 ; ========================================================
 ; OSD THÔNG BÁO ĐÃ THÊM VÀO GHI CHÚ (GDI+ PILL)
 ; ========================================================
-ShowQuickTextOsd(titleText, subText) {
+ShowQuickTextOsd(msgText) {
     global QT_OsdGui, QT_OsdHwnd, QT_OsdAlpha, QT_OsdVisible
     global QT_OsdX, QT_OsdY, QT_OsdW, QT_OsdH
 
@@ -570,8 +570,9 @@ ShowQuickTextOsd(titleText, subText) {
     }
 
     scale := A_ScreenDPI / 96.0
-    osdW := Round(270 * scale)
-    osdH := Round(58 * scale)
+    txtW := IsSet(MeasureAudioOsdTextWidth) ? MeasureAudioOsdTextWidth(msgText, 9.5 * scale, 1) : (StrLen(msgText) * 8.0 * scale)
+    osdW := Max(Round(210 * scale), Min(Round(440 * scale), Round(txtW + 36 * scale)))
+    osdH := Round(36 * scale)
 
     MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
     osdX := Round(waL + (waR - waL - osdW) / 2)
@@ -582,7 +583,7 @@ ShowQuickTextOsd(titleText, subText) {
     QT_OsdX := osdX
     QT_OsdY := osdY
 
-    if (!RenderQTOsdBitmap(osdW, osdH, scale, titleText, subText))
+    if (!RenderQTOsdBitmap(osdW, osdH, scale, msgText))
         return
 
     QT_OsdAlpha := 255
@@ -591,10 +592,10 @@ ShowQuickTextOsd(titleText, subText) {
     DllCall("SetWindowPos", "Ptr", QT_OsdHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
     QT_OsdVisible := true
 
-    SetTimer(QTOsdHoldTimer, -1800)
+    SetTimer(QTOsdHoldTimer, -1600)
 }
 
-RenderQTOsdBitmap(w, h, scale, titleText, subText) {
+RenderQTOsdBitmap(w, h, scale, msgText) {
     global QT_OsdBitmap
 
     if (QT_OsdBitmap) {
@@ -621,13 +622,13 @@ RenderQTOsdBitmap(w, h, scale, titleText, subText) {
     pPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, radius - 1.0)
     if (pPath) {
         pBgBrush := 0
-        DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xE81C1E22, "Ptr*", &pBgBrush)
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xEA181A1F, "Ptr*", &pBgBrush)
         if (pBgBrush) {
             DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pPath)
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
         }
         pBorderPen := 0
-        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x6638BDF8, "Float", 1.2 * scale, "Int", 2, "Ptr*", &pBorderPen)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x5538BDF8, "Float", 1.1 * scale, "Int", 2, "Ptr*", &pBorderPen)
         if (pBorderPen) {
             DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBorderPen, "Ptr", pPath)
             DllCall("gdiplus\GdipDeletePen", "Ptr", pBorderPen)
@@ -635,21 +636,7 @@ RenderQTOsdBitmap(w, h, scale, titleText, subText) {
         DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
     }
 
-    badgeSize := 36.0 * scale
-    badgeX := 11.0 * scale
-    badgeY := (h - badgeSize) / 2.0
-    pBadgeBrush := 0
-    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0x3338BDF8, "Ptr*", &pBadgeBrush)
-    if (pBadgeBrush) {
-        DllCall("gdiplus\GdipFillEllipse", "Ptr", pGraphics, "Ptr", pBadgeBrush, "Float", badgeX, "Float", badgeY, "Float", badgeSize, "Float", badgeSize)
-        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBadgeBrush)
-    }
-    DrawQTNotePlusVectorIcon(pGraphics, badgeX + badgeSize / 2.0 - 1.5 * scale, badgeY + badgeSize / 2.0, scale, 0xFF38BDF8)
-
-    textX := badgeX + badgeSize + 12.0 * scale
-    textW := w - textX - 16.0 * scale
-    DrawMicOsdText(pGraphics, titleText, textX, 9.0 * scale, textW, 22.0 * scale, 10.5 * scale, 1, 0xFFFFFFFF)
-    DrawMicOsdText(pGraphics, subText,   textX, 30.0 * scale, textW, 18.0 * scale, 8.5 * scale,  0, 0xFFB8C0CC)
+    DrawQTCenteredText(pGraphics, msgText, 12.0 * scale, 0.0, w - 24.0 * scale, h, 9.5 * scale, 1, 0xFFF1F5F9)
 
     hBitmap := 0
     DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
@@ -750,7 +737,7 @@ AppendToStickyNote(txt) {
         PushStickyNoteState()
 
     hkTxt := (StickyNoteHotkey != "" && IsSet(FormatHotkeyText)) ? FormatHotkeyText(StickyNoteHotkey) : StickyNoteHotkey
-    ShowQuickTextOsd(L("QT_AddedToNoteTitle"), Format(L("QT_AddedToNoteSub"), hkTxt))
+    ShowQuickTextOsd(Format(L("QT_AddedToNoteTitle"), hkTxt))
 }
 
 ToggleStickyNote() {
@@ -829,6 +816,10 @@ OnStickyNoteWebMessage(jsonStr) {
                 PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
         case "save":
             txt := JsonGetStr(jsonStr, "text")
+            txt := StrReplace(txt, "\r\n", "`r`n")
+            txt := StrReplace(txt, "\n", "`r`n")
+            txt := StrReplace(txt, "\r", "`r")
+            txt := StrReplace(txt, "\t", "`t")
             SaveStickyNoteText(txt)
         case "copy":
             txt := LoadStickyNoteText()
@@ -1074,7 +1065,7 @@ textarea::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 99
   </div>
 </div>
 <script>
-const post = (obj) => window.chrome?.webview?.postMessage(JSON.stringify(obj));
+const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const txt = document.getElementById("txtNote");
 const hdr = document.getElementById("hdr");
 const bodyWrap = document.getElementById("bodyWrap");
