@@ -374,6 +374,9 @@ OnSettingsWebMessage(jsonStr) {
         case "refreshAudioDevices":
             PushSettingsState("", false, true)
 
+        case "testAudioOsd":
+            TestAudioSwitchOsd()
+
         case "setAutoStart":
             val := JsonGetBool(jsonStr, "value")
             SetAutoStartEnabled(val)

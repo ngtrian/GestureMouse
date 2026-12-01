@@ -990,6 +990,7 @@ document.getElementById("btnOpenPopupMgr").addEventListener("click", openPopupMo
 document.getElementById("chkAudioSwitchEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setAudioSwitchEnabled", value: e.target.checked }); });
 document.getElementById("btnPickAudioSwitch").addEventListener("click", () => startInlineHotkey("audioSwitch"));
 document.getElementById("btnRefreshAudioDevs").addEventListener("click", () => { post({ action: "refreshAudioDevices" }); showToast(currentLang === "en" ? "✓ Refreshed" : "✓ Đã làm mới"); });
+document.getElementById("btnTestAudioOsd").addEventListener("click", () => post({ action: "testAudioOsd" }));
 
 document.getElementById("chkQuickTextEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setQuickTextEnabled", value: e.target.checked }); });
 document.getElementById("btnPickQuickText").addEventListener("click", () => startInlineHotkey("quickText"));

@@ -523,6 +523,7 @@
               </div>
             </div>
             <div class="expander-right">
+              <button class="btn btn-sm" id="btnTestAudioOsd" data-i18n="Mic_TestOsdBtn">Xem thử OSD</button>
               <label class="switch"><input type="checkbox" id="chkAudioSwitchEnabled" /><span class="slider"></span></label>
               <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
             </div>
@@ -535,9 +536,11 @@
             <div class="row" style="align-items:flex-start;flex-direction:column;gap:8px;">
               <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
                 <div class="row-label" data-i18n="Audio_DevicesLbl">Thiết bị tham gia xoay vòng (bỏ trống = tất cả):</div>
-                <button class="btn btn-sm" id="btnRefreshAudioDevs" type="button" data-i18n="Mic_RefreshBtn">Làm mới</button>
+                <button class="btn btn-icon" id="btnRefreshAudioDevs" type="button" title="Refresh">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
               </div>
-              <div id="audioDevicesList" style="display:flex;flex-direction:column;gap:6px;width:100%;"></div>
+              <div id="audioDevicesList" class="audio-dev-list"></div>
             </div>
           </div>
         </div>

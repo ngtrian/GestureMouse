@@ -6,6 +6,13 @@ global AudioSwitchHotkey := "^!a"
 global AudioSwitchSelectedIds := "" ; Danh sách ID cách nhau bởi "|" (rỗng = xoay vòng tất cả thiết bị đang bật)
 global AudioSwitchOsdGui := ""
 global AudioSwitchOsdHwnd := 0
+global AudioSwitchOsdBitmap := 0
+global AudioSwitchOsdAlpha := 255
+global AudioSwitchOsdVisible := false
+global AudioSwitchOsdX := 0
+global AudioSwitchOsdY := 0
+global AudioSwitchOsdW := 0
+global AudioSwitchOsdH := 0
 
 InitAudioSwitcher() {
     global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
@@ -201,54 +208,225 @@ CycleAudioOutputDevice() {
 }
 
 ShowAudioSwitchOsd(deviceName, success := true) {
-    global AudioSwitchOsdGui, AudioSwitchOsdHwnd
+    global AudioSwitchOsdGui, AudioSwitchOsdHwnd, AudioSwitchOsdAlpha, AudioSwitchOsdVisible
+    global AudioSwitchOsdX, AudioSwitchOsdY, AudioSwitchOsdW, AudioSwitchOsdH
 
-    SetTimer(HideAudioSwitchOsd, 0)
-    if (IsObject(AudioSwitchOsdGui)) {
-        try AudioSwitchOsdGui.Destroy()
-        AudioSwitchOsdGui := ""
+    if (IsSet(EnsureMicGdip) && !EnsureMicGdip())
+        return
+
+    SetTimer(AudioSwitchOsdHoldTimer, 0)
+    SetTimer(AudioSwitchOsdFadeTimer, 0)
+
+    if (!AudioSwitchOsdHwnd) {
+        AudioSwitchOsdGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x20 +E0x08000000")
+        AudioSwitchOsdHwnd := AudioSwitchOsdGui.Hwnd
     }
-    AudioSwitchOsdHwnd := 0
 
-    isDark := (IsSet(LoadSettingsTheme) && LoadSettingsTheme() = "dark")
-    bgCol := isDark ? "1E2028" : "FFFFFF"
-    subCol := isDark ? "94A3B8" : "64748B"
-    titleCol := isDark ? "F8FAFC" : "0F172A"
-    borderCol := isDark ? 0x00443B34 : 0x00E8DFD5
+    scale := A_ScreenDPI / 96.0
+    osdW := Round(296 * scale)
+    osdH := Round(58 * scale)
 
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000")
-    g.BackColor := bgCol
-    g.MarginX := 16
-    g.MarginY := 12
-    g.SetFont("s9 c" . subCol, "Segoe UI")
-    g.AddText("xm ym", (success ? "🔊 " : "⚠ ") . L("Audio_OsdTitle"))
-    g.SetFont("s10.5 Bold c" . titleCol, "Segoe UI")
-    g.AddText("xm y+3 w290", deviceName)
+    MonitorGetWorkArea(1, &waL, &waT, &waR, &waB)
+    osdX := Round(waL + (waR - waL - osdW) / 2)
+    osdY := Round(waB - osdH - 28 * scale)
 
-    g.Show("AutoSize NoActivate Hide")
-    g.GetPos(, , &gw, &gh)
-    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    px := waL + ((waR - waL - gw) // 2)
-    py := waB - gh - 48
-    g.Show("x" . px . " y" . py . " NoActivate")
+    AudioSwitchOsdW := osdW
+    AudioSwitchOsdH := osdH
+    AudioSwitchOsdX := osdX
+    AudioSwitchOsdY := osdY
 
-    AudioSwitchOsdGui := g
-    AudioSwitchOsdHwnd := g.Hwnd
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "UInt*", borderCol, "UInt", 4)
-    SetTimer(HideAudioSwitchOsd, -1600)
+    if (!RenderAudioSwitchOsdBitmap(osdW, osdH, scale, deviceName, L("Audio_OsdTitle"), success))
+        return
+
+    AudioSwitchOsdAlpha := 255
+    PresentAudioSwitchOsdBitmap(255)
+    DllCall("ShowWindow", "Ptr", AudioSwitchOsdHwnd, "Int", 8)
+    DllCall("SetWindowPos", "Ptr", AudioSwitchOsdHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
+    AudioSwitchOsdVisible := true
+
+    SetTimer(AudioSwitchOsdHoldTimer, -1600)
+}
+
+TestAudioSwitchOsd(*) {
+    allDevs := GetPlaybackDevices()
+    devName := L("Audio_OsdTitle")
+    for _, d in allDevs {
+        if (d.isDefault) {
+            devName := d.name
+            break
+        }
+    }
+    if (devName = L("Audio_OsdTitle") && allDevs.Length > 0)
+        devName := allDevs[1].name
+    ShowAudioSwitchOsd(devName, true)
+}
+
+RenderAudioSwitchOsdBitmap(w, h, scale, titleText, subText, success := true) {
+    global AudioSwitchOsdBitmap
+
+    if (AudioSwitchOsdBitmap) {
+        DllCall("DeleteObject", "Ptr", AudioSwitchOsdBitmap)
+        AudioSwitchOsdBitmap := 0
+    }
+
+    pBitmap := 0, pGraphics := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
+    if (!pBitmap)
+        return false
+
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
+    if (!pGraphics) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return false
+    }
+
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
+
+    radius := h / 2.0
+    bgColor := 0xE81C1E22
+    borderColor := success ? 0x6638BDF8 : 0x66FF4D4F
+
+    pPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, radius - 1.0)
+    if (pPath) {
+        pBgBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", bgColor, "Ptr*", &pBgBrush)
+        if (pBgBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
+        }
+        pBorderPen := 0
+        DllCall("gdiplus\GdipCreatePen1", "UInt", borderColor, "Float", 1.2 * scale, "Int", 2, "Ptr*", &pBorderPen)
+        if (pBorderPen) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBorderPen, "Ptr", pPath)
+            DllCall("gdiplus\GdipDeletePen", "Ptr", pBorderPen)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+    }
+
+    badgeSize := 36.0 * scale
+    badgeX := 11.0 * scale
+    badgeY := (h - badgeSize) / 2.0
+    badgeFill := success ? 0x3338BDF8 : 0x33FF4D4F
+    accentColor := success ? 0xFF38BDF8 : 0xFFFF5A5F
+
+    pBadgeBrush := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", badgeFill, "Ptr*", &pBadgeBrush)
+    if (pBadgeBrush) {
+        DllCall("gdiplus\GdipFillEllipse", "Ptr", pGraphics, "Ptr", pBadgeBrush, "Float", badgeX, "Float", badgeY, "Float", badgeSize, "Float", badgeSize)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBadgeBrush)
+    }
+
+    DrawAudioSpeakerVectorIcon(pGraphics, badgeX + badgeSize / 2.0, badgeY + badgeSize / 2.0, scale, accentColor)
+
+    textX := badgeX + badgeSize + 12.0 * scale
+    textW := w - textX - 16.0 * scale
+    DrawMicOsdText(pGraphics, titleText, textX, 9.0 * scale, textW, 22.0 * scale, 10.5 * scale, 1, 0xFFFFFFFF)
+    DrawMicOsdText(pGraphics, subText,   textX, 30.0 * scale, textW, 18.0 * scale, 8.5 * scale,  0, 0xFFB8C0CC)
+
+    hBitmap := 0
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+
+    if (!hBitmap)
+        return false
+
+    AudioSwitchOsdBitmap := hBitmap
+    return true
+}
+
+DrawAudioSpeakerVectorIcon(pGraphics, cx, cy, scale, color) {
+    ; Thân loa (polygon)
+    pts := Buffer(40, 0)
+    NumPut("Float", cx - 7.5 * scale, pts, 0),  NumPut("Float", cy - 3.0 * scale, pts, 4)
+    NumPut("Float", cx - 3.5 * scale, pts, 8),  NumPut("Float", cy - 3.0 * scale, pts, 12)
+    NumPut("Float", cx + 1.5 * scale, pts, 16), NumPut("Float", cy - 7.0 * scale, pts, 20)
+    NumPut("Float", cx + 1.5 * scale, pts, 24), NumPut("Float", cy + 7.0 * scale, pts, 28)
+    NumPut("Float", cx - 3.5 * scale, pts, 32), NumPut("Float", cy + 3.0 * scale, pts, 36)
+    pPoly := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPoly)
+    if (pPoly) {
+        DllCall("gdiplus\GdipAddPathPolygon", "Ptr", pPoly, "Ptr", pts.Ptr, "Int", 5)
+        pBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", color, "Ptr*", &pBrush)
+        if (pBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrush, "Ptr", pPoly)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPoly)
+    }
+    ; Sóng âm
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", color, "Float", 1.7 * scale, "Int", 2, "Ptr*", &pPen)
+    if (pPen) {
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2)
+        DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPen, "Int", 2)
+        DllCall("gdiplus\GdipDrawArc", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - 1.5 * scale, "Float", cy - 4.5 * scale, "Float", 7.0 * scale, "Float", 9.0 * scale, "Float", -55.0, "Float", 110.0)
+        DllCall("gdiplus\GdipDrawArc", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - 2.5 * scale, "Float", cy - 7.5 * scale, "Float", 12.0 * scale, "Float", 15.0 * scale, "Float", -55.0, "Float", 110.0)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    }
+}
+
+PresentAudioSwitchOsdBitmap(alpha := 255) {
+    global AudioSwitchOsdHwnd, AudioSwitchOsdBitmap, AudioSwitchOsdX, AudioSwitchOsdY, AudioSwitchOsdW, AudioSwitchOsdH
+    if (!AudioSwitchOsdHwnd || !AudioSwitchOsdBitmap)
+        return
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", AudioSwitchOsdBitmap, "Ptr")
+
+    ptDst := Buffer(8, 0), NumPut("Int", AudioSwitchOsdX, "Int", AudioSwitchOsdY, ptDst)
+    sz := Buffer(8, 0), NumPut("Int", AudioSwitchOsdW, "Int", AudioSwitchOsdH, sz)
+    ptSrc := Buffer(8, 0)
+    blend := Buffer(4, 0)
+    NumPut("UChar", 0, "UChar", 0, "UChar", alpha, "UChar", 1, blend)
+
+    DllCall("UpdateLayeredWindow", "Ptr", AudioSwitchOsdHwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+
+    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
+    DllCall("DeleteDC", "Ptr", hdcMem)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+}
+
+AudioSwitchOsdHoldTimer() {
+    SetTimer(AudioSwitchOsdFadeTimer, 16)
+}
+
+AudioSwitchOsdFadeTimer() {
+    global AudioSwitchOsdAlpha
+    AudioSwitchOsdAlpha -= 24
+    if (AudioSwitchOsdAlpha <= 0) {
+        AudioSwitchOsdAlpha := 0
+        SetTimer(AudioSwitchOsdFadeTimer, 0)
+        HideAudioSwitchOsd()
+    } else {
+        PresentAudioSwitchOsdBitmap(AudioSwitchOsdAlpha)
+    }
 }
 
 HideAudioSwitchOsd(*) {
+    global AudioSwitchOsdHwnd, AudioSwitchOsdVisible, AudioSwitchOsdBitmap
+    SetTimer(AudioSwitchOsdHoldTimer, 0)
+    SetTimer(AudioSwitchOsdFadeTimer, 0)
+    if (AudioSwitchOsdHwnd && AudioSwitchOsdVisible) {
+        DllCall("ShowWindow", "Ptr", AudioSwitchOsdHwnd, "Int", 0)
+        AudioSwitchOsdVisible := false
+    }
+    if (AudioSwitchOsdBitmap) {
+        DllCall("DeleteObject", "Ptr", AudioSwitchOsdBitmap)
+        AudioSwitchOsdBitmap := 0
+    }
+}
+
+CleanupAudioSwitcher(*) {
     global AudioSwitchOsdGui, AudioSwitchOsdHwnd
-    SetTimer(HideAudioSwitchOsd, 0)
+    HideAudioSwitchOsd()
     if (IsObject(AudioSwitchOsdGui)) {
         try AudioSwitchOsdGui.Destroy()
         AudioSwitchOsdGui := ""
     }
     AudioSwitchOsdHwnd := 0
-}
-
-CleanupAudioSwitcher(*) {
-    HideAudioSwitchOsd()
 }
