@@ -25,7 +25,8 @@ FormatHotkeyText(hk) {
         "RAlt", "Right Alt", "LAlt", "Left Alt",
         "LWin", "Left Win", "RWin", "Right Win",
         "Escape", "Esc",
-        "Up", "↑", "Down", "↓", "Left", "←", "Right", "→"
+        "Up", "↑", "Down", "↓", "Left", "←", "Right", "→",
+        "WheelUp", "Wheel Up", "WheelDown", "Wheel Down"
     )
 
     if (hk = "")
@@ -84,23 +85,23 @@ CheckHotkeyConflict(hk, excludeId := "") {
         if (NormalizeHotkeyForCompare(ScreenOffHotkey) = norm)
             return hasL ? L("Set_GroupScreenOff") : "Quick Screen Off"
     }
-    if (excludeId != "mic_toggle" && IsSet(MicMuteEnabled) && MicMuteEnabled && IsSet(MicMuteHotkey) && MicMuteHotkey != "") {
+    if (excludeId != "mic_toggle" && excludeId != "micToggle" && IsSet(MicMuteEnabled) && MicMuteEnabled && IsSet(MicMuteHotkey) && MicMuteHotkey != "") {
         if (NormalizeHotkeyForCompare(MicMuteHotkey) = norm) {
             lbl := hasL ? L("Mic_ToggleHkLbl") : "Mute Microphone"
             return RTrim(lbl, ": ")
         }
     }
-    if (excludeId != "mic_ptt" && IsSet(MicMuteEnabled) && MicMuteEnabled && IsSet(MicPttHotkey) && MicPttHotkey != "") {
+    if (excludeId != "mic_ptt" && excludeId != "micPtt" && IsSet(MicMuteEnabled) && MicMuteEnabled && IsSet(MicPttHotkey) && MicPttHotkey != "") {
         if (NormalizeHotkeyForCompare(MicPttHotkey) = norm) {
             lbl := hasL ? L("Mic_PttHkLbl") : "Push-to-Talk"
             return RTrim(lbl, ": ")
         }
     }
-    if (excludeId != "appwinswitch_fwd" && IsSet(AppWinSwitchEnabled) && AppWinSwitchEnabled && IsSet(AppWinSwitchHotkey) && AppWinSwitchHotkey != "") {
+    if (excludeId != "appwinswitch_fwd" && excludeId != "awsFwd" && IsSet(AppWinSwitchEnabled) && AppWinSwitchEnabled && IsSet(AppWinSwitchHotkey) && AppWinSwitchHotkey != "") {
         if (NormalizeHotkeyForCompare(AppWinSwitchHotkey) = norm)
             return hasL ? L("Set_GroupAppWinSwitch") : "App Window Switcher"
     }
-    if (excludeId != "appwinswitch_back" && IsSet(AppWinSwitchEnabled) && AppWinSwitchEnabled && IsSet(AppWinSwitchBackHotkey) && AppWinSwitchBackHotkey != "") {
+    if (excludeId != "appwinswitch_back" && excludeId != "awsBack" && IsSet(AppWinSwitchEnabled) && AppWinSwitchEnabled && IsSet(AppWinSwitchBackHotkey) && AppWinSwitchBackHotkey != "") {
         if (NormalizeHotkeyForCompare(AppWinSwitchBackHotkey) = norm)
             return hasL ? L("Set_GroupAppWinSwitch") : "App Window Switcher"
     }
@@ -108,7 +109,7 @@ CheckHotkeyConflict(hk, excludeId := "") {
         if (NormalizeHotkeyForCompare(WinMinimizeHotkey) = norm)
             return hasL ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
     }
-    if (excludeId != "winrestore" && IsSet(WinMinRestoreEnabled) && WinMinRestoreEnabled && IsSet(WinRestoreHotkey) && WinRestoreHotkey != "") {
+    if (excludeId != "winrestore" && excludeId != "winRest" && IsSet(WinMinRestoreEnabled) && WinMinRestoreEnabled && IsSet(WinRestoreHotkey) && WinRestoreHotkey != "") {
         if (NormalizeHotkeyForCompare(WinRestoreHotkey) = norm)
             return hasL ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
     }
@@ -468,7 +469,7 @@ IsSettingsWindowForeground() {
 ToggleInlineMouseHotkeys(enable) {
     global InlineHpCapturing
     HotIf((*) => InlineHpCapturing && IsSettingsWindowForeground())
-    for btn in ["*MButton", "*XButton1", "*XButton2"] {
+    for btn in ["*MButton", "*XButton1", "*XButton2", "*WheelUp", "*WheelDown"] {
         try Hotkey(btn, OnInlineHpMouseHotkey, enable ? "On" : "Off")
     }
     HotIf()

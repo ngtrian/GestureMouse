@@ -438,10 +438,10 @@ OnSettingsWebMessage(jsonStr) {
             UpdateMinimizeRestoreHook()
 
         case "pickWinMinimizeHotkey":
-            StartSettingsInlineHotkey("winMin", WinMinimizeHotkey, "#!Down", OnSaveWinMinHotkey)
+            StartSettingsInlineHotkey("winMin", WinMinimizeHotkey, "^#Down", OnSaveWinMinHotkey)
 
         case "pickWinRestoreHotkey":
-            StartSettingsInlineHotkey("winRest", WinRestoreHotkey, "#!Up", OnSaveWinRestHotkey)
+            StartSettingsInlineHotkey("winRest", WinRestoreHotkey, "^#Up", OnSaveWinRestHotkey)
 
         case "setAwsEnabled":
             val := JsonGetBool(jsonStr, "value") ? 1 : 0
@@ -1010,8 +1010,8 @@ ResetAllHotkeysToDefaults() {
     try RegWrite(AOTHotkey, "REG_SZ", regKey, "AOTHotkey")
     ApplyAOTHotkey()
 
-    WinMinimizeHotkey := "#!Down"
-    WinRestoreHotkey := "#!Up"
+    WinMinimizeHotkey := "^#Down"
+    WinRestoreHotkey := "^#Up"
     SaveMinimizeRestoreSettings()
     ApplyMinimizeRestoreHotkeys()
 

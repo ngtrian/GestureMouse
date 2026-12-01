@@ -330,7 +330,7 @@ function applyStrings() {
   setT("qtSubAot", isEn ? "Pin windows" : "Ghim cửa sổ");
   setT("qtSubAws", isEn ? "Same-app cycle" : "Chuyển cửa sổ");
   setT("qtNameWinMin", isEn ? "Min / Restore" : "Thu nhỏ / Phục hồi");
-  setT("qtSubWinMin", "Win + Alt + ↓/↑");
+  setT("qtSubWinMin", "Ctrl + Win + ↓/↑");
   setT("qtNamePreventSleep", isEn ? "Keep Awake" : "Chống ngủ");
   setT("qtSubPreventSleep", isEn ? "Prevent sleep" : "Giữ máy thức");
   setT("lblAllHotkeys", isEn ? "Enable All Hotkeys" : "Bật tất cả phím tắt");
@@ -340,7 +340,7 @@ function applyStrings() {
   setT("optThemeLight", isEn ? "Light" : "Sáng (Light)");
   setT("optThemeDark", isEn ? "Dark" : "Tối (Dark)");
   setT("lblWinWheelHint", isEn ? "Quick wheel minimize / restore" : "Cuộn chuột thu nhỏ / phục hồi nhanh");
-  setT("lblWinWheelSub", isEn ? "Win + Alt + Wheel Down (Minimize) / Wheel Up (Restore)" : "Win + Alt + Cuộn xuống (Thu nhỏ) / Cuộn lên (Phục hồi)");
+  setT("lblWinWheelSub", isEn ? "Ctrl + Win + Wheel Down (Minimize) / Wheel Up (Restore)" : "Ctrl + Win + Cuộn xuống (Thu nhỏ) / Cuộn lên (Phục hồi)");
   setT("utilHotkeysTitle", isEn ? "Utility Shortcuts" : "Phím tắt tiện ích");
   setT("subSysMute", isEn ? "Mute or unmute Windows master volume (Ctrl + Shift + M)" : "Tắt hoặc mở lại âm lượng tổng của Windows (Ctrl + Shift + M)");
   setT("subBrightnessHk", isEn ? "Quickly decrease / increase screen brightness (Alt + F1 / Alt + F2)" : "Giảm / Tăng độ sáng màn hình nhanh (Alt + F1 / Alt + F2)");
@@ -435,8 +435,8 @@ function renderAboutShortcuts() {
     },
     {
       title: t("Set_GroupMinRestore", isEn ? "Minimize & Restore Window" : "Thu nhỏ & Phục hồi cửa sổ"),
-      desc: isEn ? "Minimize active window or restore last minimized (also Win + Alt + Wheel)" : "Thu nhỏ hoặc phục hồi cửa sổ gần nhất (hỗ trợ thêm Win + Alt + Wheel)",
-      kbd: `${fmt(st.winMinHotkey, "Win + Alt + ↓")} / ${fmt(st.winRestHotkey, "Win + Alt + ↑")}`
+      desc: isEn ? "Minimize active window or restore last minimized (also Ctrl + Win + Wheel)" : "Thu nhỏ hoặc phục hồi cửa sổ gần nhất (hỗ trợ thêm Ctrl + Win + Wheel)",
+      kbd: `${fmt(st.winMinHotkey, "Ctrl + Win + ↓")} / ${fmt(st.winRestHotkey, "Ctrl + Win + ↑")}`
     },
     {
       title: t("Set_GroupAppWinSwitch", isEn ? "App Window Switcher" : "Chuyển cửa sổ cùng ứng dụng"),

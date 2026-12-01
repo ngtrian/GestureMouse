@@ -9,8 +9,8 @@ InitMinimizeRestore() {
     global WinMinRegHk, WinRestRegHk, WinMinWheelRegHk, WinRestWheelRegHk, MinimizedWinStack, hMinWinEventHook, pMinWinEventCb
 
     WinMinRestoreEnabled     := 1
-    WinMinimizeHotkey        := "#!Down" ; Mặc định: Win + Alt + ↓
-    WinRestoreHotkey         := "#!Up"   ; Mặc định: Win + Alt + ↑
+    WinMinimizeHotkey        := "^#Down" ; Mặc định: Ctrl + Win + ↓
+    WinRestoreHotkey         := "^#Up"   ; Mặc định: Ctrl + Win + ↑
     WinMinRestoreTrackManual := 1
     WinMinRegHk              := ""
     WinRestRegHk             := ""
@@ -93,14 +93,14 @@ ApplyMinimizeRestoreHotkeys() {
                 WinRestRegHk := WinRestoreHotkey
             }
         }
-        ; Hỗ trợ thêm Win + Alt + WheelDown / WheelUp để thu nhỏ / phục hồi nhanh
+        ; Hỗ trợ thêm Ctrl + Win + WheelDown / WheelUp để thu nhỏ / phục hồi nhanh
         try {
-            Hotkey("#!WheelDown", WinMinimizeHotkeyHandler, "On")
-            WinMinWheelRegHk := "#!WheelDown"
+            Hotkey("^#WheelDown", WinMinimizeHotkeyHandler, "On")
+            WinMinWheelRegHk := "^#WheelDown"
         }
         try {
-            Hotkey("#!WheelUp", WinRestoreHotkeyHandler, "On")
-            WinRestWheelRegHk := "#!WheelUp"
+            Hotkey("^#WheelUp", WinRestoreHotkeyHandler, "On")
+            WinRestWheelRegHk := "^#WheelUp"
         }
     }
 }
