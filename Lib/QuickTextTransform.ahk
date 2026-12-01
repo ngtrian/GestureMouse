@@ -420,6 +420,8 @@ ShowStickyNote(overrideText := "") {
             ToggleStickyNoteCollapse()
         SN_Gui.Show()
         SN_IsVisible := true
+        OnMessage(0x0201, OnSNLButtonDown)
+        OnMessage(0x0006, OnSNActivate)
         return
     }
 
@@ -436,19 +438,18 @@ ShowStickyNote(overrideText := "") {
     g.MarginX := 0
     g.MarginY := 0
 
-    initW := 320
-    hdrH := 36
+    initW := 340
+    hdrH := 38
 
-    ; Thanh tiêu đề phong cách macOS
+    ; Thanh tiêu đề phong cách macOS (không gắn SS_NOTIFY để không chặn click các nút phía trên)
     SN_HeaderBgCtrl := g.AddText("x0 y0 w" . initW . " h" . hdrH . " Background" . hdrColor, "")
-    SN_HeaderBgCtrl.OnEvent("Click", StartStickyNoteDrag)
 
     ; 3 nút traffic light (Đỏ: Đóng, Vàng: Thu gọn, Xanh: Sao chép nhanh)
-    dotRed := g.AddText("x14 y12 w12 h12 BackgroundFF5F56", "")
+    dotRed := g.AddText("x14 y13 w12 h12 BackgroundFF5F56", "")
     dotRed.OnEvent("Click", (*) => HideStickyNote())
-    dotYellow := g.AddText("x34 y12 w12 h12 BackgroundFFBD2E", "")
+    dotYellow := g.AddText("x34 y13 w12 h12 BackgroundFFBD2E", "")
     dotYellow.OnEvent("Click", ToggleStickyNoteCollapse)
-    dotGreen := g.AddText("x54 y12 w12 h12 Background27C93F", "")
+    dotGreen := g.AddText("x54 y13 w12 h12 Background27C93F", "")
     dotGreen.OnEvent("Click", CopyStickyNote)
 
     for dot in [dotRed, dotYellow, dotGreen] {
@@ -456,17 +457,20 @@ ShowStickyNote(overrideText := "") {
     }
 
     g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x80 y9 w120 h18 Center Background" . hdrColor, L("SN_ShortTitle"))
-    SN_TitleCtrl.OnEvent("Click", StartStickyNoteDrag)
+    SN_TitleCtrl := g.AddText("x80 y10 w110 h18 Center Background" . hdrColor, L("SN_ShortTitle"))
 
-    g.SetFont("s8.5 c" . mutedColor, "Segoe UI")
-    SN_CopyBtn := g.AddText("x212 y10 w52 h18 Right Background" . hdrColor, L("SN_CopyBtn"))
+    pillBtnBg := isDark ? "363842" : "EAE2BD"
+    g.SetFont("s8.5 w600 c" . txtColor, "Segoe UI")
+    SN_CopyBtn := g.AddText("x204 y8 w68 h22 Center +0x0200 Background" . pillBtnBg, L("SN_CopyBtn"))
     SN_CopyBtn.OnEvent("Click", CopyStickyNote)
-    SN_ClearBtn := g.AddText("x270 y10 w38 h18 Right Background" . hdrColor, L("SN_ClearBtn"))
+    try DllCall("SetWindowRgn", "Ptr", SN_CopyBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 69, "Int", 23, "Int", 8, "Int", 8, "Ptr"), "Int", 1)
+
+    SN_ClearBtn := g.AddText("x278 y8 w48 h22 Center +0x0200 Background" . pillBtnBg, L("SN_ClearBtn"))
     SN_ClearBtn.OnEvent("Click", ClearStickyNote)
+    try DllCall("SetWindowRgn", "Ptr", SN_ClearBtn.Hwnd, "Ptr", DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", 49, "Int", 23, "Int", 8, "Int", 8, "Ptr"), "Int", 1)
 
     g.SetFont("s10.5 c" . txtColor, "Segoe UI")
-    SN_EditCtrl := g.AddEdit("x14 y46 w292 h220 Multi WantTab -E0x200 Background" . bgColor, txt)
+    SN_EditCtrl := g.AddEdit("x14 y48 w312 h222 Multi WantTab -E0x200 Background" . bgColor, txt)
     SN_EditCtrl.OnEvent("Change", OnStickyNoteEditChange)
 
     g.OnEvent("Size", OnStickyNoteResize)
@@ -474,7 +478,7 @@ ShowStickyNote(overrideText := "") {
     g.OnEvent("Escape", (*) => HideStickyNote())
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    initH := 280
+    initH := 284
     SN_ExpandedH := initH
     px := waR - initW - 24
     py := waB - initH - 28
@@ -487,12 +491,25 @@ ShowStickyNote(overrideText := "") {
     SN_Gui := g
     SN_Hwnd := g.Hwnd
     SN_IsVisible := true
+    OnMessage(0x0201, OnSNLButtonDown)
+    OnMessage(0x0006, OnSNActivate)
 }
 
-StartStickyNoteDrag(*) {
-    global SN_Hwnd
-    if (SN_Hwnd)
-        PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+OnSNLButtonDown(wParam, lParam, msg, hwnd) {
+    global SN_Hwnd, SN_IsVisible
+    if (!SN_IsVisible || !SN_Hwnd)
+        return
+    if (hwnd = SN_Hwnd) {
+        y := (lParam >> 16) & 0xFFFF
+        if (y <= 38)
+            PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+    }
+}
+
+OnSNActivate(wParam, lParam, msg, hwnd) {
+    global SN_Hwnd, SN_IsVisible
+    if (SN_IsVisible && hwnd = SN_Hwnd && (wParam & 0xFFFF) = 0)
+        SetTimer(HideStickyNote, -10)
 }
 
 OnStickyNoteEditChange(*) {
@@ -510,17 +527,17 @@ OnStickyNoteResize(guiObj, minMax, width, height) {
     if (minMax = -1)
         return
     if (IsObject(SN_HeaderBgCtrl))
-        SN_HeaderBgCtrl.Move(0, 0, width, 36)
+        SN_HeaderBgCtrl.Move(0, 0, width, 38)
     if (IsObject(SN_TitleCtrl))
-        SN_TitleCtrl.Move(Max(74, (width - 120) // 2), 9, 120, 18)
+        SN_TitleCtrl.Move(Max(74, (width - 110) // 2), 10, 110, 18)
     if (IsObject(SN_ClearBtn))
-        SN_ClearBtn.Move(width - 48, 10, 36, 18)
+        SN_ClearBtn.Move(width - 60, 8, 48, 22)
     if (IsObject(SN_CopyBtn))
-        SN_CopyBtn.Move(width - 106, 10, 52, 18)
+        SN_CopyBtn.Move(width - 134, 8, 68, 22)
     if (!SN_Collapsed && IsObject(SN_EditCtrl)) {
         newW := Max(180, width - 28)
-        newH := Max(80, height - 58)
-        SN_EditCtrl.Move(14, 46, newW, newH)
+        newH := Max(80, height - 60)
+        SN_EditCtrl.Move(14, 48, newW, newH)
     }
 }
 
@@ -533,7 +550,7 @@ ToggleStickyNoteCollapse(*) {
         SN_Gui.GetPos(, , &gw, &gh)
         SN_ExpandedH := gh
         SN_EditCtrl.Visible := false
-        SN_Gui.Show("h36")
+        SN_Gui.Show("h38")
     } else {
         SN_EditCtrl.Visible := true
         SN_Gui.Show("h" . Max(140, SN_ExpandedH))
@@ -557,8 +574,10 @@ ClearStickyNote(*) {
     }
 }
 
-HideStickyNote() {
+HideStickyNote(*) {
     global SN_Gui, SN_IsVisible
+    OnMessage(0x0201, OnSNLButtonDown, 0)
+    OnMessage(0x0006, OnSNActivate, 0)
     FlushStickyNoteSave()
     if (IsObject(SN_Gui))
         SN_Gui.Hide()
