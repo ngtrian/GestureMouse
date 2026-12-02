@@ -202,7 +202,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
     global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
     global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons, QuickTextSearchEngine, QuickTextTranslateEngine
     global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
@@ -326,6 +326,9 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"quickTextEnabled":' . (QuickTextEnabled ? "true" : "false") . ','
             . '"quickTextHotkey":"' . EscapeJsonStr(quickTextTxt) . '",'
             . '"stickyNoteHotkey":"' . EscapeJsonStr(stickyNoteTxt) . '",'
+            . '"quickTextButtons":"' . EscapeJsonStr(QuickTextButtons) . '",'
+            . '"quickTextSearchEngine":"' . EscapeJsonStr(QuickTextSearchEngine) . '",'
+            . '"quickTextTranslateEngine":"' . EscapeJsonStr(QuickTextTranslateEngine) . '",'
             . '"eyeCareEnabled":' . (EyeCareEnabled ? "true" : "false") . ','
             . '"eyeCareWorkMinutes":' . Integer(EyeCareWorkMinutes) . ','
             . '"eyeCareBreakSeconds":' . Integer(EyeCareBreakSeconds) . ','
@@ -663,6 +666,18 @@ OnSettingsWebMessage(jsonStr) {
 
         case "openStickyNote":
             ShowStickyNote()
+
+        case "setQuickTextButtons":
+            global QuickTextButtons := JsonGetStr(jsonStr, "value")
+            SaveQuickTextSettings()
+
+        case "setQuickTextSearchEngine":
+            global QuickTextSearchEngine := JsonGetStr(jsonStr, "value")
+            SaveQuickTextSettings()
+
+        case "setQuickTextTranslateEngine":
+            global QuickTextTranslateEngine := JsonGetStr(jsonStr, "value")
+            SaveQuickTextSettings()
 
         case "setEyeCareEnabled":
             global EyeCareEnabled := JsonGetBool(jsonStr, "value") ? 1 : 0

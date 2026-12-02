@@ -647,6 +647,11 @@ function applyState(data) {
   document.getElementById("chkQuickTextEnabled").checked = (st.quickTextEnabled !== undefined) ? !!st.quickTextEnabled : true;
   renderHotkeyPills("lblQuickTextHk", st.quickTextHotkey, "");
   renderHotkeyPills("lblStickyNoteHk", st.stickyNoteHotkey, "");
+  renderQuickTextButtons(st.quickTextButtons ?? "upper,lower,title,sentence,noaccent,clean,search,translate,note,context");
+  const selQtSearch = document.getElementById("selQtSearchEngine");
+  if (selQtSearch) selQtSearch.value = st.quickTextSearchEngine || "google";
+  const selQtTrans = document.getElementById("selQtTranslateEngine");
+  if (selQtTrans) selQtTrans.value = st.quickTextTranslateEngine || "google";
 
   document.getElementById("chkEyeCareEnabled").checked = !!st.eyeCareEnabled;
   document.getElementById("numEyeWorkMins").value = st.eyeCareWorkMinutes ?? 20;
@@ -996,6 +1001,48 @@ document.getElementById("chkQuickTextEnabled").addEventListener("change", (e) =>
 document.getElementById("btnPickQuickText").addEventListener("click", () => startInlineHotkey("quickText"));
 document.getElementById("btnPickStickyNote").addEventListener("click", () => startInlineHotkey("stickyNote"));
 document.getElementById("btnOpenStickyNote").addEventListener("click", () => post({ action: "openStickyNote" }));
+document.getElementById("selQtSearchEngine").addEventListener("change", (e) => sendChange({ action: "setQuickTextSearchEngine", value: e.target.value }));
+document.getElementById("selQtTranslateEngine").addEventListener("change", (e) => sendChange({ action: "setQuickTextTranslateEngine", value: e.target.value }));
+
+const QT_BUTTON_DEFS = [
+  { id: "upper",     i18n: "QT_BtnUpper",     fallback: "UPPER" },
+  { id: "lower",     i18n: "QT_BtnLower",     fallback: "lower" },
+  { id: "title",     i18n: "QT_BtnTitle",     fallback: "Title" },
+  { id: "sentence",  i18n: "QT_BtnSentence",  fallback: "Sentence" },
+  { id: "noaccent",  i18n: "QT_BtnNoAccent",  fallback: "No Accent" },
+  { id: "clean",     i18n: "QT_BtnClean",     fallback: "Clean" },
+  { id: "search",    i18n: "QT_BtnSearch",    fallback: "Search" },
+  { id: "translate", i18n: "QT_BtnTranslate", fallback: "Translate" },
+  { id: "context",   i18n: "QT_BtnContext",   fallback: "Open URL/Path" },
+  { id: "note",      i18n: "QT_BtnNote",      fallback: "+ Note" }
+];
+
+function renderQuickTextButtons(csv) {
+  const wrap = document.getElementById("qtButtonsWrap");
+  if (!wrap) return;
+  const activeSet = new Set((csv || "").split(",").map(s => s.trim()).filter(Boolean));
+  wrap.innerHTML = "";
+  QT_BUTTON_DEFS.forEach(def => {
+    const isOn = activeSet.has(def.id);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm" + (isOn ? " btn-primary" : "");
+    btn.textContent = (strings && strings[def.i18n]) ? strings[def.i18n] : def.fallback;
+    btn.style.opacity = isOn ? "1" : "0.55";
+    btn.addEventListener("click", () => {
+      if (activeSet.has(def.id)) {
+        if (activeSet.size <= 1) return;
+        activeSet.delete(def.id);
+      } else {
+        activeSet.add(def.id);
+      }
+      const nextCsv = QT_BUTTON_DEFS.map(d => d.id).filter(id => activeSet.has(id)).join(",");
+      renderQuickTextButtons(nextCsv);
+      sendChange({ action: "setQuickTextButtons", value: nextCsv });
+    });
+    wrap.appendChild(btn);
+  });
+}
 
 document.getElementById("chkEyeCareEnabled").addEventListener("change", (e) => { const c = e.target.closest(".card.expander"); if (c) delete c.dataset.manual; syncCardDisabledStates(true); sendChange({ action: "setEyeCareEnabled", value: e.target.checked }); });
 document.getElementById("numEyeWorkMins").addEventListener("change", (e) => sendChange({ action: "setEyeCareWorkMinutes", value: Number(e.target.value) }));
