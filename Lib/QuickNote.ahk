@@ -5,7 +5,19 @@ global SN_PickingFile := false
 global SN_IconBig := 0
 global SN_IconSmall := 0
 
-SN_SetWindowAppId(hwnd, appId) {
+SN_SetPropStoreStr(pStore, pid, val) {
+    if (val = "")
+        return
+    pkey := Buffer(20, 0)
+    DllCall("Ole32\CLSIDFromString", "WStr", "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", "Ptr", pkey.Ptr, "Int")
+    NumPut("UInt", pid, pkey, 16)
+    propVar := Buffer(24, 0)
+    NumPut("UShort", 31, propVar, 0) ; VT_LPWSTR
+    NumPut("Ptr", StrPtr(val), propVar, 8)
+    try ComCall(6, pStore, "Ptr", pkey.Ptr, "Ptr", propVar.Ptr, "Int") ; SetValue
+}
+
+SN_SetWindowAppId(hwnd, appId, icoPath := "", displayName := "", relaunchCmd := "") {
     if (!hwnd || appId = "")
         return false
     iidStore := Buffer(16, 0)
@@ -15,25 +27,20 @@ SN_SetWindowAppId(hwnd, appId) {
     hr := DllCall("Shell32\SHGetPropertyStoreForWindow", "Ptr", hwnd, "Ptr", iidStore.Ptr, "Ptr*", &pStore, "Int")
     if (hr < 0 || !pStore)
         return false
-    pkey := Buffer(20, 0)
-    DllCall("Ole32\CLSIDFromString", "WStr", "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", "Ptr", pkey.Ptr, "Int")
-    NumPut("UInt", 5, pkey, 16) ; PKEY_AppUserModel_ID
-    propVar := Buffer(24, 0)
-    NumPut("UShort", 31, propVar, 0) ; VT_LPWSTR
-    NumPut("Ptr", StrPtr(appId), propVar, 8)
+    SN_SetPropStoreStr(pStore, 5, appId)       ; PKEY_AppUserModel_ID
+    SN_SetPropStoreStr(pStore, 2, relaunchCmd) ; PKEY_AppUserModel_RelaunchCommand
+    SN_SetPropStoreStr(pStore, 3, icoPath)     ; PKEY_AppUserModel_RelaunchIconResource
+    SN_SetPropStoreStr(pStore, 4, displayName) ; PKEY_AppUserModel_RelaunchDisplayNameResource
     ok := false
     try {
-        hrSet := ComCall(6, pStore, "Ptr", pkey.Ptr, "Ptr", propVar.Ptr, "Int") ; SetValue
-        if (hrSet >= 0) {
-            ComCall(7, pStore, "Int") ; Commit
-            ok := true
-        }
+        ComCall(7, pStore, "Int") ; Commit
+        ok := true
     }
     ObjRelease(pStore)
     return ok
 }
 
-SN_CreateStickyNoteIcon(size := 32) {
+SN_DrawStickyNoteBitmap(size) {
     static gdipToken := 0
     if (!gdipToken) {
         si := Buffer(24, 0)
@@ -55,10 +62,61 @@ SN_CreateStickyNoteIcon(size := 32) {
     cy := size / 2.0
     DrawQTNotePlusVectorIcon(pGraphics, cx, cy, scale, 0xFFFBBF24)
     DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    return pBitmap
+}
+
+SN_CreateStickyNoteIcon(size := 32) {
+    pBitmap := SN_DrawStickyNoteBitmap(size)
+    if (!pBitmap)
+        return 0
     hIcon := 0
     DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBitmap, "Ptr*", &hIcon)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
     return hIcon
+}
+
+SN_EnsureStickyNoteIcoFile() {
+    icoPath := GetStickyNoteDataDir() . "\quicknote.ico"
+    pBitmap := SN_DrawStickyNoteBitmap(48)
+    if (!pBitmap)
+        return FileExist(icoPath) ? icoPath : ""
+    pStream := 0
+    if (DllCall("Ole32\CreateStreamOnHGlobal", "Ptr", 0, "Int", 1, "Ptr*", &pStream, "Int") < 0 || !pStream) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return ""
+    }
+    clsidPng := Buffer(16, 0)
+    DllCall("Ole32\CLSIDFromString", "WStr", "{557CF406-1A04-11D3-9A73-0000F81EF32E}", "Ptr", clsidPng.Ptr, "Int")
+    hr := DllCall("gdiplus\GdipSaveImageToStream", "Ptr", pBitmap, "Ptr", pStream, "Ptr", clsidPng.Ptr, "Ptr", 0, "Int")
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    if (hr != 0) {
+        ObjRelease(pStream)
+        return ""
+    }
+    hMem := 0
+    DllCall("Ole32\GetHGlobalFromStream", "Ptr", pStream, "Ptr*", &hMem)
+    pngSize := DllCall("GlobalSize", "Ptr", hMem, "UPtr")
+    pPng := DllCall("GlobalLock", "Ptr", hMem, "Ptr")
+    if (pPng && pngSize > 0) {
+        hdr := Buffer(22, 0)
+        NumPut("UShort", 0, "UShort", 1, "UShort", 1, hdr, 0) ; ICONDIR
+        NumPut("UChar", 48, "UChar", 48, "UChar", 0, "UChar", 0, "UShort", 1, "UShort", 32, hdr, 6)
+        NumPut("UInt", pngSize, "UInt", 22, hdr, 14)
+        tmpPath := icoPath . ".tmp"
+        try {
+            if (FileExist(tmpPath))
+                FileDelete(tmpPath)
+            f := FileOpen(tmpPath, "w")
+            f.RawWrite(hdr, 22)
+            f.RawWrite(pPng, pngSize)
+            f.Close()
+            FileMove(tmpPath, icoPath, 1)
+        }
+    }
+    if (pPng)
+        DllCall("GlobalUnlock", "Ptr", hMem)
+    ObjRelease(pStream)
+    return FileExist(icoPath) ? icoPath : ""
 }
 
 SN_ApplyStickyNoteIcon(hwnd) {
@@ -727,7 +785,11 @@ ShowStickyNote(noActivate := false) {
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
-    SN_SetWindowAppId(SN_Hwnd, "GestureMouse.QuickNote")
+    icoFile := SN_EnsureStickyNoteIcoFile()
+    relaunchCmd := A_IsCompiled
+        ? ('"' . A_ScriptFullPath . '" /quicknote')
+        : ('"' . A_AhkPath . '" "' . A_ScriptFullPath . '" /quicknote')
+    SN_SetWindowAppId(SN_Hwnd, "GestureMouse.QuickNote", icoFile, "Quick Note", relaunchCmd)
     SN_ApplyStickyNoteIcon(SN_Hwnd)
     SN_ApplyTaskbarWindowMode(false)
 
