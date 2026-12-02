@@ -2764,18 +2764,52 @@ mark.search-hl {
 }
 .sn-ctx-menu {
   position: fixed;
-  min-width: 150px;
+  min-width: 162px;
   background: var(--menu-bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
-  padding: 4px;
+  padding: 5px;
   z-index: 95;
   display: none;
   flex-direction: column;
   gap: 2px;
 }
 .sn-ctx-menu.open { display: flex; }
+.sn-ctx-fmt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 2px 2px 4px 2px;
+}
+.sn-ctx-fmt .fmt-btn {
+  flex: 1;
+  height: 26px;
+}
+.sn-ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 3px;
+}
+.sn-ctx-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.sn-ctx-item:hover:not(:disabled) { background: var(--hover); }
+.sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
+.sn-ctx-k { font-size: 10.5px; color: var(--muted); }
 .note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
 .note-card.c2 { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.20); }
@@ -3002,6 +3036,20 @@ mark.search-hl {
     <div class="undo-toast" id="undoToast">
       <span id="undoMsg">Note deleted</span>
       <button type="button" class="undo-btn" id="undoBtn">Undo</button>
+    </div>
+    <div class="sn-ctx-menu" id="snCtxMenu">
+      <div class="sn-ctx-fmt" id="snCtxFmt">
+        <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+      </div>
+      <div class="sn-ctx-sep"></div>
+      <button type="button" class="sn-ctx-item" id="ctxCutBtn"><span id="ctxCutLbl">Cut</span><span class="sn-ctx-k">Ctrl+X</span></button>
+      <button type="button" class="sn-ctx-item" id="ctxCopyBtn"><span id="ctxCopyLbl">Copy</span><span class="sn-ctx-k">Ctrl+C</span></button>
+      <button type="button" class="sn-ctx-item" id="ctxPasteBtn"><span id="ctxPasteLbl">Paste</span><span class="sn-ctx-k">Ctrl+V</span></button>
+      <div class="sn-ctx-sep"></div>
+      <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
   </div>
 </div>
@@ -3284,6 +3332,78 @@ function setupRichEditor(editorEl, barEl) {
 wireFmtBar(composerFmtBar, composerInput);
 setupRichEditor(composerInput, composerFmtBar);
 
+const snCtxMenu = document.getElementById("snCtxMenu");
+const snCtxFmt = document.getElementById("snCtxFmt");
+const ctxCutBtn = document.getElementById("ctxCutBtn");
+const ctxCopyBtn = document.getElementById("ctxCopyBtn");
+const ctxPasteBtn = document.getElementById("ctxPasteBtn");
+const ctxSelAllBtn = document.getElementById("ctxSelAllBtn");
+const ctxCutLbl = document.getElementById("ctxCutLbl");
+const ctxCopyLbl = document.getElementById("ctxCopyLbl");
+const ctxPasteLbl = document.getElementById("ctxPasteLbl");
+const ctxSelAllLbl = document.getElementById("ctxSelAllLbl");
+
+function closeEditorCtxMenu() {
+  snCtxMenu.classList.remove("open");
+}
+function openEditorCtxMenu(x, y, editorEl, hasSel, hasVal) {
+  pendingCtxEl = editorEl;
+  ctxCutLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.cut) || "Cut";
+  ctxCopyLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.copy) || "Copy";
+  ctxPasteLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.paste) || "Paste";
+  ctxSelAllLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.selectAll) || "Select all";
+  ctxCutBtn.disabled = !hasSel;
+  ctxCopyBtn.disabled = (!hasSel && !hasVal);
+  ctxSelAllBtn.disabled = !hasVal;
+  updateFmtBarState(snCtxFmt, editorEl);
+  snCtxMenu.style.left = "0px";
+  snCtxMenu.style.top = "0px";
+  snCtxMenu.classList.add("open");
+  const mw = snCtxMenu.offsetWidth || 168;
+  const mh = snCtxMenu.offsetHeight || 160;
+  const px = Math.max(6, Math.min(x, window.innerWidth - mw - 6));
+  const py = Math.max(6, Math.min(y, window.innerHeight - mh - 6));
+  snCtxMenu.style.left = px + "px";
+  snCtxMenu.style.top = py + "px";
+}
+snCtxMenu.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+});
+snCtxFmt.addEventListener("click", (e) => {
+  const btn = e.target.closest(".fmt-btn[data-cmd]");
+  if (!btn || !pendingCtxEl) return;
+  e.stopPropagation();
+  applyFormat(btn.getAttribute("data-cmd"), pendingCtxEl, snCtxFmt);
+  closeEditorCtxMenu();
+});
+ctxCutBtn.addEventListener("click", () => {
+  if (!pendingCtxEl) return;
+  const selStr = window.getSelection()?.toString() || "";
+  if (selStr) {
+    post({ action: "copyItem", text: selStr });
+    pendingCtxEl.focus();
+    document.execCommand("delete");
+  }
+  closeEditorCtxMenu();
+});
+ctxCopyBtn.addEventListener("click", () => {
+  if (!pendingCtxEl) return;
+  const selStr = window.getSelection()?.toString() || "";
+  post({ action: "copyItem", text: selStr || htmlToPlainText(pendingCtxEl.innerHTML) });
+  closeEditorCtxMenu();
+});
+ctxPasteBtn.addEventListener("click", () => {
+  closeEditorCtxMenu();
+  post({ action: "requestPaste" });
+});
+ctxSelAllBtn.addEventListener("click", () => {
+  if (pendingCtxEl) {
+    pendingCtxEl.focus();
+    document.execCommand("selectAll");
+  }
+  closeEditorCtxMenu();
+});
+
 function closeCardMenu() {
   if (openMenuEl) {
     openMenuEl.remove();
@@ -3292,11 +3412,17 @@ function closeCardMenu() {
   notesWrap.querySelectorAll(".card-more-btn.open").forEach(b => b.classList.remove("open"));
 }
 
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#snCtxMenu")) {
+    closeEditorCtxMenu();
+  }
+});
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn")) {
     closeCardMenu();
   }
 });
+window.addEventListener("blur", closeEditorCtxMenu);
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -3304,7 +3430,11 @@ document.addEventListener("keydown", (e) => {
   const isEditing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT" || ae.isContentEditable);
   const k = e.key.toLowerCase();
 
-  if (mod && !e.shiftKey && k === "z" && !isEditing) {
+  if (e.key === "Escape" && snCtxMenu.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeEditorCtxMenu();
+  } else if (mod && !e.shiftKey && k === "z" && !isEditing) {
     if (performAppUndo()) {
       e.preventDefault();
       return;
@@ -3683,7 +3813,7 @@ function createNoteCardElement(note, origIdx) {
       layoutCardMasonry();
     };
     editor.addEventListener("blur", (e) => {
-      if (e.relatedTarget && fmtBar.contains(e.relatedTarget)) return;
+      if ((e.relatedTarget && fmtBar.contains(e.relatedTarget)) || snCtxMenu.classList.contains("open")) return;
       finishEdit();
     });
     editor.addEventListener("keydown", (e) => {
@@ -3791,6 +3921,7 @@ window.addEventListener("resize", () => {
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closeCardMenu();
+  closeEditorCtxMenu();
 
   const ceEl = e.target.closest("[contenteditable='true']");
   const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : ceEl;
@@ -3803,7 +3934,7 @@ document.addEventListener("contextmenu", (e) => {
     if (targetInput.isContentEditable) {
       const selStr = window.getSelection()?.toString() || "";
       const hasVal = (targetInput.innerText || "").trim().length > 0;
-      post({ action: "showCtxMenu", kind: "input", hasSel: selStr.length > 0, hasVal: hasVal });
+      openEditorCtxMenu(e.clientX, e.clientY, targetInput, selStr.length > 0, hasVal);
     } else {
       const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
       post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: targetInput.value.length > 0 });
