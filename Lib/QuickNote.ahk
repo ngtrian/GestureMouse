@@ -418,7 +418,7 @@ SaveStickyNoteDataJson(jsonObjStr, markDirty := true) {
     }
 }
 
-SN_DetectGoogleDriveDir() {
+SN_FindGoogleDriveRoot() {
     for drv in StrSplit("DEFGHIJKLMNOPQRSTUVWXYZ") {
         for sub in ["My Drive", "Drive của tôi", "Google Drive"] {
             p := drv . ":\" . sub
@@ -426,10 +426,27 @@ SN_DetectGoogleDriveDir() {
                 return p
         }
     }
-    for envPath in [EnvGet("UserProfile") . "\Google Drive", EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
+    pUser := EnvGet("UserProfile") . "\Google Drive"
+    if (DirExist(pUser))
+        return pUser
+    return ""
+}
+
+SN_FindOneDriveRoot() {
+    for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
         if (envPath != "" && DirExist(envPath))
             return envPath
     }
+    return ""
+}
+
+SN_DetectGoogleDriveDir() {
+    gd := SN_FindGoogleDriveRoot()
+    if (gd != "")
+        return gd
+    od := SN_FindOneDriveRoot()
+    if (od != "")
+        return od
     return A_MyDocuments
 }
 
@@ -620,6 +637,36 @@ SN_SelectBackupDir() {
     if (SN_BackupAuto) {
         SN_BackupDirty := true
         SN_RunAutoBackupTimer()
+    }
+}
+
+SN_QuickSetupCloudBackup(kind) {
+    global SN_BackupDir, SN_BackupAuto, SN_BackupDirty, SN_BackupLastTime
+    root := (kind = "onedrive") ? SN_FindOneDriveRoot() : SN_FindGoogleDriveRoot()
+    if (root = "")
+        return
+    targetDir := RTrim(root, "\/") . "\GestureMouse Backup"
+    if (!DirExist(targetDir)) {
+        try DirCreate(targetDir)
+        catch {
+            SN_PostBackupToast(L("SN_BackupErrToast"), true)
+            return
+        }
+    }
+    SN_BackupDir := targetDir
+    SN_BackupAuto := true
+    SaveStickyNoteBackupPrefs()
+    SN_BackupDirty := true
+    destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
+    if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
+        SN_BackupDirty := false
+        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
+        SaveStickyNoteBackupPrefs()
+        PushStickyNoteState()
+        SN_PostBackupToast(L("SN_BackupOkToast"), false)
+    } else {
+        PushStickyNoteState()
+        SN_PostBackupToast(L("SN_BackupErrToast"), true)
     }
 }
 
@@ -1262,6 +1309,8 @@ OnStickyNoteWebMessage(jsonStr) {
             SN_RestoreBackup()
         case "chooseBackupDir":
             SN_SelectBackupDir()
+        case "quickSetupCloud":
+            SN_QuickSetupCloudBackup(SN_ExtractRawJsonStr(jsonStr, "kind"))
         case "toggleAutoBackup":
             SN_ToggleAutoBackup(JsonGetBool(jsonStr, "enabled"))
         case "toggleCollapse":
@@ -1336,6 +1385,8 @@ PushStickyNoteState() {
         . ',"backupAuto":' . (SN_BackupAuto ? "true" : "false")
         . ',"backupDir":"' . EscapeJsonStr(SN_BackupDir) . '"'
         . ',"backupLastTime":"' . EscapeJsonStr(SN_BackupLastTime) . '"'
+        . ',"hasGDrive":' . (SN_FindGoogleDriveRoot() != "" ? "true" : "false")
+        . ',"hasOneDrive":' . (SN_FindOneDriveRoot() != "" ? "true" : "false")
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
@@ -1382,6 +1433,14 @@ PushStickyNoteState() {
         . ',"backupChooseBtn":"' . EscapeJsonStr(L("SN_BackupChooseBtn")) . '"'
         . ',"backupLastLbl":"' . EscapeJsonStr(L("SN_BackupLastLbl")) . '"'
         . ',"backupNever":"' . EscapeJsonStr(L("SN_BackupNever")) . '"'
+        . ',"backupQuickGDrive":"' . EscapeJsonStr(L("SN_BackupQuickGDrive")) . '"'
+        . ',"backupQuickOneDrive":"' . EscapeJsonStr(L("SN_BackupQuickOneDrive")) . '"'
+        . ',"backupChangeBtn":"' . EscapeJsonStr(L("SN_BackupChangeBtn")) . '"'
+        . ',"driveGuideTitle":"' . EscapeJsonStr(L("SN_DriveGuideTitle")) . '"'
+        . ',"driveGuideStep1":"' . EscapeJsonStr(L("SN_DriveGuideStep1")) . '"'
+        . ',"driveGuideLink":"' . EscapeJsonStr(L("SN_DriveGuideLink")) . '"'
+        . ',"driveGuideStep2":"' . EscapeJsonStr(L("SN_DriveGuideStep2")) . '"'
+        . ',"driveGuideStep3":"' . EscapeJsonStr(L("SN_DriveGuideStep3")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -2124,6 +2183,41 @@ mark.search-hl {
   align-items: center;
   gap: 6px;
 }
+.settings-guide {
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.settings-guide-title {
+  font-weight: 700;
+  color: var(--text);
+  font-size: 11.5px;
+}
+.settings-guide ol {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.settings-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+}
 .backup-toast {
   position: absolute;
   left: 12px;
@@ -2382,10 +2476,46 @@ mark.search-hl {
     </div>
     <div class="settings-panel" id="settingsPanel">
       <div class="settings-card">
+        <div class="settings-card-title" id="backupAutoTitle">Auto-Backup (Google Drive / Cloud)</div>
+        <div class="settings-card-desc" id="backupAutoDesc">Automatically compress notes to your sync folder 2 minutes after edits and on exit.</div>
+        <div class="settings-actions" id="quickCloudBox" style="display:none;">
+          <button type="button" class="settings-btn primary" id="btnQuickGDrive" style="display:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            <span id="btnQuickGDriveLbl">Auto-backup to Google Drive</span>
+          </button>
+          <button type="button" class="settings-btn" id="btnQuickOneDrive" style="display:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            <span id="btnQuickOneDriveLbl">Use existing OneDrive folder</span>
+          </button>
+        </div>
+        <div class="settings-row" id="autoBackupToggleRow">
+          <label class="settings-toggle">
+            <input type="checkbox" id="chkAutoBackup" />
+            <span id="chkAutoBackupLbl">Enable auto-backup</span>
+          </label>
+        </div>
+        <div class="settings-folder-box" id="backupFolderBox">
+          <span class="settings-folder-text" id="backupFolderPath">No folder selected</span>
+          <button type="button" class="settings-btn" id="btnChooseBackupDir">Choose folder...</button>
+        </div>
+        <div class="settings-guide" id="driveGuideBox" style="display:none;">
+          <div class="settings-guide-title" id="driveGuideTitle">Google Drive not installed?</div>
+          <ol>
+            <li><span id="driveGuideStep1">Download & install Google Drive for Desktop:</span> <button type="button" class="settings-link" id="btnDriveDownload">Download</button></li>
+            <li id="driveGuideStep2">Sign in with Google (Drive will appear as a new drive).</li>
+            <li id="driveGuideStep3">Click Choose folder... above and select that Google Drive.</li>
+          </ol>
+        </div>
+        <div class="settings-meta" id="backupLastRow">
+          <span id="backupLastLbl">Last backup:</span>
+          <strong id="backupLastVal">Never</strong>
+        </div>
+      </div>
+      <div class="settings-card">
         <div class="settings-card-title" id="backupManualTitle">Manual Backup & Restore</div>
         <div class="settings-card-desc" id="backupManualDesc">Package notes.json and images folder into a single .zip file.</div>
         <div class="settings-actions">
-          <button type="button" class="settings-btn primary" id="btnBackupNow">
+          <button type="button" class="settings-btn" id="btnBackupNow">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span id="btnBackupNowLbl">Backup Now (.zip)</span>
           </button>
@@ -2393,25 +2523,6 @@ mark.search-hl {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span id="btnRestoreBackupLbl">Restore from .zip</span>
           </button>
-        </div>
-      </div>
-      <div class="settings-card">
-        <div class="settings-card-title" id="backupAutoTitle">Auto-Backup (Google Drive / Cloud)</div>
-        <div class="settings-card-desc" id="backupAutoDesc">Automatically compress notes to your sync folder 2 minutes after edits and on exit.</div>
-        <div class="settings-row">
-          <label class="settings-toggle">
-            <input type="checkbox" id="chkAutoBackup" />
-            <span id="chkAutoBackupLbl">Enable auto-backup</span>
-          </label>
-        </div>
-        <div class="settings-meta"><span id="backupFolderLbl">Backup folder:</span></div>
-        <div class="settings-folder-box">
-          <span class="settings-folder-text" id="backupFolderPath">No folder selected</span>
-          <button type="button" class="settings-btn" id="btnChooseBackupDir">Choose folder...</button>
-        </div>
-        <div class="settings-meta">
-          <span id="backupLastLbl">Last backup:</span>
-          <strong id="backupLastVal">Never</strong>
         </div>
       </div>
     </div>
@@ -2519,9 +2630,20 @@ const backupAutoTitle = document.getElementById("backupAutoTitle");
 const backupAutoDesc = document.getElementById("backupAutoDesc");
 const chkAutoBackup = document.getElementById("chkAutoBackup");
 const chkAutoBackupLbl = document.getElementById("chkAutoBackupLbl");
-const backupFolderLbl = document.getElementById("backupFolderLbl");
+const quickCloudBox = document.getElementById("quickCloudBox");
+const btnQuickGDrive = document.getElementById("btnQuickGDrive");
+const btnQuickGDriveLbl = document.getElementById("btnQuickGDriveLbl");
+const btnQuickOneDrive = document.getElementById("btnQuickOneDrive");
+const btnQuickOneDriveLbl = document.getElementById("btnQuickOneDriveLbl");
+const autoBackupToggleRow = document.getElementById("autoBackupToggleRow");
 const backupFolderPath = document.getElementById("backupFolderPath");
 const btnChooseBackupDir = document.getElementById("btnChooseBackupDir");
+const driveGuideBox = document.getElementById("driveGuideBox");
+const driveGuideTitle = document.getElementById("driveGuideTitle");
+const driveGuideStep1 = document.getElementById("driveGuideStep1");
+const btnDriveDownload = document.getElementById("btnDriveDownload");
+const driveGuideStep2 = document.getElementById("driveGuideStep2");
+const driveGuideStep3 = document.getElementById("driveGuideStep3");
 const backupLastLbl = document.getElementById("backupLastLbl");
 const backupLastVal = document.getElementById("backupLastVal");
 const backupToast = document.getElementById("backupToast");
@@ -2857,6 +2979,9 @@ btnSettingsBack.addEventListener("click", () => {
 btnBackupNow.addEventListener("click", () => post({ action: "backupNow" }));
 btnRestoreBackup.addEventListener("click", () => post({ action: "restoreBackup" }));
 btnChooseBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
+btnQuickGDrive.addEventListener("click", () => post({ action: "quickSetupCloud", kind: "gdrive" }));
+btnQuickOneDrive.addEventListener("click", () => post({ action: "quickSetupCloud", kind: "onedrive" }));
+btnDriveDownload.addEventListener("click", () => post({ action: "openUrl", url: "https://www.google.com/drive/download/" }));
 chkAutoBackup.addEventListener("change", () => {
   post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
 });
@@ -4133,12 +4258,25 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   backupAutoTitle.textContent = msg.backupAutoTitle || "Auto-Backup (Google Drive / Cloud)";
   backupAutoDesc.textContent = msg.backupAutoDesc || "";
   chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
-  backupFolderLbl.textContent = msg.backupFolderLbl || "Backup folder:";
-  btnChooseBackupDir.textContent = msg.backupChooseBtn || "Choose folder...";
+  btnQuickGDriveLbl.textContent = msg.backupQuickGDrive || "Auto-backup to Google Drive (1-click)";
+  btnQuickOneDriveLbl.textContent = msg.backupQuickOneDrive || "Use existing OneDrive folder";
+  driveGuideTitle.textContent = msg.driveGuideTitle || "Google Drive not installed?";
+  driveGuideStep1.textContent = msg.driveGuideStep1 || "Download & install Google Drive for Desktop:";
+  btnDriveDownload.textContent = msg.driveGuideLink || "Download";
+  driveGuideStep2.textContent = msg.driveGuideStep2 || "Sign in with Google (Drive will appear as a new drive).";
+  driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
   backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
   chkAutoBackup.checked = !!msg.backupAuto;
-  backupFolderPath.textContent = msg.backupDir ? msg.backupDir : (msg.backupFolderEmpty || "No folder selected");
+  const hasDir = !!(msg.backupDir && msg.backupDir.length > 0);
+  autoBackupToggleRow.style.display = hasDir ? "flex" : "none";
+  btnChooseBackupDir.textContent = hasDir ? (msg.backupChangeBtn || "Change...") : (msg.backupChooseBtn || "Choose folder...");
+  backupFolderPath.textContent = hasDir ? msg.backupDir : (msg.backupFolderEmpty || "No folder selected");
   backupFolderPath.title = msg.backupDir || "";
+  const showQuick = !hasDir && (!!msg.hasGDrive || !!msg.hasOneDrive);
+  quickCloudBox.style.display = showQuick ? "flex" : "none";
+  btnQuickGDrive.style.display = (!hasDir && !!msg.hasGDrive) ? "inline-flex" : "none";
+  btnQuickOneDrive.style.display = (!hasDir && !!msg.hasOneDrive) ? "inline-flex" : "none";
+  driveGuideBox.style.display = (!hasDir && !msg.hasGDrive) ? "flex" : "none";
   backupLastVal.textContent = msg.backupLastTime ? msg.backupLastTime : (msg.backupNever || "Never");
   trashMode = !!msg.trashMode;
   settingsMode = !!msg.settingsMode;

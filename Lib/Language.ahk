@@ -660,6 +660,14 @@ InitLanguage() {
     v["SN_RestoreOkToast"]      := "Đã khôi phục ghi chú thành công"
     v["SN_RestoreInvalidToast"] := "File .zip không hợp lệ (thiếu notes.json)"
     v["SN_RestoreErrToast"]     := "Khôi phục thất bại"
+    v["SN_BackupQuickGDrive"]   := "Bật sao lưu vào Google Drive (1 chạm)"
+    v["SN_BackupQuickOneDrive"] := "Dùng thư mục OneDrive có sẵn"
+    v["SN_BackupChangeBtn"]     := "Đổi..."
+    v["SN_DriveGuideTitle"]     := "Chưa cài Google Drive trên máy?"
+    v["SN_DriveGuideStep1"]     := "Tải và cài đặt Google Drive cho máy tính:"
+    v["SN_DriveGuideLink"]      := "Tải về"
+    v["SN_DriveGuideStep2"]     := "Đăng nhập Google (Drive sẽ hiện thành một ổ đĩa mới)."
+    v["SN_DriveGuideStep3"]     := "Bấm Chọn thư mục... ở trên và chọn ổ Google Drive đó."
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1327,6 +1335,14 @@ InitLanguage() {
     e["SN_RestoreOkToast"]      := "Notes restored successfully"
     e["SN_RestoreInvalidToast"] := "Invalid .zip file (missing notes.json)"
     e["SN_RestoreErrToast"]     := "Restore failed"
+    e["SN_BackupQuickGDrive"]   := "Auto-backup to Google Drive (1-click)"
+    e["SN_BackupQuickOneDrive"] := "Use existing OneDrive folder"
+    e["SN_BackupChangeBtn"]     := "Change..."
+    e["SN_DriveGuideTitle"]     := "Google Drive not installed?"
+    e["SN_DriveGuideStep1"]     := "Download & install Google Drive for Desktop:"
+    e["SN_DriveGuideLink"]      := "Download"
+    e["SN_DriveGuideStep2"]     := "Sign in with Google (Drive will appear as a new drive)."
+    e["SN_DriveGuideStep3"]     := "Click Choose folder... above and select that Google Drive."
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"
