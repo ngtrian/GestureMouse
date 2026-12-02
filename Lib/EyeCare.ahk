@@ -259,6 +259,7 @@ RenderAndShowEyeCareOsd() {
     DrawEyeCareCloseX(pGraphics, curX + closeBtnSize / 2.0, closeY + closeBtnSize / 2.0, closeBtnSize * 0.22, closeHover ? 0xFFFFFFFF : 0xCCCBD5E1, scale)
     EyeCareOsdBtnRects["close"] := {x: curX, y: closeY, w: closeBtnSize, h: closeBtnSize}
 
+    hBitmap := 0
     DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
     DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
