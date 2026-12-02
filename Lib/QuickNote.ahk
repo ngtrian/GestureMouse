@@ -70,10 +70,9 @@ SN_CopyImageFromDataUrl(dataUrl) {
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
     if (hr2 != 0 || !hBitmap)
         return false
-    clipHwnd := (IsSet(SN_Hwnd) && SN_Hwnd) ? SN_Hwnd : 0
     opened := false
     Loop 4 {
-        if (DllCall("OpenClipboard", "Ptr", clipHwnd)) {
+        if (DllCall("OpenClipboard", "Ptr", 0)) {
             opened := true
             break
         }
@@ -123,40 +122,6 @@ SN_ReadImageAsDataUrl(fileName) {
     if (ext = "jpg")
         ext := "jpeg"
     return "data:image/" . ext . ";base64," . b64
-}
-
-SN_SendImageDataUrlForCopy(fileName) {
-    global SN_WV
-    if (!IsObject(SN_WV) || !RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
-        return false
-    fp := GetStickyNoteImagesDir() . "\" . fileName
-    if (!FileExist(fp))
-        return false
-    try {
-        f := FileOpen(fp, "r")
-        sz := f.Length
-        if (sz <= 0) {
-            f.Close()
-            return false
-        }
-        buf := Buffer(sz, 0)
-        f.RawRead(buf, sz)
-        f.Close()
-    } catch {
-        return false
-    }
-    cch := 0
-    if (!DllCall("Crypt32\CryptBinaryToStringW", "Ptr", buf.Ptr, "UInt", sz, "UInt", 0x40000001, "Ptr", 0, "UInt*", &cch) || cch <= 0)
-        return false
-    out := Buffer(cch * 2, 0)
-    if (!DllCall("Crypt32\CryptBinaryToStringW", "Ptr", buf.Ptr, "UInt", sz, "UInt", cch, "Ptr", out.Ptr, "UInt*", &cch))
-        return false
-    b64 := StrGet(out, "UTF-16")
-    ext := RegExReplace(fileName, "^.*\.", "")
-    mime := (ext = "png") ? "image/png" : ((ext = "jpg" || ext = "jpeg") ? "image/jpeg" : "image/webp")
-    du := "data:" . mime . ";base64," . b64
-    try SN_WV.PostWebMessageAsJson('{"type":"decodeWebpForCopy","dataUrl":"' . du . '"}')
-    return true
 }
 
 SN_GcStickyNoteImages(keepStr) {
@@ -800,17 +765,14 @@ OnStickyNoteWebMessage(jsonStr) {
                 A_Clipboard := txt
         case "copyImage":
             du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
-            if (du != "")
-                SN_CopyImageFromDataUrl(du)
+            ok := (du != "") ? SN_CopyImageFromDataUrl(du) : false
+            if (IsObject(SN_WV))
+                try SN_WV.PostWebMessageAsJson('{"type":"copyImageDone","ok":' . (ok ? "true" : "false") . '}')
         case "readImageForCopy":
             fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
             du := (fn != "") ? SN_ReadImageAsDataUrl(fn) : ""
             if (du != "" && IsObject(SN_WV))
-                try SN_WV.PostWebMessageAsJson('{"type":"copyImageData","dataUrl":"' . EscapeJsonStr(du) . '"}')
-        case "copyImageFile":
-            fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
-            if (fn != "")
-                SN_SendImageDataUrlForCopy(fn)
+                try SN_WV.PostWebMessageAsJson('{"type":"copyImageData","dataUrl":"' . du . '"}')
         case "requestPaste":
             PostWebCtxPaste(SN_WV)
         case "showCtxMenu":
@@ -1819,8 +1781,7 @@ function copyImageElementToClipboard(imgEl) {
     return false;
   }
 }
-function copyLightboxImage() {
-  if (!copyImageElementToClipboard(snLightboxImg)) return;
+function flashLightboxCopyOk() {
   snLightboxCopyBtn.classList.add("copied");
   snLightboxCopyBtn.innerHTML = CHECK_ICON_SVG;
   clearTimeout(lightboxCopyTimer);
@@ -1828,6 +1789,9 @@ function copyLightboxImage() {
     snLightboxCopyBtn.classList.remove("copied");
     snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
   }, 1200);
+}
+function copyLightboxImage() {
+  copyImageElementToClipboard(snLightboxImg);
 }
 function openLightbox(src, fn) {
   if (!src) return;
@@ -3112,6 +3076,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       } catch {}
     };
     tmpImg.src = msg.dataUrl;
+    return;
+  }
+  if (msg.type === "copyImageDone") {
+    if (msg.ok && snLightbox.classList.contains("open")) {
+      flashLightboxCopyOk();
+    }
     return;
   }
   if (msg.type === "copyImageData" && msg.dataUrl) {
