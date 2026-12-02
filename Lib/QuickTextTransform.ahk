@@ -3766,10 +3766,8 @@ function createNoteCardElement(note, origIdx) {
     editor.innerHTML = (note.html && hasRichFormatting(note.html))
       ? sanitizeRichHtml(note.html)
       : plainTextToEditHtml(note.text || "");
-    const fmtBar = createFmtBar(editor);
     card.insertBefore(editor, viewEl);
-    card.insertBefore(fmtBar, viewEl);
-    setupRichEditor(editor, fmtBar);
+    setupRichEditor(editor, null);
     editor.focus();
     const sel = window.getSelection();
     if (sel) {
@@ -3795,7 +3793,6 @@ function createNoteCardElement(note, origIdx) {
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
       else delete note.html;
       editor.remove();
-      fmtBar.remove();
       if (note.text.trim() === "") {
         pushUndoSnapshot(beforeSnap);
         const curIdx = notes.indexOf(note);
@@ -3812,8 +3809,8 @@ function createNoteCardElement(note, origIdx) {
       saveNow();
       layoutCardMasonry();
     };
-    editor.addEventListener("blur", (e) => {
-      if ((e.relatedTarget && fmtBar.contains(e.relatedTarget)) || snCtxMenu.classList.contains("open")) return;
+    editor.addEventListener("blur", () => {
+      if (snCtxMenu.classList.contains("open")) return;
       finishEdit();
     });
     editor.addEventListener("keydown", (e) => {
