@@ -668,6 +668,8 @@ InitLanguage() {
     v["SN_DriveGuideLink"]      := "Tải về"
     v["SN_DriveGuideStep2"]     := "Đăng nhập Google (Drive sẽ hiện thành một ổ đĩa mới)."
     v["SN_DriveGuideStep3"]     := "Bấm Chọn thư mục... ở trên và chọn ổ Google Drive đó."
+    v["SN_BackupAccountLbl"]    := "Đích / Tài khoản:"
+    v["SN_BackupLocalAccount"]  := "Thư mục cục bộ"
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1343,6 +1345,8 @@ InitLanguage() {
     e["SN_DriveGuideLink"]      := "Download"
     e["SN_DriveGuideStep2"]     := "Sign in with Google (Drive will appear as a new drive)."
     e["SN_DriveGuideStep3"]     := "Click Choose folder... above and select that Google Drive."
+    e["SN_BackupAccountLbl"]    := "Destination / Account:"
+    e["SN_BackupLocalAccount"]  := "Local folder"
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"

@@ -432,12 +432,72 @@ SN_FindGoogleDriveRoot() {
     return ""
 }
 
-SN_FindOneDriveRoot() {
-    for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
-        if (envPath != "" && DirExist(envPath))
-            return envPath
+SN_FindOneDriveInfo() {
+    bestRoot := ""
+    bestEmail := ""
+    try {
+        Loop Reg, "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts", "K" {
+            subKey := "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts\" . A_LoopRegName
+            folder := ""
+            email := ""
+            try folder := RegRead(subKey, "UserFolder")
+            try email := RegRead(subKey, "UserEmail")
+            if (folder != "" && DirExist(folder)) {
+                if (bestRoot = "" || email != "") {
+                    bestRoot := folder
+                    bestEmail := email
+                }
+            }
+        }
     }
-    return ""
+    if (bestRoot = "") {
+        for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
+            if (envPath != "" && DirExist(envPath)) {
+                bestRoot := envPath
+                break
+            }
+        }
+    }
+    return { root: bestRoot, email: bestEmail }
+}
+
+SN_FindOneDriveRoot() {
+    return SN_FindOneDriveInfo().root
+}
+
+SN_GetBackupAccountLabel(dirPath) {
+    if (dirPath = "")
+        return ""
+    normDir := RTrim(dirPath, "\/")
+    try {
+        Loop Reg, "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts", "K" {
+            subKey := "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts\" . A_LoopRegName
+            folder := ""
+            email := ""
+            try folder := RTrim(RegRead(subKey, "UserFolder"), "\/")
+            try email := RegRead(subKey, "UserEmail")
+            if (folder != "" && (normDir = folder || InStr(normDir, folder . "\") = 1))
+                return "OneDrive" . (email != "" ? " (" . email . ")" : "")
+        }
+    }
+    for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
+        ep := RTrim(envPath, "\/")
+        if (ep != "" && (normDir = ep || InStr(normDir, ep . "\") = 1))
+            return "OneDrive"
+    }
+    gdRoot := RTrim(SN_FindGoogleDriveRoot(), "\/")
+    if (gdRoot != "" && (normDir = gdRoot || InStr(normDir, gdRoot . "\") = 1)) {
+        if (SubStr(gdRoot, 2, 1) = ":") {
+            drv := SubStr(gdRoot, 1, 2)
+            lbl := ""
+            try lbl := DriveGetLabel(drv)
+            if (lbl != "" && lbl != "Google Drive")
+                return "Google Drive (" . drv . " - " . lbl . ")"
+            return "Google Drive (" . drv . ")"
+        }
+        return "Google Drive"
+    }
+    return L("SN_BackupLocalAccount")
 }
 
 SN_DetectGoogleDriveDir() {
@@ -1373,6 +1433,8 @@ PushStickyNoteState() {
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     dataJson := LoadStickyNoteDataJson()
+    odInfo := SN_FindOneDriveInfo()
+    bkAccount := SN_GetBackupAccountLabel(SN_BackupDir)
     payload := '{"type":"state"'
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
@@ -1386,7 +1448,9 @@ PushStickyNoteState() {
         . ',"backupDir":"' . EscapeJsonStr(SN_BackupDir) . '"'
         . ',"backupLastTime":"' . EscapeJsonStr(SN_BackupLastTime) . '"'
         . ',"hasGDrive":' . (SN_FindGoogleDriveRoot() != "" ? "true" : "false")
-        . ',"hasOneDrive":' . (SN_FindOneDriveRoot() != "" ? "true" : "false")
+        . ',"hasOneDrive":' . (odInfo.root != "" ? "true" : "false")
+        . ',"oneDriveEmail":"' . EscapeJsonStr(odInfo.email) . '"'
+        . ',"backupAccount":"' . EscapeJsonStr(bkAccount) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
@@ -1441,6 +1505,7 @@ PushStickyNoteState() {
         . ',"driveGuideLink":"' . EscapeJsonStr(L("SN_DriveGuideLink")) . '"'
         . ',"driveGuideStep2":"' . EscapeJsonStr(L("SN_DriveGuideStep2")) . '"'
         . ',"driveGuideStep3":"' . EscapeJsonStr(L("SN_DriveGuideStep3")) . '"'
+        . ',"backupAccountLbl":"' . EscapeJsonStr(L("SN_BackupAccountLbl")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -2506,6 +2571,10 @@ mark.search-hl {
             <li id="driveGuideStep3">Click Choose folder... above and select that Google Drive.</li>
           </ol>
         </div>
+        <div class="settings-meta" id="backupAccountRow" style="display:none;">
+          <span id="backupAccountLbl">Destination / Account:</span>
+          <strong id="backupAccountVal"></strong>
+        </div>
         <div class="settings-meta" id="backupLastRow">
           <span id="backupLastLbl">Last backup:</span>
           <strong id="backupLastVal">Never</strong>
@@ -2644,6 +2713,9 @@ const driveGuideStep1 = document.getElementById("driveGuideStep1");
 const btnDriveDownload = document.getElementById("btnDriveDownload");
 const driveGuideStep2 = document.getElementById("driveGuideStep2");
 const driveGuideStep3 = document.getElementById("driveGuideStep3");
+const backupAccountRow = document.getElementById("backupAccountRow");
+const backupAccountLbl = document.getElementById("backupAccountLbl");
+const backupAccountVal = document.getElementById("backupAccountVal");
 const backupLastLbl = document.getElementById("backupLastLbl");
 const backupLastVal = document.getElementById("backupLastVal");
 const backupToast = document.getElementById("backupToast");
@@ -4259,16 +4331,19 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   backupAutoDesc.textContent = msg.backupAutoDesc || "";
   chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
   btnQuickGDriveLbl.textContent = msg.backupQuickGDrive || "Auto-backup to Google Drive (1-click)";
-  btnQuickOneDriveLbl.textContent = msg.backupQuickOneDrive || "Use existing OneDrive folder";
+  btnQuickOneDriveLbl.textContent = (msg.backupQuickOneDrive || "Use existing OneDrive folder") + (msg.oneDriveEmail ? (" (" + msg.oneDriveEmail + ")") : "");
   driveGuideTitle.textContent = msg.driveGuideTitle || "Google Drive not installed?";
   driveGuideStep1.textContent = msg.driveGuideStep1 || "Download & install Google Drive for Desktop:";
   btnDriveDownload.textContent = msg.driveGuideLink || "Download";
   driveGuideStep2.textContent = msg.driveGuideStep2 || "Sign in with Google (Drive will appear as a new drive).";
   driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
+  backupAccountLbl.textContent = msg.backupAccountLbl || "Destination / Account:";
   backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
   chkAutoBackup.checked = !!msg.backupAuto;
   const hasDir = !!(msg.backupDir && msg.backupDir.length > 0);
   autoBackupToggleRow.style.display = hasDir ? "flex" : "none";
+  backupAccountRow.style.display = (hasDir && msg.backupAccount) ? "flex" : "none";
+  backupAccountVal.textContent = msg.backupAccount || "";
   btnChooseBackupDir.textContent = hasDir ? (msg.backupChangeBtn || "Change...") : (msg.backupChooseBtn || "Choose folder...");
   backupFolderPath.textContent = hasDir ? msg.backupDir : (msg.backupFolderEmpty || "No folder selected");
   backupFolderPath.title = msg.backupDir || "";
