@@ -1546,6 +1546,7 @@ PushStickyNoteState() {
         . ',"driveGuideStep2":"' . EscapeJsonStr(L("SN_DriveGuideStep2")) . '"'
         . ',"driveGuideStep3":"' . EscapeJsonStr(L("SN_DriveGuideStep3")) . '"'
         . ',"backupAccountLbl":"' . EscapeJsonStr(L("SN_BackupAccountLbl")) . '"'
+        . ',"backupOtherFolder":"' . EscapeJsonStr(L("SN_BackupOtherFolder")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -2350,6 +2351,46 @@ mark.search-hl {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.settings-account-wrap {
+  position: relative;
+}
+.settings-switch-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 220px;
+  max-width: 100%;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 5px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 55;
+}
+.settings-switch-menu.open { display: flex; }
+.settings-switch-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+}
+.settings-switch-item:hover { background: var(--hover); }
+.settings-switch-item svg { width: 13px; height: 13px; flex-shrink: 0; opacity: 0.85; }
+.settings-switch-lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-switch-chk { color: var(--accent); font-weight: 700; font-size: 12px; }
+.settings-switch-sep { height: 1px; background: var(--border); margin: 3px 4px; }
 .settings-meta {
   font-size: 11px;
   color: var(--muted);
@@ -2659,16 +2700,19 @@ mark.search-hl {
             <span id="chkAutoBackupLbl">Enable auto-backup</span>
           </label>
         </div>
-        <div class="settings-account-card" id="backupAccountCard" style="display:none;">
-          <div class="settings-avatar-wrap">
-            <div class="settings-avatar" id="backupAvatar">G</div>
-            <div class="settings-avatar-badge" id="backupAvatarBadge"></div>
+        <div class="settings-account-wrap">
+          <div class="settings-account-card" id="backupAccountCard" style="display:none;">
+            <div class="settings-avatar-wrap">
+              <div class="settings-avatar" id="backupAvatar">G</div>
+              <div class="settings-avatar-badge" id="backupAvatarBadge"></div>
+            </div>
+            <div class="settings-account-info">
+              <div class="settings-account-name" id="backupAccountName">Google Drive</div>
+              <div class="settings-account-sub" id="backupAccountSub">D:\My Drive</div>
+            </div>
+            <button type="button" class="settings-btn" id="btnChangeBackupDir">Change...</button>
           </div>
-          <div class="settings-account-info">
-            <div class="settings-account-name" id="backupAccountName">Google Drive</div>
-            <div class="settings-account-sub" id="backupAccountSub">D:\My Drive</div>
-          </div>
-          <button type="button" class="settings-btn" id="btnChangeBackupDir">Change...</button>
+          <div class="settings-switch-menu" id="accountSwitchMenu"></div>
         </div>
         <div class="settings-folder-box" id="backupFolderBox">
           <span class="settings-folder-text" id="backupFolderPath">No folder selected</span>
@@ -2814,6 +2858,7 @@ const backupAvatarBadge = document.getElementById("backupAvatarBadge");
 const backupAccountName = document.getElementById("backupAccountName");
 const backupAccountSub = document.getElementById("backupAccountSub");
 const btnChangeBackupDir = document.getElementById("btnChangeBackupDir");
+const accountSwitchMenu = document.getElementById("accountSwitchMenu");
 const backupFolderBox = document.getElementById("backupFolderBox");
 const backupFolderPath = document.getElementById("backupFolderPath");
 const btnChooseBackupDir = document.getElementById("btnChooseBackupDir");
@@ -3158,7 +3203,61 @@ btnSettingsBack.addEventListener("click", () => {
 btnBackupNow.addEventListener("click", () => post({ action: "backupNow" }));
 btnRestoreBackup.addEventListener("click", () => post({ action: "restoreBackup" }));
 btnChooseBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
-btnChangeBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
+let lastCloudAccounts = [];
+let currentBackupDir = "";
+let labelBackupOtherFolder = "Choose another folder...";
+function closeAccountSwitchMenu() {
+  accountSwitchMenu.classList.remove("open");
+}
+btnChangeBackupDir.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (lastCloudAccounts.length === 0) {
+    post({ action: "chooseBackupDir" });
+    return;
+  }
+  if (accountSwitchMenu.classList.contains("open")) {
+    closeAccountSwitchMenu();
+    return;
+  }
+  accountSwitchMenu.innerHTML = "";
+  const normCur = currentBackupDir.replace(/[\\/]+$/, "").toLowerCase();
+  lastCloudAccounts.forEach((acc) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "settings-switch-item";
+    const normRoot = (acc.root || "").replace(/[\\/]+$/, "").toLowerCase();
+    const isActive = normCur && normRoot && (normCur === normRoot || normCur.startsWith(normRoot + "\\"));
+    const prefix = acc.kind === "gdrive" ? "Google Drive" : "OneDrive";
+    const text = acc.email ? (prefix + " · " + acc.email) : (prefix + (acc.drive ? (" (" + acc.drive + ")") : ""));
+    item.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span class="settings-switch-lbl"></span>' + (isActive ? '<span class="settings-switch-chk">&#10003;</span>' : '');
+    item.querySelector(".settings-switch-lbl").textContent = text;
+    item.title = acc.root || "";
+    item.addEventListener("click", () => {
+      closeAccountSwitchMenu();
+      post({ action: "quickSetupCloud", kind: acc.kind, root: acc.root });
+    });
+    accountSwitchMenu.appendChild(item);
+  });
+  const sep = document.createElement("div");
+  sep.className = "settings-switch-sep";
+  accountSwitchMenu.appendChild(sep);
+  const otherBtn = document.createElement("button");
+  otherBtn.type = "button";
+  otherBtn.className = "settings-switch-item";
+  otherBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="settings-switch-lbl"></span>';
+  otherBtn.querySelector(".settings-switch-lbl").textContent = labelBackupOtherFolder;
+  otherBtn.addEventListener("click", () => {
+    closeAccountSwitchMenu();
+    post({ action: "chooseBackupDir" });
+  });
+  accountSwitchMenu.appendChild(otherBtn);
+  accountSwitchMenu.classList.add("open");
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#accountSwitchMenu") && !e.target.closest("#btnChangeBackupDir")) {
+    closeAccountSwitchMenu();
+  }
+});
 btnDriveDownload.addEventListener("click", () => post({ action: "openUrl", url: "https://www.google.com/drive/download/" }));
 chkAutoBackup.addEventListener("change", () => {
   post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
@@ -4472,6 +4571,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   }
 
   const clouds = Array.isArray(msg.cloudAccounts) ? msg.cloudAccounts : [];
+  lastCloudAccounts = clouds;
+  currentBackupDir = msg.backupDir || "";
+  labelBackupOtherFolder = msg.backupOtherFolder || "Choose another folder...";
+  closeAccountSwitchMenu();
   quickCloudBox.innerHTML = "";
   if (!hasDir && clouds.length > 0) {
     quickCloudBox.style.display = "flex";

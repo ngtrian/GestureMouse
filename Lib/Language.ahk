@@ -670,6 +670,7 @@ InitLanguage() {
     v["SN_DriveGuideStep3"]     := "Bấm Chọn thư mục... ở trên và chọn ổ Google Drive đó."
     v["SN_BackupAccountLbl"]    := "Đích / Tài khoản:"
     v["SN_BackupLocalAccount"]  := "Thư mục cục bộ"
+    v["SN_BackupOtherFolder"]   := "Chọn thư mục khác..."
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1347,6 +1348,7 @@ InitLanguage() {
     e["SN_DriveGuideStep3"]     := "Click Choose folder... above and select that Google Drive."
     e["SN_BackupAccountLbl"]    := "Destination / Account:"
     e["SN_BackupLocalAccount"]  := "Local folder"
+    e["SN_BackupOtherFolder"]   := "Choose another folder..."
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"
