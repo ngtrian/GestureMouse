@@ -1,8 +1,41 @@
 ﻿#Requires AutoHotkey v2.0
-#SingleInstance Force
+#SingleInstance Off
 CoordMode("Mouse", "Screen")
 SendMode("Input")
 SetWorkingDir(A_ScriptDir)
+
+; IPC để mở Quick Note trên tiến trình đang chạy (không khởi động lại app chính)
+WM_GM_IPC := DllCall("RegisterWindowMessageW", "WStr", "GestureMouse_IPC", "UInt")
+isQuickNoteLaunch := (A_Args.Length > 0 && A_Args[1] = "/quicknote")
+isCliTool := (A_Args.Length > 0 && (A_Args[1] = "/install" || A_Args[1] = "/uninstall" || A_Args[1] = "/uninstall_confirmed"))
+
+if (!isCliTool) {
+    prevDHW := DetectHiddenWindows(true)
+    for hwnd in WinGetList("ahk_class AutoHotkey") {
+        if (hwnd = A_ScriptHwnd)
+            continue
+        try {
+            res := SendMessage(WM_GM_IPC, isQuickNoteLaunch ? 1 : 2, 0, , "ahk_id " . hwnd, , , , 400)
+            if (res = 0x474D514E) {
+                if (isQuickNoteLaunch)
+                    ExitApp()
+                pid := WinGetPID("ahk_id " . hwnd)
+                if (pid && pid != ProcessExist()) {
+                    try ProcessClose(pid)
+                    Sleep(150)
+                }
+            }
+        }
+    }
+    DetectHiddenWindows(prevDHW)
+    OnMessage(WM_GM_IPC, GM_HandleIpcMessage)
+}
+
+GM_HandleIpcMessage(wParam, lParam, msg, hwnd) {
+    if (wParam = 1)
+        SetTimer(() => ShowStickyNote(), -10)
+    return 0x474D514E
+}
 
 ; Xử lý các tham số dòng lệnh cài đặt, gỡ cài đặt và thông báo
 if (A_Args.Length > 0) {
