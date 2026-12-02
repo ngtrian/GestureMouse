@@ -17,6 +17,10 @@ TR_CalcInitialSize(srcText) {
 }
 
 
+global TR_LastX := -1
+global TR_LastY := -1
+global TR_WasMoved := false
+
 ToggleQuickTranslatePopup() {
     global TR_IsVisible
     if (TR_IsVisible)
@@ -28,11 +32,13 @@ ToggleQuickTranslatePopup() {
 ShowQuickTranslatePopup(srcText) {
     global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
     global TR_SourceText, TR_TargetLang, TR_IsDark, TR_UserResized
+    global TR_LastX, TR_LastY, TR_WasMoved
 
     TR_SourceText := srcText
     if (TR_TargetLang = "")
         TR_TargetLang := "vi"
     TR_UserResized := false
+    TR_WasMoved := false
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     TR_IsDark := isDark
@@ -46,10 +52,20 @@ ShowQuickTranslatePopup(srcText) {
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     w := Min(sz.w, Max(520, waR - waL - 20))
     h := Min(sz.h, Max(300, waB - waT - 20))
-    px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
-    py := my + 18
-    if (py + h > waB - 10)
-        py := Max(waT + 10, my - h - 18)
+    if (Trim(srcText, " `t`r`n") = "") {
+        if (TR_LastX >= waL && TR_LastX <= waR - 100 && TR_LastY >= waT && TR_LastY <= waB - 80) {
+            px := TR_LastX
+            py := TR_LastY
+        } else {
+            px := waL + ((waR - waL - w) // 2)
+            py := waT + ((waB - waT - h) // 2)
+        }
+    } else {
+        px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
+        py := my + 18
+        if (py + h > waB - 10)
+            py := Max(waT + 10, my - h - 18)
+    }
 
     if (IsObject(TR_Gui) && TR_Hwnd && DllCall("IsWindow", "Ptr", TR_Hwnd)) {
         TR_Gui.BackColor := isDark ? "1E2028" : "FFFFFF"
@@ -59,6 +75,8 @@ ShowQuickTranslatePopup(srcText) {
             TR_WV.SetVisible(true)
         TR_Gui.Show("x" . px . " y" . py . " w" . w . " h" . h)
         WinActivate("ahk_id " . TR_Hwnd)
+        if (IsObject(TR_WV))
+            TR_WV.Focus()
         TR_IsVisible := true
         SetTimer(CheckTranslatePopupFocus, 90)
         if (TR_WebReady)
@@ -113,11 +131,13 @@ OnTranslateWebReady(wv) {
 
 OnTranslateWebMessage(jsonStr) {
     global TR_WebReady, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_AutoSaveLang
-    global TR_SourceText, TR_Hwnd, TR_Pinned, TR_UserResized, TR_AutoSizing
+    global TR_SourceText, TR_Hwnd, TR_Pinned, TR_UserResized, TR_AutoSizing, TR_WV, TR_WasMoved
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             TR_WebReady := true
+            if (IsObject(TR_WV))
+                TR_WV.Focus()
             RunQuickTranslateAndPush()
         case "setLang":
             sl := SN_ExtractRawJsonStr(jsonStr, "sl")
@@ -146,6 +166,8 @@ OnTranslateWebMessage(jsonStr) {
             if (Trim(newTxt, " `t`r`n") != "") {
                 TR_SourceText := newTxt
                 RunQuickTranslateAndPush(false, true)
+            } else {
+                TR_SourceText := ""
             }
         case "toggleAutoSaveLang":
             TR_AutoSaveLang := !TR_AutoSaveLang
@@ -180,9 +202,15 @@ OnTranslateWebMessage(jsonStr) {
             }
         case "dragWindow":
             if (TR_Hwnd) {
+                TR_WasMoved := true
                 DllCall("ReleaseCapture")
                 PostMessage(0x0112, 0xF012, 0, , "ahk_id " . TR_Hwnd)
             }
+        case "saveToNote":
+            enc := SN_ExtractRawJsonStr(jsonStr, "textEnc")
+            noteTxt := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "text")
+            if (Trim(noteTxt, " `t`r`n") != "" && IsSet(AppendToStickyNote))
+                AppendToStickyNote(noteTxt)
         case "copyTrans":
             txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
@@ -231,6 +259,9 @@ RunQuickTranslateAndPush(pinOnly := false, skipSrcOverwrite := false) {
             . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
             . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
             . ',"srcPlaceholder":"' . EscapeJsonStr(L("QT_TransSrcPlaceholder")) . '"'
+            . ',"clearTip":"' . EscapeJsonStr(L("QT_TransClearTip")) . '"'
+            . ',"saveNoteTip":"' . EscapeJsonStr(L("QT_TransSaveNoteTip")) . '"'
+            . ',"savedNoteToast":"' . EscapeJsonStr(L("QT_TransSavedNoteToast")) . '"'
             . '}'
     }
 
@@ -368,13 +399,18 @@ CheckTranslatePopupFocus() {
 }
 
 HideQuickTranslatePopup(*) {
-    global TR_Gui, TR_Hwnd, TR_WV, TR_IsVisible, TR_LastW, TR_LastH
+    global TR_Gui, TR_Hwnd, TR_WV, TR_IsVisible, TR_LastW, TR_LastH, TR_LastX, TR_LastY, TR_WasMoved
     SetTimer(CheckTranslatePopupFocus, 0)
     if (TR_Hwnd && DllCall("IsWindow", "Ptr", TR_Hwnd)) {
         rc := Buffer(16, 0)
         if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
-            w := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
-            h := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+            wl := NumGet(rc, 0, "Int"), wt := NumGet(rc, 4, "Int")
+            w := NumGet(rc, 8, "Int") - wl
+            h := NumGet(rc, 12, "Int") - wt
+            if (TR_WasMoved) {
+                TR_LastX := wl
+                TR_LastY := wt
+            }
             if (w >= 300)
                 TR_LastW := w
             if (h >= 180)
@@ -542,6 +578,7 @@ html, body {
 .box::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
 .src-box {
   width: 100%;
+  padding-right: 58px;
   border: none;
   outline: none;
   resize: none;
@@ -587,6 +624,26 @@ html, body {
 }
 .menu-item:hover { background: var(--hover); }
 .menu-check { color: var(--accent); font-weight: 700; }
+.box-clear-btn {
+  position: absolute;
+  top: 5px;
+  right: 32px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.72;
+}
+.src-wrap.has-val .box-clear-btn { display: inline-flex; }
+.box-clear-btn:hover { background: var(--hover); color: var(--text); opacity: 1; }
 .box-speak-btn {
   position: absolute;
   top: 5px;
@@ -650,6 +707,9 @@ html, body {
       <button type="button" class="icon-btn" id="btnPin" title="Pin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       </button>
+      <button type="button" class="icon-btn" id="btnNote" title="Save to Note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      </button>
       <button type="button" class="icon-btn" id="btnCopy">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span id="lblCopy"></span>
@@ -663,8 +723,9 @@ html, body {
       <button type="button" class="icon-btn" id="btnClose">&times;</button>
     </div>
   </div>
-  <div class="box-wrap src-wrap">
+  <div class="box-wrap src-wrap" id="srcWrap">
     <textarea class="box src-box" id="srcBox" rows="1" spellcheck="false"></textarea>
+    <button type="button" class="box-clear-btn" id="btnClearSrc" title="Clear">&times;</button>
     <button type="button" class="box-speak-btn" id="btnSpeakSrc" title="Listen">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
     </button>
@@ -688,6 +749,9 @@ const optAuto = document.getElementById("optAuto");
 const btnSwap = document.getElementById("btnSwap");
 const selLang = document.getElementById("selLang");
 const btnPin = document.getElementById("btnPin");
+const btnNote = document.getElementById("btnNote");
+const srcWrap = document.getElementById("srcWrap");
+const btnClearSrc = document.getElementById("btnClearSrc");
 const btnSpeakSrc = document.getElementById("btnSpeakSrc");
 const btnSpeakDst = document.getElementById("btnSpeakDst");
 const btnCopy = document.getElementById("btnCopy");
@@ -710,6 +774,7 @@ let curSrcLang = "auto";
 let curDetectedSl = "en";
 let curTargetLang = "vi";
 let copiedLabel = "Copied";
+let savedNoteToast = "Saved to Note";
 let savedToastLabel = "Saved";
 let curAudio = null;
 let speakingRole = "";
@@ -758,6 +823,7 @@ function fitPopupHeight() {
 
 srcBox.addEventListener("input", () => {
   curSource = srcBox.value;
+  srcWrap.classList.toggle("has-val", curSource.length > 0);
   resizeSrcBox();
   clearTimeout(retransTimer);
   if (!srcBox.value.trim()) {
@@ -769,6 +835,28 @@ srcBox.addEventListener("input", () => {
   retransTimer = setTimeout(() => {
     if (srcBox.value.trim()) post({ action: "retranslate", textEnc: encodeURIComponent(srcBox.value) });
   }, 450);
+});
+btnClearSrc.addEventListener("click", () => {
+  stopSpeak();
+  clearTimeout(retransTimer);
+  srcBox.value = "";
+  curSource = "";
+  curTranslated = "";
+  srcWrap.classList.remove("has-val");
+  dstBox.textContent = "";
+  dstBox.className = "box dst-box";
+  resizeSrcBox();
+  srcBox.focus();
+  post({ action: "retranslate", textEnc: "" });
+});
+btnNote.addEventListener("click", () => {
+  const s = srcBox.value.trim();
+  const d = curTranslated.trim();
+  const noteTxt = (s && d) ? (s + "\n→ " + d) : (d || s);
+  if (!noteTxt) return;
+  post({ action: "saveToNote", textEnc: encodeURIComponent(noteTxt) });
+  lblCopy.textContent = savedNoteToast;
+  setTimeout(() => { lblCopy.textContent = ""; }, 1200);
 });
 srcBox.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -972,10 +1060,14 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   };
   btnSpeakSrc.title = msg.speakSrcLabel || "Listen original";
   btnSpeakDst.title = msg.speakDstLabel || "Listen translation";
+  btnClearSrc.title = msg.clearTip || "Clear";
+  btnNote.title = msg.saveNoteTip || "Save to Note";
+  savedNoteToast = msg.savedNoteToast || "Saved to Note";
   srcBox.placeholder = msg.srcPlaceholder || "";
   curSource = msg.source || "";
   if (!msg.skipSrc && srcBox.value !== curSource)
     srcBox.value = curSource;
+  srcWrap.classList.toggle("has-val", srcBox.value.length > 0);
   dstBox.textContent = msg.translated || "";
   dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
   curTranslated = (!msg.loading && !msg.error) ? (msg.translated || "") : "";

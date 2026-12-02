@@ -208,8 +208,11 @@ ShowStickyNote(noActivate := false) {
         if (IsObject(SN_WV))
             SN_WV.SetVisible(true)
         SN_Gui.Show(noActivate ? "NoActivate" : "")
-        if (!noActivate)
+        if (!noActivate) {
             WinActivate("ahk_id " . SN_Hwnd)
+            if (IsObject(SN_WV))
+                SN_WV.Focus()
+        }
         SN_IsVisible := true
         if (SN_WebReady)
             PushStickyNoteState()

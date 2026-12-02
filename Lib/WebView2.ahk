@@ -202,6 +202,12 @@ class WebView2Host {
             ComCall(4, this.Controller, "Int", visible ? 1 : 0)
     }
 
+    Focus() {
+        if (this.Controller) {
+            try ComCall(13, this.Controller, "Int", 0) ; MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+        }
+    }
+
     Close() {
         if (this.Core && this.MsgToken) {
             try ComCall(35, this.Core, "Int64", this.MsgToken)
