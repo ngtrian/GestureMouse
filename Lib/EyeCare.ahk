@@ -522,7 +522,6 @@ StartEyeCareBreakNow(*) {
     global EyeCareDimGui, EyeCareDimTxt
 
     if (!EyeCareDimScreen) {
-        CloseEyeCareBreakUI()
         return
     }
 
