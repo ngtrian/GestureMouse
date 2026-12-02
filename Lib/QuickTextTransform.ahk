@@ -50,11 +50,12 @@ global SN_TrashOpen := false
 global SN_Collapsed := false
 global SN_LastX := -1
 global SN_LastY := -1
-global SN_LastWidth := 340
+global SN_LastWidth := 350
 global SN_LastExpandedH := 180
 global SN_UserResized := false
 global SN_AutoSizing := false
 global SN_IsDark := false
+global QT_CtxMenuOpen := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
@@ -117,16 +118,8 @@ InitQuickTextTransform() {
     }
     try SN_LastX := Integer(RegRead(regKey, "SN_X"))
     try SN_LastY := Integer(RegRead(regKey, "SN_Y"))
-    try {
-        vW := Integer(RegRead(regKey, "SN_W"))
-        if (vW >= 260)
-            SN_LastWidth := vW
-    }
-    try {
-        vH := Integer(RegRead(regKey, "SN_H"))
-        if (vH >= 120)
-            SN_LastExpandedH := vH
-    }
+    SN_LastWidth := (SN_ViewMode = "card") ? 480 : 350
+    SN_LastExpandedH := (SN_ViewMode = "card") ? 280 : 180
 
     ApplyQuickTextHotkeys()
     OnExit(CleanupQuickTextTransform)
@@ -940,9 +933,69 @@ QT_UrlDecode(str) {
 ; ========================================================
 ; POPUP DỊCH NHANH MINI (WEBVIEW2 + GOOGLE TRANSLATE)
 ; ========================================================
+TR_CalcInitialSize(srcText) {
+    t := Trim(srcText, " `t`r`n")
+    len := StrLen(t)
+    hasNewline := InStr(t, "`n") > 0
+    if (len <= 40 && !hasNewline)
+        return { w: 340, h: 155 }
+    if (len <= 180 && !hasNewline)
+        return { w: 420, h: 210 }
+    return { w: 480, h: 280 }
+}
+
+ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false) {
+    global QT_CtxMenuOpen
+    if (!IsObject(wv))
+        return
+    m := Menu()
+    if (kind = "input") {
+        m.Add(L("SN_CtxCut"), (*) => PostWebCtxCmd(wv, "cut"))
+        if (!hasSel)
+            m.Disable(L("SN_CtxCut"))
+        m.Add(L("SN_CtxCopy"), (*) => PostWebCtxCmd(wv, "copy"))
+        if (!hasSel && !hasVal)
+            m.Disable(L("SN_CtxCopy"))
+        m.Add(L("SN_CtxPaste"), (*) => PostWebCtxPaste(wv))
+        if (A_Clipboard = "")
+            m.Disable(L("SN_CtxPaste"))
+        m.Add()
+        m.Add(L("SN_CtxSelectAll"), (*) => PostWebCtxCmd(wv, "selectAll"))
+        if (!hasVal)
+            m.Disable(L("SN_CtxSelectAll"))
+    } else if (kind = "card" && isQuickNote) {
+        if (hasSel)
+            m.Add(L("SN_CtxCopy"), (*) => PostWebCtxCmd(wv, "copySel"))
+        m.Add(L("SN_CtxEdit"), (*) => PostWebCtxCmd(wv, "cardEdit"))
+        m.Add(L("SN_CardCopy"), (*) => PostWebCtxCmd(wv, "cardCopy"))
+        m.Add()
+        m.Add(L("SN_CardDelete"), (*) => PostWebCtxCmd(wv, "cardDelete"))
+    } else {
+        if (!hasSel && !hasVal)
+            return
+        m.Add(L("SN_CtxCopy"), (*) => PostWebCtxCmd(wv, "copySel"))
+    }
+    QT_CtxMenuOpen := true
+    m.Show()
+    QT_CtxMenuOpen := false
+}
+
+PostWebCtxCmd(wv, cmd) {
+    if (IsObject(wv))
+        try wv.PostWebMessageAsJson('{"type":"ctxCmd","cmd":"' . EscapeJsonStr(cmd) . '"}')
+}
+
+PostWebCtxPaste(wv) {
+    if (!IsObject(wv))
+        return
+    clipTxt := ""
+    try clipTxt := A_Clipboard
+    try wv.PostWebMessageAsJson('{"type":"pasteText","text":"' . EscapeJsonStr(clipTxt) . '"}')
+}
+
 ShowQuickTranslatePopup(srcText) {
     global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
-    global TR_SourceText, TR_TargetLang, TR_LastW, TR_LastH, TR_IsDark, TR_UserResized
+    global TR_SourceText, TR_TargetLang, TR_IsDark, TR_UserResized
 
     TR_SourceText := srcText
     if (TR_TargetLang = "")
@@ -953,8 +1006,9 @@ ShowQuickTranslatePopup(srcText) {
     TR_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
-    w := Max(320, TR_LastW)
-    h := 175
+    sz := TR_CalcInitialSize(srcText)
+    w := sz.w
+    h := sz.h
     pt := Buffer(8, 0)
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
     mx := NumGet(pt, 0, "Int")
@@ -1072,15 +1126,16 @@ OnTranslateWebMessage(jsonStr) {
             TR_Pinned := !TR_Pinned
             RunQuickTranslateAndPush(true)
         case "requestPaste":
-            if (IsObject(TR_WV)) {
-                clipTxt := ""
-                try clipTxt := A_Clipboard
-                try TR_WV.PostWebMessageAsJson('{"type":"pasteText","text":"' . EscapeJsonStr(clipTxt) . '"}')
-            }
+            PostWebCtxPaste(TR_WV)
+        case "showCtxMenu":
+            kind := SN_ExtractRawJsonStr(jsonStr, "kind")
+            hasSel := JsonGetBool(jsonStr, "hasSel")
+            hasVal := JsonGetBool(jsonStr, "hasVal")
+            ShowWebCtxMenu(TR_WV, kind, hasSel, hasVal, false)
         case "autoHeight":
             if (TR_UserResized || !TR_Hwnd)
                 return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 175), 145, 420)
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 155), 145, 380)
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
                 cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
@@ -1260,12 +1315,12 @@ QT_ParseTranslateResponse(rawJson) {
 }
 
 CheckTranslatePopupFocus() {
-    global TR_IsVisible, TR_Hwnd, TR_Pinned
+    global TR_IsVisible, TR_Hwnd, TR_Pinned, QT_CtxMenuOpen
     if (!TR_IsVisible || !TR_Hwnd) {
         SetTimer(CheckTranslatePopupFocus, 0)
         return
     }
-    if (TR_Pinned)
+    if (TR_Pinned || QT_CtxMenuOpen)
         return
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (fg != TR_Hwnd && !DllCall("IsChild", "Ptr", TR_Hwnd, "Ptr", fg))
@@ -1579,7 +1634,6 @@ html, body {
   <button type="button" class="menu-item" id="miAutoSave"><span id="lblAutoSave">Auto-save target</span><span class="menu-check" id="chkAutoSave">✓</span></button>
   <button type="button" class="menu-item" id="miSaveNow"><span id="lblSaveNow">Save current target</span></button>
 </div>
-<div class="ctx-menu" id="ctxMenu"></div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const dragHdr = document.getElementById("dragHdr");
@@ -1604,7 +1658,6 @@ const lblAutoSave = document.getElementById("lblAutoSave");
 const chkAutoSave = document.getElementById("chkAutoSave");
 const miSaveNow = document.getElementById("miSaveNow");
 const lblSaveNow = document.getElementById("lblSaveNow");
-const ctxMenu = document.getElementById("ctxMenu");
 
 let curSource = "";
 let curTranslated = "";
@@ -1613,25 +1666,22 @@ let curDetectedSl = "en";
 let curTargetLang = "vi";
 let copiedLabel = "Copied";
 let savedToastLabel = "Saved";
-let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all" };
 let curAudio = null;
 let speakingRole = "";
 let retransTimer = null;
-let pendingPasteEl = null;
+let pendingCtxEl = null;
+let pendingCtxSel = "";
 
 function closeMenus() {
   moreMenu.classList.remove("open");
-  ctxMenu.classList.remove("open");
 }
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#moreMenu") && !e.target.closest("#btnMore")) moreMenu.classList.remove("open");
-  if (!e.target.closest("#ctxMenu")) ctxMenu.classList.remove("open");
 });
 
 btnMore.addEventListener("click", (e) => {
   e.stopPropagation();
-  ctxMenu.classList.remove("open");
   const r = btnMore.getBoundingClientRect();
   moreMenu.style.top = (r.bottom + 4) + "px";
   moreMenu.style.right = Math.max(6, window.innerWidth - r.right) + "px";
@@ -1682,45 +1732,18 @@ document.addEventListener("contextmenu", (e) => {
   moreMenu.classList.remove("open");
   const isSrc = (e.target === srcBox);
   const isDst = (e.target === dstBox || dstBox.contains(e.target));
-  if (!isSrc && !isDst) { ctxMenu.classList.remove("open"); return; }
-
-  ctxMenu.innerHTML = "";
-  const addItem = (label, fn, disabled) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "menu-item";
-    b.textContent = label;
-    if (disabled) { b.style.opacity = "0.45"; b.disabled = true; }
-    else b.addEventListener("click", () => { closeMenus(); fn(); });
-    ctxMenu.appendChild(b);
-  };
+  if (!isSrc && !isDst) return;
 
   if (isSrc) {
+    pendingCtxEl = srcBox;
+    pendingCtxSel = "";
     const s = srcBox.selectionStart ?? 0, end = srcBox.selectionEnd ?? 0;
-    const hasSel = end > s;
-    addItem(ctxLabels.cut, () => {
-      post({ action: "copyTrans", text: srcBox.value.slice(s, end) });
-      srcBox.setRangeText("", s, end, "start");
-      srcBox.dispatchEvent(new Event("input"));
-    }, !hasSel);
-    addItem(ctxLabels.copy, () => {
-      post({ action: "copyTrans", text: hasSel ? srcBox.value.slice(s, end) : srcBox.value });
-    }, !srcBox.value);
-    addItem(ctxLabels.paste, () => {
-      pendingPasteEl = srcBox;
-      post({ action: "requestPaste" });
-    }, false);
-    addItem(ctxLabels.selectAll, () => { srcBox.focus(); srcBox.select(); }, !srcBox.value);
+    post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: srcBox.value.length > 0 });
   } else {
-    const selTxt = window.getSelection()?.toString() || "";
-    addItem(ctxLabels.copy, () => {
-      post({ action: "copyTrans", text: selTxt || curTranslated });
-    }, !selTxt && !curTranslated);
+    pendingCtxEl = null;
+    pendingCtxSel = window.getSelection()?.toString() || "";
+    post({ action: "showCtxMenu", kind: "text", hasSel: pendingCtxSel.length > 0, hasVal: curTranslated.length > 0 });
   }
-
-  ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 175) + "px";
-  ctxMenu.style.top = Math.min(e.clientY, window.innerHeight - 130) + "px";
-  ctxMenu.classList.add("open");
 });
 
 dragHdr.addEventListener("mousedown", (e) => {
@@ -1837,13 +1860,31 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
   if (msg.type === "stopAudio") { stopSpeak(); return; }
-  if (msg.type === "pasteText" && pendingPasteEl) {
-    const el = pendingPasteEl;
-    pendingPasteEl = null;
+  if (msg.type === "pasteText" && pendingCtxEl) {
+    const el = pendingCtxEl;
     const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
     el.focus();
     el.setRangeText(msg.text || "", s, end, "end");
     el.dispatchEvent(new Event("input"));
+    return;
+  }
+  if (msg.type === "ctxCmd") {
+    if (msg.cmd === "cut" && pendingCtxEl) {
+      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+      if (end > s) {
+        post({ action: "copyTrans", text: pendingCtxEl.value.slice(s, end) });
+        pendingCtxEl.setRangeText("", s, end, "start");
+        pendingCtxEl.dispatchEvent(new Event("input"));
+      }
+    } else if (msg.cmd === "copy" && pendingCtxEl) {
+      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+      post({ action: "copyTrans", text: (end > s) ? pendingCtxEl.value.slice(s, end) : pendingCtxEl.value });
+    } else if (msg.cmd === "selectAll" && pendingCtxEl) {
+      pendingCtxEl.focus();
+      pendingCtxEl.select();
+    } else if (msg.cmd === "copySel") {
+      post({ action: "copyTrans", text: pendingCtxSel || curTranslated });
+    }
     return;
   }
   if (msg.type !== "trans") return;
@@ -2171,15 +2212,18 @@ ToggleStickyNotePin(*) {
 }
 
 ToggleStickyNoteView(*) {
-    global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen
+    global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen, SN_AutoSizing
     SN_TrashOpen := false
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
-    if (SN_ViewMode = "card" && SN_LastWidth < 440 && SN_Hwnd) {
+    targetW := (SN_ViewMode = "card") ? 480 : 350
+    if (SN_Hwnd) {
         rc := Buffer(16, 0)
         if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
             ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
-            SN_LastWidth := 460
-            DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 460, "Int", ch, "UInt", 0x0016)
+            SN_LastWidth := targetW
+            SN_AutoSizing := true
+            DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", targetW, "Int", ch, "UInt", 0x0016)
+            SN_AutoSizing := false
         }
     }
     CaptureStickyNoteGeometry()
@@ -2256,15 +2300,18 @@ OnStickyNoteWebMessage(jsonStr) {
             if (txt != "")
                 A_Clipboard := txt
         case "requestPaste":
-            if (IsObject(SN_WV)) {
-                clipTxt := ""
-                try clipTxt := A_Clipboard
-                try SN_WV.PostWebMessageAsJson('{"type":"pasteText","text":"' . EscapeJsonStr(clipTxt) . '"}')
-            }
+            PostWebCtxPaste(SN_WV)
+        case "showCtxMenu":
+            kind := SN_ExtractRawJsonStr(jsonStr, "kind")
+            hasSel := JsonGetBool(jsonStr, "hasSel")
+            hasVal := JsonGetBool(jsonStr, "hasVal")
+            ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true)
         case "autoHeight":
             if (SN_Collapsed || SN_UserResized || !SN_Hwnd)
                 return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 180), 115, 480)
+            minH := (SN_ViewMode = "card") ? 200 : 130
+            maxH := (SN_ViewMode = "card") ? 440 : 420
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 180), minH, maxH)
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
                 cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
@@ -2343,12 +2390,12 @@ OnStickyNoteSize(guiObj, minMax, width, height) {
 }
 
 CheckStickyNoteFocus() {
-    global SN_IsVisible, SN_Hwnd, SN_Pinned
+    global SN_IsVisible, SN_Hwnd, SN_Pinned, QT_CtxMenuOpen
     if (!SN_IsVisible || !SN_Hwnd) {
         SetTimer(CheckStickyNoteFocus, 0)
         return
     }
-    if (SN_Pinned)
+    if (SN_Pinned || QT_CtxMenuOpen)
         return
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (fg != SN_Hwnd && !DllCall("IsChild", "Ptr", SN_Hwnd, "Ptr", fg))
@@ -2890,7 +2937,6 @@ mark.search-hl {
     </div>
   </div>
 </div>
-<div class="sn-ctx-menu" id="snCtxMenu"></div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const appRoot = document.getElementById("appRoot");
@@ -2921,7 +2967,6 @@ const notesWrap = document.getElementById("notesWrap");
 const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
-const snCtxMenu = document.getElementById("snCtxMenu");
 
 snHeader.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button")) {
@@ -2992,8 +3037,9 @@ let labelEmptySearch = "No matching notes";
 let labelTrashEmpty = "Trash is empty";
 let labelTrashRestore = "Restore";
 let labelTrashDeletePerm = "Delete permanently";
-let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", edit: "Edit note" };
-let pendingPasteEl = null;
+let pendingCtxEl = null;
+let pendingCtxCard = null;
+let pendingCtxSel = "";
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
@@ -3008,11 +3054,10 @@ function closeCardMenu() {
     openMenuEl = null;
   }
   notesWrap.querySelectorAll(".card-more-btn.open").forEach(b => b.classList.remove("open"));
-  snCtxMenu.classList.remove("open");
 }
 
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn") && !e.target.closest("#snCtxMenu")) {
+  if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn")) {
     closeCardMenu();
   }
 });
@@ -3451,51 +3496,26 @@ document.addEventListener("contextmenu", (e) => {
 
   const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : null;
   const targetCard = e.target.closest(".note-card");
-  snCtxMenu.innerHTML = "";
-
-  const addCtxItem = (label, fn, danger, disabled) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "card-menu-item" + (danger ? " danger" : "");
-    b.textContent = label;
-    if (disabled) { b.style.opacity = "0.45"; b.disabled = true; }
-    else b.addEventListener("click", () => { closeCardMenu(); fn(); });
-    snCtxMenu.appendChild(b);
-  };
 
   if (targetInput) {
+    pendingCtxEl = targetInput;
+    pendingCtxCard = null;
+    pendingCtxSel = "";
     const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
-    const hasSel = end > s;
-    addCtxItem(ctxLabels.cut, () => {
-      post({ action: "copyItem", text: targetInput.value.slice(s, end) });
-      targetInput.setRangeText("", s, end, "start");
-      targetInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }, false, !hasSel);
-    addCtxItem(ctxLabels.copy, () => {
-      post({ action: "copyItem", text: hasSel ? targetInput.value.slice(s, end) : targetInput.value });
-    }, false, !targetInput.value);
-    addCtxItem(ctxLabels.paste, () => {
-      pendingPasteEl = targetInput;
-      post({ action: "requestPaste" });
-    }, false, false);
-    addCtxItem(ctxLabels.selectAll, () => { targetInput.focus(); targetInput.select(); }, false, !targetInput.value);
+    post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: targetInput.value.length > 0 });
   } else if (targetCard && !trashMode) {
-    const selTxt = window.getSelection()?.toString() || "";
-    if (selTxt) {
-      addCtxItem(ctxLabels.copy, () => post({ action: "copyItem", text: selTxt }), false, false);
-    }
-    addCtxItem(ctxLabels.edit, () => targetCard._enterEdit && targetCard._enterEdit(), false, false);
-    addCtxItem(labelCopy, () => targetCard._copyNote && targetCard._copyNote(), false, false);
-    addCtxItem(labelDelete, () => targetCard._deleteNote && targetCard._deleteNote(), true, false);
+    pendingCtxEl = null;
+    pendingCtxCard = targetCard;
+    pendingCtxSel = window.getSelection()?.toString() || "";
+    post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true });
   } else {
     const selTxt = window.getSelection()?.toString() || "";
     if (!selTxt) return;
-    addCtxItem(ctxLabels.copy, () => post({ action: "copyItem", text: selTxt }), false, false);
+    pendingCtxEl = null;
+    pendingCtxCard = null;
+    pendingCtxSel = selTxt;
+    post({ action: "showCtxMenu", kind: "text", hasSel: true, hasVal: true });
   }
-
-  snCtxMenu.style.left = Math.min(e.clientX, window.innerWidth - 160) + "px";
-  snCtxMenu.style.top = Math.min(e.clientY, window.innerHeight - 150) + "px";
-  snCtxMenu.classList.add("open");
 });
 
 function renderNextBatch() {
@@ -3556,13 +3576,37 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
-  if (msg.type === "pasteText" && pendingPasteEl) {
-    const el = pendingPasteEl;
-    pendingPasteEl = null;
+  if (msg.type === "pasteText" && pendingCtxEl) {
+    const el = pendingCtxEl;
     const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
     el.focus();
     el.setRangeText(msg.text || "", s, end, "end");
     el.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (msg.type === "ctxCmd") {
+    if (msg.cmd === "cut" && pendingCtxEl) {
+      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+      if (end > s) {
+        post({ action: "copyItem", text: pendingCtxEl.value.slice(s, end) });
+        pendingCtxEl.setRangeText("", s, end, "start");
+        pendingCtxEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    } else if (msg.cmd === "copy" && pendingCtxEl) {
+      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+      post({ action: "copyItem", text: (end > s) ? pendingCtxEl.value.slice(s, end) : pendingCtxEl.value });
+    } else if (msg.cmd === "selectAll" && pendingCtxEl) {
+      pendingCtxEl.focus();
+      pendingCtxEl.select();
+    } else if (msg.cmd === "copySel" && pendingCtxSel) {
+      post({ action: "copyItem", text: pendingCtxSel });
+    } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
+      pendingCtxCard._enterEdit && pendingCtxCard._enterEdit();
+    } else if (msg.cmd === "cardCopy" && pendingCtxCard) {
+      pendingCtxCard._copyNote && pendingCtxCard._copyNote();
+    } else if (msg.cmd === "cardDelete" && pendingCtxCard) {
+      pendingCtxCard._deleteNote && pendingCtxCard._deleteNote();
+    }
     return;
   }
   if (msg.type !== "state") return;
