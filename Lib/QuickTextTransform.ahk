@@ -22,23 +22,18 @@ global QT_TargetHwnd := 0
 
 global TR_Gui := ""
 global TR_Hwnd := 0
+global TR_BodyHost := ""
 global TR_WV := ""
 global TR_WebReady := false
 global TR_IsVisible := false
 global TR_SourceText := ""
 global TR_TargetLang := "vi"
+global TR_LastW := 380
+global TR_LastH := 245
 global TR_IsDark := false
 
 global SN_Gui := ""
 global SN_Hwnd := 0
-global SN_HeaderBgCtrl := ""
-global SN_TitleCtrl := ""
-global SN_PinBtn := ""
-global SN_ViewBtn := ""
-global SN_TrashBtn := ""
-global SN_CopyBtn := ""
-global SN_CollapseBtn := ""
-global SN_CloseBtn := ""
 global SN_BodyHost := ""
 global SN_WV := ""
 global SN_WebReady := false
@@ -55,13 +50,16 @@ global SN_IsDark := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
-    global QuickTextButtons
+    global QuickTextButtons, TR_TargetLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
     StickyNoteHotkey := "^!n"
     QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
+    TR_TargetLang := "vi"
+    TR_LastW := 380
+    TR_LastH := 245
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try {
@@ -75,6 +73,21 @@ InitQuickTextTransform() {
         vBtns := RegRead(regKey, "QuickTextButtons")
         if (vBtns != "")
             QuickTextButtons := vBtns
+    }
+    try {
+        vTl := RegRead(regKey, "QT_TransTargetLang")
+        if (vTl != "")
+            TR_TargetLang := vTl
+    }
+    try {
+        vTw := Integer(RegRead(regKey, "TR_W"))
+        if (vTw >= 300)
+            TR_LastW := vTw
+    }
+    try {
+        vTh := Integer(RegRead(regKey, "TR_H"))
+        if (vTh >= 180)
+            TR_LastH := vTh
     }
     try SN_Pinned := RegRead(regKey, "SN_Pinned") ? true : false
     try {
@@ -100,6 +113,14 @@ InitQuickTextTransform() {
 
     if (QuickTextEnabled && SN_Pinned)
         SetTimer(() => ShowStickyNote(true), -450)
+}
+
+SaveTranslatePrefs() {
+    global TR_TargetLang, TR_LastW, TR_LastH
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+    try RegWrite(TR_TargetLang, "REG_SZ", regKey, "QT_TransTargetLang")
+    try RegWrite(TR_LastW, "REG_DWORD", regKey, "TR_W")
+    try RegWrite(TR_LastH, "REG_DWORD", regKey, "TR_H")
 }
 
 SaveQuickTextSettings() {
@@ -222,10 +243,6 @@ QT_DetectContext(txt) {
         return "url"
     if RegExMatch(t, '^(?:[A-Za-z]:\\|\\\\)[^\r\n<>:"/|?*]+$') && (FileExist(t) || DirExist(t))
         return "path"
-    if RegExMatch(t, "^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
-        return "email"
-    if RegExMatch(t, "^\+?\d[\d\s().\-]{7,18}\d$")
-        return "phone"
     return ""
 }
 
@@ -250,10 +267,6 @@ ShowQuickTextBar() {
         items.Push({ id: "openUrl", icon: "link", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipOpenUrl") })
     else if (ctx = "path" && QT_IsButtonEnabled("context"))
         items.Push({ id: "openPath", icon: "folder", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipOpenPath") })
-    else if (ctx = "email" && QT_IsButtonEnabled("context"))
-        items.Push({ id: "copyEmail", icon: "", label: "@", w: Round(40 * scale), accent: true, tip: L("QT_TipCopyEmail") })
-    else if (ctx = "phone" && QT_IsButtonEnabled("context"))
-        items.Push({ id: "copyPhone", icon: "phone", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipCopyPhone") })
 
     if (QT_IsButtonEnabled("upper"))
         items.Push({ id: "upper", icon: "", label: "AA", w: Round(38 * scale), accent: false, tip: L("QT_TipUpper") })
@@ -400,8 +413,6 @@ RenderQuickTextBarBitmap(scale) {
             DrawQTLinkVectorIcon(pGraphics, icX, icY, scale, lblCol)
         } else if (b.icon = "folder") {
             DrawQTFolderVectorIcon(pGraphics, icX, icY, scale, lblCol)
-        } else if (b.icon = "phone") {
-            DrawQTPhoneVectorIcon(pGraphics, icX, icY, scale, lblCol)
         } else {
             DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 5.0 * scale, b.w - 4.0 * scale, b.h - 6.0 * scale, 10.8 * scale, 1, lblCol)
         }
@@ -502,22 +513,6 @@ DrawQTFolderVectorIcon(pGraphics, cx, cy, scale, color) {
             DllCall("gdiplus\GdipDeletePath", "Ptr", pRect)
         }
         DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x + 1.5 * scale, "Float", y - 2.0 * scale, "Float", x + 6.0 * scale, "Float", y - 2.0 * scale)
-        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
-    }
-}
-
-DrawQTPhoneVectorIcon(pGraphics, cx, cy, scale, color) {
-    pPen := 0
-    DllCall("gdiplus\GdipCreatePen1", "UInt", color, "Float", 1.5 * scale, "Int", 2, "Ptr*", &pPen)
-    if (pPen) {
-        w := 9.0 * scale, h := 14.0 * scale
-        x := cx - w / 2.0, y := cy - h / 2.0
-        pRect := CreateMicRoundedRectPath(x, y, w, h, 2.0 * scale)
-        if (pRect) {
-            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPen, "Ptr", pRect)
-            DllCall("gdiplus\GdipDeletePath", "Ptr", pRect)
-        }
-        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - 1.5 * scale, "Float", y + h - 2.5 * scale, "Float", cx + 1.5 * scale, "Float", y + h - 2.5 * scale)
         DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
     }
 }
@@ -724,16 +719,6 @@ ExecuteQuickTextAction(idx) {
         }
         return
     }
-    if (actionId = "copyEmail") {
-        A_Clipboard := Trim(txt, " `t`r`n")
-        ShowQuickTextOsd(L("QT_CopiedEmail"))
-        return
-    }
-    if (actionId = "copyPhone") {
-        A_Clipboard := RegExReplace(Trim(txt, " `t`r`n"), "[^\d+]", "")
-        ShowQuickTextOsd(L("QT_CopiedPhone"))
-        return
-    }
     if (actionId = "search") {
         q := QT_UrlEncode(Trim(txt, " `t`r`n"))
         try Run("https://www.google.com/search?q=" . q)
@@ -856,22 +841,65 @@ ShowQuickTextOsd(msgText) {
     SetTimer(() => ToolTip(), -1500)
 }
 
+SN_DecodeJsonString(rawEscaped) {
+    out := ""
+    len := StrLen(rawEscaped)
+    i := 1
+    while (i <= len) {
+        ch := SubStr(rawEscaped, i, 1)
+        if (ch = "\") {
+            i += 1
+            if (i > len)
+                break
+            nxt := SubStr(rawEscaped, i, 1)
+            switch nxt {
+                case '"': out .= '"'
+                case "\": out .= "\"
+                case "/": out .= "/"
+                case "n": out .= "`n"
+                case "r": out .= "`r"
+                case "t": out .= "`t"
+                case "b": out .= Chr(8)
+                case "f": out .= Chr(12)
+                case "u":
+                    hex := SubStr(rawEscaped, i + 1, 4)
+                    if (StrLen(hex) = 4 && RegExMatch(hex, "i)^[0-9a-f]{4}$")) {
+                        out .= Chr(Integer("0x" . hex))
+                        i += 4
+                    }
+                default: out .= nxt
+            }
+        } else {
+            out .= ch
+        }
+        i += 1
+    }
+    return out
+}
+
+SN_ExtractRawJsonStr(json, key) {
+    if RegExMatch(json, '"' . key . '"\s*:\s*"((?:[^"\\]|\\.)*)"', &m)
+        return SN_DecodeJsonString(m[1])
+    return ""
+}
+
 ; ========================================================
 ; POPUP DỊCH NHANH MINI (WEBVIEW2 + GOOGLE TRANSLATE)
 ; ========================================================
 ShowQuickTranslatePopup(srcText) {
-    global TR_Gui, TR_Hwnd, TR_WV, TR_WebReady, TR_IsVisible, TR_SourceText, TR_TargetLang, TR_IsDark
+    global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
+    global TR_SourceText, TR_TargetLang, TR_LastW, TR_LastH, TR_IsDark
 
     TR_SourceText := srcText
-    hasViDiacritics := RegExMatch(srcText, "[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]")
-    TR_TargetLang := hasViDiacritics ? "en" : "vi"
+    if (TR_TargetLang = "")
+        TR_TargetLang := "vi"
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     TR_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
-    w := 370
-    h := 230
+    w := Max(300, TR_LastW)
+    h := Max(180, TR_LastH)
     pt := Buffer(8, 0)
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
     mx := NumGet(pt, 0, "Int")
@@ -884,6 +912,7 @@ ShowQuickTranslatePopup(srcText) {
 
     if (IsObject(TR_Gui) && TR_Hwnd && DllCall("IsWindow", "Ptr", TR_Hwnd)) {
         TR_Gui.BackColor := isDark ? "1E2028" : "FFFFFF"
+        try TR_BodyHost.Opt("Background" . (isDark ? "1E2028" : "FFFFFF"))
         try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
         if (IsObject(TR_WV))
             TR_WV.SetVisible(true)
@@ -897,26 +926,42 @@ ShowQuickTranslatePopup(srcText) {
     }
 
     TR_WebReady := false
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow", L("QT_TransTitle"))
+    g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow +MinSize300x180", L("QT_TransTitle"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
+    g.OnEvent("Size", OnTranslatePopupSize)
     g.OnEvent("Close", (*) => HideQuickTranslatePopup())
     g.OnEvent("Escape", (*) => HideQuickTranslatePopup())
     TR_Gui := g
     TR_Hwnd := g.Hwnd
 
-    host := g.AddText("x0 y0 w" . w . " h" . h . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
+    TR_BodyHost := g.AddText("x3 y3 w" . (w - 6) . " h" . (h - 6) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
     g.Show("x" . px . " y" . py . " w" . w . " h" . h)
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
     TR_IsVisible := true
     try {
-        TR_WV := WebView2Host(host, "", OnTranslateWebReady, bgArgb)
+        TR_WV := WebView2Host(TR_BodyHost, "", OnTranslateWebReady, bgArgb)
         TR_WV.OnMessage := OnTranslateWebMessage
     }
     SetTimer(CheckTranslatePopupFocus, 90)
+}
+
+OnTranslatePopupSize(guiObj, minMax, width, height) {
+    global TR_BodyHost, TR_WV, TR_LastW, TR_LastH
+    if (minMax = -1)
+        return
+    if (width >= 300)
+        TR_LastW := width
+    if (height >= 180)
+        TR_LastH := height
+    if (IsObject(TR_BodyHost)) {
+        TR_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
+        if (IsObject(TR_WV))
+            TR_WV.Resize()
+    }
 }
 
 OnTranslateWebReady(wv) {
@@ -924,20 +969,26 @@ OnTranslateWebReady(wv) {
 }
 
 OnTranslateWebMessage(jsonStr) {
-    global TR_WebReady, TR_TargetLang, TR_SourceText
-    action := JsonGetStr(jsonStr, "action")
+    global TR_WebReady, TR_TargetLang, TR_SourceText, TR_Hwnd
+    action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             TR_WebReady := true
             RunQuickTranslateAndPush()
-        case "swapLang":
-            TR_TargetLang := (TR_TargetLang = "vi") ? "en" : "vi"
-            RunQuickTranslateAndPush()
+        case "setLang":
+            tl := SN_ExtractRawJsonStr(jsonStr, "tl")
+            if (tl != "") {
+                TR_TargetLang := tl
+                SaveTranslatePrefs()
+                RunQuickTranslateAndPush()
+            }
+        case "dragWindow":
+            if (TR_Hwnd) {
+                DllCall("ReleaseCapture")
+                PostMessage(0x00A1, 2, 0, , "ahk_id " . TR_Hwnd)
+            }
         case "copyTrans":
-            txt := JsonGetStr(jsonStr, "text")
-            txt := StrReplace(txt, '\"', '"')
-            txt := StrReplace(txt, "\\", "\")
-            txt := SN_UnescapeJsonStr(txt)
+            txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
                 A_Clipboard := txt
         case "openWeb":
@@ -963,8 +1014,9 @@ RunQuickTranslateAndPush() {
         . ',"loading":true'
         . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
         . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
+        . ',"speakLabel":"' . EscapeJsonStr(L("QT_TransSpeak")) . '"'
         . '}'
-    TR_WV.PostWebMessageAsJson(loadingPayload)
+    try TR_WV.PostWebMessageAsJson(loadingPayload)
 
     res := FetchGoogleTranslate(TR_SourceText, TR_TargetLang)
     resPayload := '{"type":"trans"'
@@ -977,8 +1029,9 @@ RunQuickTranslateAndPush() {
         . ',"error":' . (res.ok ? "false" : "true")
         . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
         . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
+        . ',"speakLabel":"' . EscapeJsonStr(L("QT_TransSpeak")) . '"'
         . '}'
-    TR_WV.PostWebMessageAsJson(resPayload)
+    try TR_WV.PostWebMessageAsJson(resPayload)
 }
 
 FetchGoogleTranslate(srcText, targetLang) {
@@ -1085,10 +1138,24 @@ CheckTranslatePopupFocus() {
 }
 
 HideQuickTranslatePopup(*) {
-    global TR_Gui, TR_WV, TR_IsVisible
+    global TR_Gui, TR_Hwnd, TR_WV, TR_IsVisible, TR_LastW, TR_LastH
     SetTimer(CheckTranslatePopupFocus, 0)
-    if (IsObject(TR_WV))
+    if (TR_Hwnd && DllCall("IsWindow", "Ptr", TR_Hwnd)) {
+        rc := Buffer(16, 0)
+        if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
+            w := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+            h := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+            if (w >= 300)
+                TR_LastW := w
+            if (h >= 180)
+                TR_LastH := h
+            SaveTranslatePrefs()
+        }
+    }
+    if (IsObject(TR_WV)) {
+        try TR_WV.PostWebMessageAsJson('{"type":"stopAudio"}')
         TR_WV.SetVisible(false)
+    }
     if (IsObject(TR_Gui))
         TR_Gui.Hide()
     TR_IsVisible := false
@@ -1136,46 +1203,52 @@ html, body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
-  gap: 8px;
+  padding: 8px 10px 10px 10px;
+  gap: 7px;
 }
 .hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
+  cursor: move;
+  user-select: none;
 }
 .hdr-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
 }
-.lang-btn {
+.lang-sel {
   border: 1px solid var(--border);
-  background: var(--accent-bg);
+  background: var(--card);
   color: var(--accent);
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px 6px;
+  border-radius: 7px;
   cursor: pointer;
+  outline: none;
 }
-.lang-btn:hover { opacity: 0.88; }
+.lang-sel option {
+  background: var(--bg);
+  color: var(--text);
+}
 .hdr-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .icon-btn {
   border: none;
   background: transparent;
   color: var(--muted);
   height: 24px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
@@ -1185,7 +1258,8 @@ html, body {
   cursor: pointer;
 }
 .icon-btn:hover { background: var(--hover); color: var(--text); }
-.icon-btn svg { width: 13px; height: 13px; }
+.icon-btn.active { background: var(--accent-bg); color: var(--accent); }
+.icon-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
 .box {
   background: var(--card);
   border: 1px solid var(--border);
@@ -1198,7 +1272,7 @@ html, body {
   white-space: pre-wrap;
 }
 .src-box {
-  max-height: 58px;
+  max-height: 36%;
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -1214,12 +1288,27 @@ html, body {
 </head>
 <body>
 <div class="wrap">
-  <div class="hdr">
+  <div class="hdr" id="dragHdr">
     <div class="hdr-left">
       <span id="lblTitle">Translate</span>
-      <button type="button" class="lang-btn" id="btnLang">AUTO → VI</button>
+      <select class="lang-sel" id="selLang">
+        <option value="vi">→ Tiếng Việt</option>
+        <option value="en">→ English</option>
+        <option value="zh-CN">→ 中文 (简体)</option>
+        <option value="zh-TW">→ 中文 (繁體)</option>
+        <option value="ja">→ 日本語</option>
+        <option value="ko">→ 한국어</option>
+        <option value="fr">→ Français</option>
+        <option value="de">→ Deutsch</option>
+        <option value="es">→ Español</option>
+        <option value="th">→ ไทย</option>
+        <option value="ru">→ Русский</option>
+      </select>
     </div>
     <div class="hdr-actions">
+      <button type="button" class="icon-btn" id="btnSpeak" title="Listen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
       <button type="button" class="icon-btn" id="btnCopy">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span id="lblCopy"></span>
@@ -1236,8 +1325,10 @@ html, body {
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
+const dragHdr = document.getElementById("dragHdr");
 const lblTitle = document.getElementById("lblTitle");
-const btnLang = document.getElementById("btnLang");
+const selLang = document.getElementById("selLang");
+const btnSpeak = document.getElementById("btnSpeak");
 const btnCopy = document.getElementById("btnCopy");
 const lblCopy = document.getElementById("lblCopy");
 const btnWeb = document.getElementById("btnWeb");
@@ -1247,30 +1338,118 @@ const srcBox = document.getElementById("srcBox");
 const dstBox = document.getElementById("dstBox");
 
 let curTranslated = "";
+let curLang = "vi";
 let copiedLabel = "Copied";
+let curAudio = null;
+let isSpeaking = false;
 
-btnLang.addEventListener("click", () => post({ action: "swapLang" }));
+dragHdr.addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !e.target.closest("button") && !e.target.closest("select")) {
+    post({ action: "dragWindow" });
+  }
+});
+
+selLang.addEventListener("change", () => {
+  stopSpeak();
+  post({ action: "setLang", tl: selLang.value });
+});
 btnWeb.addEventListener("click", () => post({ action: "openWeb" }));
-btnClose.addEventListener("click", () => post({ action: "close" }));
+btnClose.addEventListener("click", () => { stopSpeak(); post({ action: "close" }); });
 btnCopy.addEventListener("click", () => {
   if (!curTranslated) return;
   post({ action: "copyTrans", text: curTranslated });
   lblCopy.textContent = copiedLabel;
   setTimeout(() => { lblCopy.textContent = ""; }, 1200);
 });
+
+function stopSpeak() {
+  isSpeaking = false;
+  btnSpeak.classList.remove("active");
+  if (curAudio) {
+    try { curAudio.pause(); } catch {}
+    curAudio = null;
+  }
+  try { window.speechSynthesis?.cancel(); } catch {}
+}
+
+function splitTtsChunks(text) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= 160) return [clean];
+  const parts = [];
+  let rest = clean;
+  while (rest.length > 160) {
+    let cut = rest.lastIndexOf(" ", 160);
+    if (cut < 60) cut = 160;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+function speakFallback(text, lang) {
+  try {
+    if (!window.speechSynthesis) { stopSpeak(); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.onend = () => stopSpeak();
+    u.onerror = () => stopSpeak();
+    window.speechSynthesis.speak(u);
+  } catch {
+    stopSpeak();
+  }
+}
+
+btnSpeak.addEventListener("click", () => {
+  if (isSpeaking) {
+    stopSpeak();
+    return;
+  }
+  if (!curTranslated) return;
+  isSpeaking = true;
+  btnSpeak.classList.add("active");
+  const chunks = splitTtsChunks(curTranslated);
+  let idx = 0;
+  const playNext = () => {
+    if (!isSpeaking || idx >= chunks.length) {
+      stopSpeak();
+      return;
+    }
+    const url = "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + encodeURIComponent(curLang) + "&q=" + encodeURIComponent(chunks[idx]);
+    const audio = new Audio(url);
+    curAudio = audio;
+    audio.onended = () => {
+      idx++;
+      playNext();
+    };
+    audio.onerror = () => {
+      if (isSpeaking) speakFallback(chunks.slice(idx).join(" "), curLang);
+    };
+    audio.play().catch(() => {
+      if (isSpeaking) speakFallback(chunks.slice(idx).join(" "), curLang);
+    });
+  };
+  playNext();
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") post({ action: "close" });
+  if (e.key === "Escape") { stopSpeak(); post({ action: "close" }); }
 });
 
 window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
-  if (!msg || msg.type !== "trans") return;
+  if (!msg) return;
+  if (msg.type === "stopAudio") { stopSpeak(); return; }
+  if (msg.type !== "trans") return;
+  stopSpeak();
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   lblTitle.textContent = msg.title || "Translate";
-  btnLang.textContent = "AUTO → " + (msg.tl || "vi").toUpperCase();
+  curLang = msg.tl || "vi";
+  selLang.value = curLang;
   lblWeb.textContent = msg.openWebLabel || "Web";
   copiedLabel = msg.copiedLabel || "Copied";
+  btnSpeak.title = msg.speakLabel || "Listen";
   srcBox.textContent = msg.source || "";
   dstBox.textContent = msg.translated || "";
   dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
@@ -1302,12 +1481,43 @@ GetStickyNoteJsonPath() {
     return GetStickyNoteDataDir() . "\notes.json"
 }
 
-SN_UnescapeJsonStr(s) {
-    s := StrReplace(s, "\r\n", "`r`n")
-    s := StrReplace(s, "\n", "`n")
-    s := StrReplace(s, "\r", "`r")
-    s := StrReplace(s, "\t", "`t")
-    return s
+SN_SanitizeJsonRaw(raw) {
+    out := ""
+    inStr := false
+    esc := false
+    len := StrLen(raw)
+    i := 1
+    while (i <= len) {
+        ch := SubStr(raw, i, 1)
+        if (inStr) {
+            if (esc) {
+                out .= ch
+                esc := false
+            } else if (ch = "\") {
+                out .= ch
+                esc := true
+            } else if (ch = '"') {
+                out .= ch
+                inStr := false
+            } else if (ch = "`r") {
+                if (i < len && SubStr(raw, i + 1, 1) = "`n")
+                    i += 1
+                out .= "\n"
+            } else if (ch = "`n") {
+                out .= "\n"
+            } else if (ch = "`t") {
+                out .= "\t"
+            } else {
+                out .= ch
+            }
+        } else {
+            if (ch = '"')
+                inStr := true
+            out .= ch
+        }
+        i += 1
+    }
+    return out
 }
 
 LoadStickyNoteDataJson() {
@@ -1315,10 +1525,14 @@ LoadStickyNoteDataJson() {
     if (FileExist(jsonPath)) {
         try {
             raw := Trim(FileRead(jsonPath, "UTF-8"), " `t`r`n")
-            if (SubStr(raw, 1, 1) = "{")
-                return raw
+            if (SubStr(raw, 1, 1) = "{") {
+                fixed := SN_SanitizeJsonRaw(raw)
+                if (fixed != raw)
+                    SaveStickyNoteDataJson(fixed)
+                return fixed
+            }
             if (SubStr(raw, 1, 1) = "[") {
-                migrated := '{"notes":' . raw . ',"trash":[]}'
+                migrated := '{"notes":' . SN_SanitizeJsonRaw(raw) . ',"trash":[]}'
                 SaveStickyNoteDataJson(migrated)
                 return migrated
             }
@@ -1378,10 +1592,8 @@ LoadStickyNoteText() {
     out := ""
     pos := 1
     while (pos := RegExMatch(notesArr, '"text"\s*:\s*"((?:[^"\\]|\\.)*)"', &m, pos)) {
-        t := m[1]
-        t := StrReplace(t, '\"', '"')
-        t := StrReplace(t, "\\", "\")
-        t := SN_UnescapeJsonStr(t)
+        t := SN_DecodeJsonString(m[1])
+        t := StrReplace(t, "`n", "`r`n")
         if (t != "")
             out .= (out != "" ? "`r`n──────────`r`n" : "") . t
         pos += StrLen(m[0])
@@ -1430,8 +1642,8 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(noActivate := false) {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn
-    global SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
+    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
+    global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
     global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -1441,15 +1653,15 @@ ShowStickyNote(noActivate := false) {
     if (IsObject(SN_Gui) && SN_Hwnd && DllCall("IsWindow", "Ptr", SN_Hwnd)) {
         if (SN_Collapsed)
             ToggleStickyNoteCollapse()
-        UpdateStickyNoteNativeTheme()
+        SN_Gui.BackColor := isDark ? "1E2028" : "FFFFFF"
+        try SN_BodyHost.Opt("Background" . (isDark ? "1E2028" : "FFFFFF"))
+        try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
         if (IsObject(SN_WV))
             SN_WV.SetVisible(true)
         SN_Gui.Show(noActivate ? "NoActivate" : "")
         if (!noActivate)
             WinActivate("ahk_id " . SN_Hwnd)
         SN_IsVisible := true
-        OnMessage(0x0084, OnSNHitTest)
-        OnMessage(0x00A3, OnSNHeaderDblClick)
         if (SN_WebReady)
             PushStickyNoteState()
         SetTimer(CheckStickyNoteFocus, 90)
@@ -1459,41 +1671,18 @@ ShowStickyNote(noActivate := false) {
     SN_WebReady := false
     SN_Collapsed := false
     SN_TrashOpen := false
-    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize300x34", L("SN_Title"))
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize300x42", L("SN_Title"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
 
-    hdrColor := isDark ? "252832" : "F1F5F9"
-    txtColor := isDark ? "F1F5F9" : "0F172A"
-    mutedColor := isDark ? "94A3B8" : "64748B"
-
     initW := Max(300, SN_LastWidth)
     initH := Max(160, SN_LastExpandedH)
-    hdrH := 34
 
-    ; Thanh tiêu đề native AHK (6 nút bên phải = 168px)
-    g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x0 y0 w" . (initW - 168) . " h" . hdrH . " Left +0x0200 Background" . hdrColor, "   " . L("SN_ShortTitle"))
-
-    g.SetFont("s9.5 c" . mutedColor, "Segoe MDL2 Assets")
-    SN_PinBtn := g.AddText("x" . (initW - 168) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE718))
-    SN_PinBtn.OnEvent("Click", ToggleStickyNotePin)
-    SN_ViewBtn := g.AddText("x" . (initW - 140) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, (SN_ViewMode = "card") ? Chr(0xE8FD) : Chr(0xF0E2))
-    SN_ViewBtn.OnEvent("Click", ToggleStickyNoteView)
-    SN_TrashBtn := g.AddText("x" . (initW - 112) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE74D))
-    SN_TrashBtn.OnEvent("Click", ToggleStickyNoteTrash)
-    SN_CopyBtn := g.AddText("x" . (initW - 84) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE8C8))
-    SN_CopyBtn.OnEvent("Click", CopyAllStickyNotes)
-    SN_CollapseBtn := g.AddText("x" . (initW - 56) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE70E))
-    SN_CollapseBtn.OnEvent("Click", ToggleStickyNoteCollapse)
-    SN_CloseBtn := g.AddText("x" . (initW - 28) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE8BB))
-    SN_CloseBtn.OnEvent("Click", (*) => HideStickyNote())
-
-    ; Host riêng cho WebView2 ở bên dưới header (y = 34)
-    SN_BodyHost := g.AddText("x0 y34 w" . initW . " h" . Max(40, initH - hdrH) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
+    ; Host duy nhất cho WebView2 (chừa viền 3px để kéo resize góc/cạnh mượt và không chớp header)
+    SN_BodyHost := g.AddText("x3 y3 w" . (initW - 6) . " h" . (initH - 6) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
 
     g.OnEvent("Size", OnStickyNoteSize)
     g.OnEvent("Close", (*) => HideStickyNote())
@@ -1513,11 +1702,6 @@ ShowStickyNote(noActivate := false) {
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
     SN_IsVisible := true
-    UpdateStickyNotePinVisual()
-    UpdateStickyNoteViewVisual()
-    UpdateStickyNoteTrashVisual()
-    OnMessage(0x0084, OnSNHitTest)
-    OnMessage(0x00A3, OnSNHeaderDblClick)
     try {
         SN_WV := WebView2Host(SN_BodyHost, "", OnStickyNoteWebReady, bgArgb)
         SN_WV.OnMessage := OnStickyNoteWebMessage
@@ -1542,123 +1726,20 @@ CaptureStickyNoteGeometry() {
     }
 }
 
-OnSNHitTest(wParam, lParam, msg, hwnd) {
-    global SN_Hwnd, SN_IsVisible, SN_HeaderBgCtrl, SN_TitleCtrl
-    if (!SN_IsVisible || !SN_Hwnd)
-        return
-    if (hwnd != SN_Hwnd && (!IsObject(SN_HeaderBgCtrl) || hwnd != SN_HeaderBgCtrl.Hwnd) && (!IsObject(SN_TitleCtrl) || hwnd != SN_TitleCtrl.Hwnd))
-        return
-    sx := (lParam & 0xFFFF) << 16 >> 16
-    sy := ((lParam >> 16) & 0xFFFF) << 16 >> 16
-    rc := Buffer(16, 0)
-    if (!DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr))
-        return
-    wl := NumGet(rc, 0, "Int"), wt := NumGet(rc, 4, "Int")
-    wr := NumGet(rc, 8, "Int"), wb := NumGet(rc, 12, "Int")
-    lx := sx - wl, ly := sy - wt
-    w := wr - wl, h := wb - wt
-
-    ; Giữ nguyên vùng viền resize 6px
-    if (lx < 6 || lx > w - 6 || ly < 6 || ly > h - 6)
-        return
-    ; Vùng header (trừ 6 nút bên phải = 168px) -> HTCAPTION (2)
-    if (ly <= 34 && lx < w - 168)
-        return 2
-}
-
-OnSNHeaderDblClick(wParam, lParam, msg, hwnd) {
-    global SN_Hwnd, SN_IsVisible
-    if (SN_IsVisible && hwnd = SN_Hwnd && wParam = 2) {
-        ToggleStickyNoteCollapse()
-        return 0
-    }
-}
-
-UpdateStickyNoteNativeTheme() {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_IsDark
-    if (!IsObject(SN_Gui) || !SN_Hwnd)
-        return
-    isDark := SN_IsDark
-    hdrColor := isDark ? "252832" : "F1F5F9"
-    bodyColor := isDark ? "1E2028" : "FFFFFF"
-    txtColor := isDark ? "F1F5F9" : "0F172A"
-    mutedColor := isDark ? "94A3B8" : "64748B"
-
-    SN_Gui.BackColor := bodyColor
-    try SN_TitleCtrl.Opt("Background" . hdrColor . " c" . txtColor)
-    try SN_ViewBtn.Opt("Background" . hdrColor . " c" . mutedColor)
-    try SN_TrashBtn.Opt("Background" . hdrColor . " c" . mutedColor)
-    try SN_CopyBtn.Opt("Background" . hdrColor . " c" . mutedColor)
-    try SN_CollapseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
-    try SN_CloseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
-    try SN_BodyHost.Opt("Background" . bodyColor)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
-    UpdateStickyNotePinVisual()
-    UpdateStickyNoteViewVisual()
-    UpdateStickyNoteTrashVisual()
-}
-
-UpdateStickyNotePinVisual() {
-    global SN_PinBtn, SN_Pinned, SN_IsDark
-    if (!IsObject(SN_PinBtn))
-        return
-    hdrColor := SN_IsDark ? "252832" : "F1F5F9"
-    mutedColor := SN_IsDark ? "94A3B8" : "64748B"
-    pinBg := SN_Pinned ? (SN_IsDark ? "1E3A5F" : "DBEAFE") : hdrColor
-    pinCol := SN_Pinned ? (SN_IsDark ? "38BDF8" : "2563EB") : mutedColor
-    try {
-        SN_PinBtn.Opt("Background" . pinBg . " c" . pinCol)
-        SN_PinBtn.Text := SN_Pinned ? Chr(0xE840) : Chr(0xE718)
-        SN_PinBtn.Redraw()
-    }
-}
-
-UpdateStickyNoteViewVisual() {
-    global SN_ViewBtn, SN_ViewMode, SN_IsDark
-    if (!IsObject(SN_ViewBtn))
-        return
-    hdrColor := SN_IsDark ? "252832" : "F1F5F9"
-    mutedColor := SN_IsDark ? "94A3B8" : "64748B"
-    isCard := (SN_ViewMode = "card")
-    vBg := isCard ? (SN_IsDark ? "1E3A5F" : "DBEAFE") : hdrColor
-    vCol := isCard ? (SN_IsDark ? "38BDF8" : "2563EB") : mutedColor
-    try {
-        SN_ViewBtn.Opt("Background" . vBg . " c" . vCol)
-        SN_ViewBtn.Text := isCard ? Chr(0xE8FD) : Chr(0xF0E2)
-        SN_ViewBtn.Redraw()
-    }
-}
-
-UpdateStickyNoteTrashVisual() {
-    global SN_TrashBtn, SN_TrashOpen, SN_IsDark
-    if (!IsObject(SN_TrashBtn))
-        return
-    hdrColor := SN_IsDark ? "252832" : "F1F5F9"
-    mutedColor := SN_IsDark ? "94A3B8" : "64748B"
-    tBg := SN_TrashOpen ? (SN_IsDark ? "451A1A" : "FEE2E2") : hdrColor
-    tCol := SN_TrashOpen ? (SN_IsDark ? "F87171" : "DC2626") : mutedColor
-    try {
-        SN_TrashBtn.Opt("Background" . tBg . " c" . tCol)
-        SN_TrashBtn.Redraw()
-    }
-}
-
 ToggleStickyNotePin(*) {
     global SN_Gui, SN_Pinned
     SN_Pinned := !SN_Pinned
     if (IsObject(SN_Gui))
         SN_Gui.Opt(SN_Pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
-    UpdateStickyNotePinVisual()
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
+    PushStickyNoteState()
 }
 
 ToggleStickyNoteView(*) {
     global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen
     SN_TrashOpen := false
-    UpdateStickyNoteTrashVisual()
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
-    UpdateStickyNoteViewVisual()
     if (SN_ViewMode = "card" && SN_LastWidth < 440 && SN_Hwnd) {
         rc := Buffer(16, 0)
         if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
@@ -1675,35 +1756,17 @@ ToggleStickyNoteView(*) {
 ToggleStickyNoteTrash(*) {
     global SN_TrashOpen
     SN_TrashOpen := !SN_TrashOpen
-    UpdateStickyNoteTrashVisual()
     PushStickyNoteState()
 }
 
 CopyAllStickyNotes(*) {
-    global SN_CopyBtn, SN_IsDark
     txt := LoadStickyNoteText()
-    if (txt != "") {
+    if (txt != "")
         A_Clipboard := txt
-        if (IsObject(SN_CopyBtn)) {
-            SN_CopyBtn.Text := Chr(0xE73E)
-            SN_CopyBtn.Opt("c" . (SN_IsDark ? "38BDF8" : "2563EB"))
-            SetTimer(() => RestoreCopyBtnIcon(), -1000)
-        }
-    }
-}
-
-RestoreCopyBtnIcon() {
-    global SN_CopyBtn, SN_IsDark
-    if (IsObject(SN_CopyBtn)) {
-        try {
-            SN_CopyBtn.Text := Chr(0xE8C8)
-            SN_CopyBtn.Opt("c" . (SN_IsDark ? "94A3B8" : "64748B"))
-        }
-    }
 }
 
 ToggleStickyNoteCollapse(*) {
-    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_CollapseBtn, SN_Collapsed, SN_LastExpandedH
+    global SN_Gui, SN_Hwnd, SN_Collapsed, SN_LastExpandedH
     if (!IsObject(SN_Gui) || !SN_Hwnd)
         return
     SN_Collapsed := !SN_Collapsed
@@ -1713,15 +1776,10 @@ ToggleStickyNoteCollapse(*) {
         ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
         if (SN_Collapsed)
             SN_LastExpandedH := Max(160, ch)
-        newH := SN_Collapsed ? 34 : Max(160, SN_LastExpandedH)
-        if (IsObject(SN_BodyHost))
-            SN_BodyHost.Visible := !SN_Collapsed
-        if (IsObject(SN_WV))
-            SN_WV.SetVisible(!SN_Collapsed)
+        newH := SN_Collapsed ? 42 : Max(160, SN_LastExpandedH)
         DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
     }
-    if (IsObject(SN_CollapseBtn))
-        try SN_CollapseBtn.Text := SN_Collapsed ? Chr(0xE70D) : Chr(0xE70E)
+    PushStickyNoteState()
 }
 
 OnStickyNoteWebReady(wv) {
@@ -1731,58 +1789,66 @@ OnStickyNoteWebReady(wv) {
 OnStickyNoteWebMessage(jsonStr) {
     global SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen
 
-    action := JsonGetStr(jsonStr, "action")
+    action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
+        case "dragWindow":
+            if (SN_Hwnd) {
+                DllCall("ReleaseCapture")
+                PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+            }
+        case "togglePin":
+            ToggleStickyNotePin()
+        case "toggleView":
+            ToggleStickyNoteView()
+        case "toggleTrash":
+            ToggleStickyNoteTrash()
+        case "copyAll":
+            CopyAllStickyNotes()
+        case "toggleCollapse":
+            ToggleStickyNoteCollapse()
+        case "closeWindow":
+            HideStickyNote()
         case "saveData":
-            dj := JsonGetStr(jsonStr, "dataJson")
-            dj := StrReplace(dj, '\"', '"')
-            dj := StrReplace(dj, "\\", "\")
-            dj := SN_UnescapeJsonStr(dj)
+            dj := SN_ExtractRawJsonStr(jsonStr, "dataJson")
             dj := Trim(dj, " `t`r`n")
             if (SubStr(dj, 1, 1) = "{")
-                SaveStickyNoteDataJson(dj)
+                SaveStickyNoteDataJson(SN_SanitizeJsonRaw(dj))
         case "closeTrash":
             SN_TrashOpen := false
-            UpdateStickyNoteTrashVisual()
         case "copyItem":
-            txt := JsonGetStr(jsonStr, "text")
-            txt := StrReplace(txt, '\"', '"')
-            txt := StrReplace(txt, "\\", "\")
-            txt := SN_UnescapeJsonStr(txt)
+            txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
                 A_Clipboard := txt
         case "openUrl":
-            u := JsonGetStr(jsonStr, "url")
+            u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (u != "")
                 try Run(u)
-        case "autoHeight":
-            if (SN_Collapsed || !SN_Hwnd)
-                return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 220), 160, 480)
-            SN_LastExpandedH := targetH
-            rc := Buffer(16, 0)
-            if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
-                cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
-                ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
-                if (Abs(ch - targetH) > 2)
-                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
-            }
     }
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen
+    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_Pinned, SN_Collapsed
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     dataJson := LoadStickyNoteDataJson()
     payload := '{"type":"state"'
         . ',"dark":' . (isDark ? "true" : "false")
+        . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
+        . ',"pinned":' . (SN_Pinned ? "true" : "false")
+        . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
         . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
+        . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
+        . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
+        . ',"viewTip":"' . EscapeJsonStr(L("SN_ViewTip")) . '"'
+        . ',"trashTip":"' . EscapeJsonStr(L("SN_TrashTip")) . '"'
+        . ',"copyTip":"' . EscapeJsonStr(L("SN_CopyTip")) . '"'
+        . ',"collapseTip":"' . EscapeJsonStr(L("SN_CollapseTip")) . '"'
+        . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
         . ',"placeholder":"' . EscapeJsonStr(L("SN_Placeholder")) . '"'
         . ',"searchPlaceholder":"' . EscapeJsonStr(L("SN_SearchPlaceholder")) . '"'
         . ',"cardCopy":"' . EscapeJsonStr(L("SN_CardCopy")) . '"'
@@ -1798,45 +1864,19 @@ PushStickyNoteState() {
         . ',"trashBack":"' . EscapeJsonStr(L("SN_TrashBack")) . '"'
         . ',"data":' . dataJson
         . '}'
-    SN_WV.PostWebMessageAsJson(payload)
+    try SN_WV.PostWebMessageAsJson(payload)
 }
 
 OnStickyNoteSize(guiObj, minMax, width, height) {
-    global SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
+    global SN_BodyHost, SN_WV, SN_LastWidth, SN_LastExpandedH, SN_Collapsed
     if (minMax = -1)
         return
-    if (width > 100)
+    if (width >= 260)
         SN_LastWidth := width
-    if (IsObject(SN_TitleCtrl)) {
-        SN_TitleCtrl.Move(0, 0, Max(1, width - 168), 34)
-        SN_TitleCtrl.Redraw()
-    }
-    if (IsObject(SN_PinBtn)) {
-        SN_PinBtn.Move(width - 168, 0, 28, 34)
-        SN_PinBtn.Redraw()
-    }
-    if (IsObject(SN_ViewBtn)) {
-        SN_ViewBtn.Move(width - 140, 0, 28, 34)
-        SN_ViewBtn.Redraw()
-    }
-    if (IsObject(SN_TrashBtn)) {
-        SN_TrashBtn.Move(width - 112, 0, 28, 34)
-        SN_TrashBtn.Redraw()
-    }
-    if (IsObject(SN_CopyBtn)) {
-        SN_CopyBtn.Move(width - 84, 0, 28, 34)
-        SN_CopyBtn.Redraw()
-    }
-    if (IsObject(SN_CollapseBtn)) {
-        SN_CollapseBtn.Move(width - 56, 0, 28, 34)
-        SN_CollapseBtn.Redraw()
-    }
-    if (IsObject(SN_CloseBtn)) {
-        SN_CloseBtn.Move(width - 28, 0, 28, 34)
-        SN_CloseBtn.Redraw()
-    }
-    if (!SN_Collapsed && IsObject(SN_BodyHost)) {
-        SN_BodyHost.Move(0, 34, width, Max(1, height - 34))
+    if (!SN_Collapsed && height >= 120)
+        SN_LastExpandedH := height
+    if (IsObject(SN_BodyHost)) {
+        SN_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
         if (IsObject(SN_WV))
             SN_WV.Resize()
     }
@@ -1860,8 +1900,6 @@ HideStickyNote(*) {
     SetTimer(CheckStickyNoteFocus, 0)
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
-    OnMessage(0x0084, OnSNHitTest, 0)
-    OnMessage(0x00A3, OnSNHeaderDblClick, 0)
     if (IsObject(SN_WV))
         SN_WV.SetVisible(false)
     if (IsObject(SN_Gui))
@@ -1904,30 +1942,32 @@ GetStickyNoteHtml() {
 <style>
 :root {
   --bg: #ffffff;
+  --hdr-bg: #f1f5f9;
   --menu-bg: #ffffff;
   --composer-bg: #f8fafc;
   --border: #e2e8f0;
   --text: #0f172a;
   --muted: #64748b;
   --accent: #2563eb;
-  --accent-bg: rgba(37, 99, 235, 0.10);
+  --accent-bg: rgba(37, 99, 235, 0.12);
   --hover: rgba(15, 23, 42, 0.08);
-  --danger: #ef4444;
-  --danger-bg: rgba(239, 68, 68, 0.10);
+  --danger: #dc2626;
+  --danger-bg: rgba(239, 68, 68, 0.12);
   --scroll: rgba(100, 116, 139, 0.35);
 }
 [data-theme="dark"] {
   --bg: #1e2028;
+  --hdr-bg: #252832;
   --menu-bg: #262934;
   --composer-bg: #252834;
   --border: #333846;
   --text: #f1f5f9;
   --muted: #94a3b8;
   --accent: #38bdf8;
-  --accent-bg: rgba(56, 189, 248, 0.14);
+  --accent-bg: rgba(56, 189, 248, 0.16);
   --hover: rgba(255, 255, 255, 0.09);
   --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.14);
+  --danger-bg: rgba(248, 113, 113, 0.16);
   --scroll: rgba(148, 163, 184, 0.35);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1942,10 +1982,63 @@ html, body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+.sn-header {
+  height: 36px;
+  background: var(--hdr-bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 11px;
+  flex-shrink: 0;
+  cursor: move;
+  user-select: none;
+}
+.sn-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sn-hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.sn-hdr-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sn-hdr-btn:hover { background: var(--hover); color: var(--text); }
+.sn-hdr-btn.active { background: var(--accent-bg); color: var(--accent); }
+.sn-hdr-btn.danger-active { background: var(--danger-bg); color: var(--danger); }
+.sn-hdr-btn.close:hover { background: var(--danger-bg); color: var(--danger); }
+.sn-hdr-btn svg { width: 14px; height: 14px; }
+.sn-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   padding: 8px 10px 10px 10px;
   gap: 7px;
   position: relative;
 }
+.app.collapsed .sn-main { display: none; }
+.app.collapsed .sn-header { border-bottom: none; }
 .search-bar {
   display: none;
   align-items: center;
@@ -2085,10 +2178,9 @@ html, body {
   gap: 7px;
 }
 .notes-wrap.card {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 8px;
-  align-items: start;
+  display: block;
+  column-width: 175px;
+  column-gap: 8px;
 }
 
 .note-card {
@@ -2101,7 +2193,11 @@ html, body {
   cursor: text;
 }
 .notes-wrap.card .note-card {
-  min-height: 68px;
+  display: inline-block;
+  width: 100%;
+  break-inside: avoid;
+  margin-bottom: 8px;
+  min-height: 44px;
 }
 .note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
@@ -2256,35 +2352,76 @@ html, body {
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="trash-bar" id="trashBar">
-    <span id="trashTitle">Trash</span>
-    <div class="trash-bar-actions">
-      <button type="button" class="trash-pill-btn danger" id="btnTrashClear">Empty</button>
-      <button type="button" class="trash-pill-btn" id="btnTrashBack">Back</button>
+<div class="app" id="appRoot">
+  <div class="sn-header" id="snHeader">
+    <span class="sn-title" id="snTitle">Notes</span>
+    <div class="sn-hdr-actions">
+      <button type="button" class="sn-hdr-btn" id="hdrSearchBtn" title="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn" id="hdrPinBtn" title="Pin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn" id="hdrViewBtn" title="View">
+        <svg id="hdrViewIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn" id="hdrTrashBtn" title="Trash">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn" id="hdrCopyBtn" title="Copy all">
+        <svg id="hdrCopyIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn" id="hdrCollapseBtn" title="Collapse">
+        <svg id="hdrCollapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </button>
+      <button type="button" class="sn-hdr-btn close" id="hdrCloseBtn" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
   </div>
-  <div class="search-bar" id="searchBar">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input type="text" class="search-input" id="searchInput" />
-    <button type="button" class="search-clear" id="searchClear">&times;</button>
-  </div>
-  <div class="composer" id="composerBox">
-    <textarea class="composer-input" id="composerInput" rows="1" spellcheck="false"></textarea>
-    <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    </button>
-  </div>
-  <div class="notes-scroll" id="notesScroll">
-    <div class="notes-wrap list" id="notesWrap"></div>
-  </div>
-  <div class="undo-toast" id="undoToast">
-    <span id="undoMsg">Note deleted</span>
-    <button type="button" class="undo-btn" id="undoBtn">Undo</button>
+  <div class="sn-main">
+    <div class="trash-bar" id="trashBar">
+      <span id="trashTitle">Trash</span>
+      <div class="trash-bar-actions">
+        <button type="button" class="trash-pill-btn danger" id="btnTrashClear">Empty</button>
+        <button type="button" class="trash-pill-btn" id="btnTrashBack">Back</button>
+      </div>
+    </div>
+    <div class="search-bar" id="searchBar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" class="search-input" id="searchInput" />
+      <button type="button" class="search-clear" id="searchClear">&times;</button>
+    </div>
+    <div class="composer" id="composerBox">
+      <textarea class="composer-input" id="composerInput" rows="1" spellcheck="false"></textarea>
+      <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <div class="notes-scroll" id="notesScroll">
+      <div class="notes-wrap list" id="notesWrap"></div>
+    </div>
+    <div class="undo-toast" id="undoToast">
+      <span id="undoMsg">Note deleted</span>
+      <button type="button" class="undo-btn" id="undoBtn">Undo</button>
+    </div>
   </div>
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
+const appRoot = document.getElementById("appRoot");
+const snHeader = document.getElementById("snHeader");
+const snTitle = document.getElementById("snTitle");
+const hdrSearchBtn = document.getElementById("hdrSearchBtn");
+const hdrPinBtn = document.getElementById("hdrPinBtn");
+const hdrViewBtn = document.getElementById("hdrViewBtn");
+const hdrViewIcon = document.getElementById("hdrViewIcon");
+const hdrTrashBtn = document.getElementById("hdrTrashBtn");
+const hdrCopyBtn = document.getElementById("hdrCopyBtn");
+const hdrCopyIcon = document.getElementById("hdrCopyIcon");
+const hdrCollapseBtn = document.getElementById("hdrCollapseBtn");
+const hdrCollapseIcon = document.getElementById("hdrCollapseIcon");
+const hdrCloseBtn = document.getElementById("hdrCloseBtn");
 const trashBar = document.getElementById("trashBar");
 const trashTitle = document.getElementById("trashTitle");
 const btnTrashClear = document.getElementById("btnTrashClear");
@@ -2300,6 +2437,48 @@ const notesWrap = document.getElementById("notesWrap");
 const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
+
+snHeader.addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !e.target.closest("button")) {
+    post({ action: "dragWindow" });
+  }
+});
+snHeader.addEventListener("dblclick", (e) => {
+  if (!e.target.closest("button")) {
+    post({ action: "toggleCollapse" });
+  }
+});
+hdrSearchBtn.addEventListener("click", () => {
+  if (trashMode) {
+    trashMode = false;
+    post({ action: "closeTrash" });
+    syncModeVisibility();
+    renderNotes();
+  }
+  if (searchBar.classList.contains("open")) {
+    closeSearch();
+  } else {
+    searchBar.classList.add("open");
+    hdrSearchBtn.classList.add("active");
+    searchInput.focus();
+    searchInput.select();
+  }
+  hdrSearchBtn.classList.toggle("active", searchBar.classList.contains("open"));
+});
+hdrPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
+hdrViewBtn.addEventListener("click", () => post({ action: "toggleView" }));
+hdrTrashBtn.addEventListener("click", () => post({ action: "toggleTrash" }));
+hdrCopyBtn.addEventListener("click", () => {
+  post({ action: "copyAll" });
+  hdrCopyBtn.classList.add("active");
+  hdrCopyIcon.innerHTML = "<polyline points='20 6 9 17 4 12'/>";
+  setTimeout(() => {
+    hdrCopyBtn.classList.remove("active");
+    hdrCopyIcon.innerHTML = "<rect x='9' y='9' width='13' height='13' rx='2'/><path d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/>";
+  }, 1000);
+});
+hdrCollapseBtn.addEventListener("click", () => post({ action: "toggleCollapse" }));
+hdrCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
 
 const BATCH_SIZE = 40;
 let notes = [];
@@ -2361,6 +2540,7 @@ document.addEventListener("keydown", (e) => {
       renderNotes();
     }
     searchBar.classList.add("open");
+    hdrSearchBtn.classList.add("active");
     searchInput.focus();
     searchInput.select();
   } else if (mod && !e.shiftKey && e.key.toLowerCase() === "n") {
@@ -2387,9 +2567,11 @@ document.addEventListener("keydown", (e) => {
 
 function syncModeVisibility() {
   trashBar.classList.toggle("open", trashMode);
+  hdrTrashBtn.classList.toggle("danger-active", trashMode);
   composerBox.style.display = trashMode ? "none" : "flex";
   if (trashMode) {
     searchBar.classList.remove("open");
+    hdrSearchBtn.classList.remove("active");
   }
 }
 
@@ -2409,6 +2591,7 @@ btnTrashClear.addEventListener("click", () => {
 
 function closeSearch() {
   searchBar.classList.remove("open");
+  hdrSearchBtn.classList.remove("active");
   searchInput.value = "";
   if (searchQuery !== "") {
     searchQuery = "";
@@ -2754,6 +2937,24 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg || msg.type !== "state") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
+  snTitle.textContent = msg.title || "Notes";
+  appRoot.classList.toggle("collapsed", !!msg.collapsed);
+  hdrCollapseIcon.innerHTML = msg.collapsed
+    ? "<polyline points='6 9 12 15 18 9'/>"
+    : "<polyline points='18 15 12 9 6 15'/>";
+  hdrPinBtn.classList.toggle("active", !!msg.pinned);
+  viewMode = (msg.viewMode === "card") ? "card" : "list";
+  hdrViewBtn.classList.toggle("active", viewMode === "card");
+  hdrViewIcon.innerHTML = (viewMode === "card")
+    ? "<line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/>"
+    : "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";
+  hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
+  hdrPinBtn.title = msg.pinTip || "Pin on top";
+  hdrViewBtn.title = msg.viewTip || "Switch view";
+  hdrTrashBtn.title = msg.trashTip || "Trash";
+  hdrCopyBtn.title = msg.copyTip || "Copy all";
+  hdrCollapseBtn.title = msg.collapseTip || "Collapse / Expand";
+  hdrCloseBtn.title = msg.closeTip || "Close";
   composerInput.placeholder = msg.placeholder || "";
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
@@ -2767,7 +2968,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   labelTrashDeletePerm = msg.trashDeletePerm || "Delete permanently";
   btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
   btnTrashBack.textContent = msg.trashBack || "Back";
-  viewMode = (msg.viewMode === "card") ? "card" : "list";
   trashMode = !!msg.trashMode;
   syncModeVisibility();
 
