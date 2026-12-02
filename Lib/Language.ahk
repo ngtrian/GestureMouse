@@ -586,13 +586,23 @@ InitLanguage() {
     v["QT_TransSpeak"]          := "Đọc"
     v["QT_TransSpeakSrc"]       := "Đọc bản gốc"
     v["QT_TransSpeakDst"]       := "Đọc bản dịch"
+    v["QT_TransMoreTip"]        := "Tùy chọn"
+    v["QT_TransAutoSaveLang"]   := "Tự động lưu ngôn ngữ đích"
+    v["QT_TransSaveLangNow"]    := "Lưu ngôn ngữ đích hiện tại"
+    v["QT_TransSavedLangToast"] := "✓ Đã lưu ngôn ngữ đích"
     v["SN_Title"]               := "Ghi chú nổi - GestureMouse"
     v["SN_ShortTitle"]          := "Ghi chú"
     v["SN_CopyBtn"]             := "Sao chép"
     v["SN_ClearBtn"]            := "Xóa"
     v["SN_Copied"]              := "✓ Đã sao chép"
     v["QT_AddedToNoteTitle"]    := "✓ Đã thêm vào Ghi chú  •  {1}"
+    v["SN_AddTip"]              := "Thêm ghi chú mới (Ctrl+N)"
     v["SN_SearchTip"]           := "Tìm kiếm (Ctrl+F)"
+    v["SN_CtxCut"]              := "Cắt"
+    v["SN_CtxCopy"]             := "Sao chép"
+    v["SN_CtxPaste"]            := "Dán"
+    v["SN_CtxSelectAll"]        := "Chọn tất cả"
+    v["SN_CtxEdit"]             := "Sửa ghi chú"
     v["SN_PinTip"]              := "Ghim luôn nổi"
     v["SN_ViewTip"]             := "Đổi kiểu xem (Danh sách / Thẻ)"
     v["SN_TrashTip"]            := "Thùng rác"
@@ -1205,13 +1215,23 @@ InitLanguage() {
     e["QT_TransSpeak"]          := "Listen"
     e["QT_TransSpeakSrc"]       := "Listen to original"
     e["QT_TransSpeakDst"]       := "Listen to translation"
+    e["QT_TransMoreTip"]        := "Options"
+    e["QT_TransAutoSaveLang"]   := "Auto-save target language"
+    e["QT_TransSaveLangNow"]    := "Save current target language"
+    e["QT_TransSavedLangToast"] := "✓ Target language saved"
     e["SN_Title"]               := "Sticky Note - GestureMouse"
     e["SN_ShortTitle"]          := "Notes"
     e["SN_CopyBtn"]             := "Copy"
     e["SN_ClearBtn"]            := "Clear"
     e["SN_Copied"]              := "✓ Copied"
     e["QT_AddedToNoteTitle"]    := "✓ Added to Notes  •  {1}"
+    e["SN_AddTip"]              := "New note (Ctrl+N)"
     e["SN_SearchTip"]           := "Search (Ctrl+F)"
+    e["SN_CtxCut"]              := "Cut"
+    e["SN_CtxCopy"]             := "Copy"
+    e["SN_CtxPaste"]            := "Paste"
+    e["SN_CtxSelectAll"]        := "Select all"
+    e["SN_CtxEdit"]             := "Edit note"
     e["SN_PinTip"]              := "Pin on top"
     e["SN_ViewTip"]             := "Switch view (List / Card)"
     e["SN_TrashTip"]            := "Trash"
@@ -1301,7 +1321,17 @@ EscapeJsonStr(str) {
     str := StrReplace(str, "`r", "\r")
     str := StrReplace(str, "`n", "\n")
     str := StrReplace(str, "`t", "\t")
-    return str
+    str := StrReplace(str, Chr(8), "\b")
+    str := StrReplace(str, Chr(12), "\f")
+    out := ""
+    Loop Parse, str {
+        code := Ord(A_LoopField)
+        if (code < 32)
+            out .= Format("\u{:04x}", code)
+        else
+            out .= A_LoopField
+    }
+    return out
 }
 
 ; Đổi ngôn ngữ và cập nhật toàn bộ Menu, ToolTip và Giao diện Cài đặt

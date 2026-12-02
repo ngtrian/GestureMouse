@@ -30,9 +30,12 @@ global TR_SourceText := ""
 global TR_SourceLang := "auto"
 global TR_DetectedLang := ""
 global TR_TargetLang := "vi"
+global TR_AutoSaveLang := true
 global TR_Pinned := false
+global TR_UserResized := false
+global TR_AutoSizing := false
 global TR_LastW := 410
-global TR_LastH := 255
+global TR_LastH := 230
 global TR_IsDark := false
 
 global SN_Gui := ""
@@ -47,13 +50,15 @@ global SN_TrashOpen := false
 global SN_Collapsed := false
 global SN_LastX := -1
 global SN_LastY := -1
-global SN_LastWidth := 360
-global SN_LastExpandedH := 240
+global SN_LastWidth := 340
+global SN_LastExpandedH := 180
+global SN_UserResized := false
+global SN_AutoSizing := false
 global SN_IsDark := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
-    global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_LastW, TR_LastH
+    global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
@@ -62,8 +67,9 @@ InitQuickTextTransform() {
     QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
     TR_SourceLang := "auto"
     TR_TargetLang := "vi"
+    TR_AutoSaveLang := true
     TR_LastW := 410
-    TR_LastH := 255
+    TR_LastH := 230
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try {
@@ -77,6 +83,11 @@ InitQuickTextTransform() {
         vBtns := RegRead(regKey, "QuickTextButtons")
         if (vBtns != "")
             QuickTextButtons := vBtns
+    }
+    try {
+        vAs := RegRead(regKey, "QT_TransAutoSaveLang")
+        if (vAs != "")
+            TR_AutoSaveLang := vAs ? true : false
     }
     try {
         vSl := RegRead(regKey, "QT_TransSourceLang")
@@ -125,8 +136,9 @@ InitQuickTextTransform() {
 }
 
 SaveTranslatePrefs() {
-    global TR_SourceLang, TR_TargetLang, TR_LastW, TR_LastH
+    global TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+    try RegWrite(TR_AutoSaveLang ? 1 : 0, "REG_DWORD", regKey, "QT_TransAutoSaveLang")
     try RegWrite(TR_SourceLang, "REG_SZ", regKey, "QT_TransSourceLang")
     try RegWrite(TR_TargetLang, "REG_SZ", regKey, "QT_TransTargetLang")
     try RegWrite(TR_LastW, "REG_DWORD", regKey, "TR_W")
@@ -893,23 +905,56 @@ SN_ExtractRawJsonStr(json, key) {
     return ""
 }
 
+QT_UrlDecode(str) {
+    bytes := []
+    len := StrLen(str)
+    i := 1
+    while (i <= len) {
+        ch := SubStr(str, i, 1)
+        if (ch = "%" && i + 2 <= len) {
+            hex := SubStr(str, i + 1, 2)
+            if RegExMatch(hex, "i)^[0-9a-f]{2}$") {
+                bytes.Push(Integer("0x" . hex))
+                i += 3
+                continue
+            }
+        } else if (ch = "+") {
+            bytes.Push(0x20)
+            i += 1
+            continue
+        }
+        b := Buffer(4, 0)
+        n := StrPut(ch, b, "UTF-8") - 1
+        Loop n
+            bytes.Push(NumGet(b, A_Index - 1, "UChar"))
+        i += 1
+    }
+    if (bytes.Length = 0)
+        return ""
+    buf := Buffer(bytes.Length + 1, 0)
+    for idx, val in bytes
+        NumPut("UChar", val, buf, idx - 1)
+    return StrGet(buf, bytes.Length, "UTF-8")
+}
+
 ; ========================================================
 ; POPUP DỊCH NHANH MINI (WEBVIEW2 + GOOGLE TRANSLATE)
 ; ========================================================
 ShowQuickTranslatePopup(srcText) {
     global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
-    global TR_SourceText, TR_TargetLang, TR_LastW, TR_LastH, TR_IsDark
+    global TR_SourceText, TR_TargetLang, TR_LastW, TR_LastH, TR_IsDark, TR_UserResized
 
     TR_SourceText := srcText
     if (TR_TargetLang = "")
         TR_TargetLang := "vi"
+    TR_UserResized := false
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     TR_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
-    w := Max(300, TR_LastW)
-    h := Max(180, TR_LastH)
+    w := Max(320, TR_LastW)
+    h := 175
     pt := Buffer(8, 0)
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
     mx := NumGet(pt, 0, "Int")
@@ -960,12 +1005,14 @@ ShowQuickTranslatePopup(srcText) {
 }
 
 OnTranslatePopupSize(guiObj, minMax, width, height) {
-    global TR_BodyHost, TR_WV, TR_LastW, TR_LastH
+    global TR_BodyHost, TR_WV, TR_LastW, TR_LastH, TR_AutoSizing, TR_UserResized
     if (minMax = -1)
         return
+    if (!TR_AutoSizing && (width >= 300 || height >= 140))
+        TR_UserResized := true
     if (width >= 300)
         TR_LastW := width
-    if (height >= 180)
+    if (height >= 140)
         TR_LastH := height
     if (IsObject(TR_BodyHost)) {
         TR_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
@@ -979,7 +1026,8 @@ OnTranslateWebReady(wv) {
 }
 
 OnTranslateWebMessage(jsonStr) {
-    global TR_WebReady, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_SourceText, TR_Hwnd, TR_Pinned
+    global TR_WebReady, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_AutoSaveLang
+    global TR_SourceText, TR_Hwnd, TR_Pinned, TR_UserResized, TR_AutoSizing
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
@@ -992,7 +1040,8 @@ OnTranslateWebMessage(jsonStr) {
                 TR_SourceLang := sl
             if (tl != "")
                 TR_TargetLang := tl
-            SaveTranslatePrefs()
+            if (TR_AutoSaveLang)
+                SaveTranslatePrefs()
             RunQuickTranslateAndPush()
         case "swapLang":
             curSrc := (TR_SourceLang = "auto") ? (TR_DetectedLang != "" ? TR_DetectedLang : "en") : TR_SourceLang
@@ -1002,11 +1051,46 @@ OnTranslateWebMessage(jsonStr) {
             curDstText := SN_ExtractRawJsonStr(jsonStr, "dstText")
             if (curDstText != "")
                 TR_SourceText := curDstText
-            SaveTranslatePrefs()
+            if (TR_AutoSaveLang)
+                SaveTranslatePrefs()
             RunQuickTranslateAndPush()
+        case "retranslate":
+            enc := SN_ExtractRawJsonStr(jsonStr, "textEnc")
+            newTxt := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "text")
+            if (Trim(newTxt, " `t`r`n") != "") {
+                TR_SourceText := newTxt
+                RunQuickTranslateAndPush(false, true)
+            }
+        case "toggleAutoSaveLang":
+            TR_AutoSaveLang := !TR_AutoSaveLang
+            SaveTranslatePrefs()
+            RunQuickTranslateAndPush(true)
+        case "saveDefaultLang":
+            SaveTranslatePrefs()
+            RunQuickTranslateAndPush(true)
         case "togglePin":
             TR_Pinned := !TR_Pinned
             RunQuickTranslateAndPush(true)
+        case "requestPaste":
+            if (IsObject(TR_WV)) {
+                clipTxt := ""
+                try clipTxt := A_Clipboard
+                try TR_WV.PostWebMessageAsJson('{"type":"pasteText","text":"' . EscapeJsonStr(clipTxt) . '"}')
+            }
+        case "autoHeight":
+            if (TR_UserResized || !TR_Hwnd)
+                return
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 175), 145, 420)
+            rc := Buffer(16, 0)
+            if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
+                cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+                ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+                if (Abs(ch - targetH) > 4) {
+                    TR_AutoSizing := true
+                    DllCall("SetWindowPos", "Ptr", TR_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
+                    TR_AutoSizing := false
+                }
+            }
         case "dragWindow":
             if (TR_Hwnd) {
                 DllCall("ReleaseCapture")
@@ -1025,53 +1109,49 @@ OnTranslateWebMessage(jsonStr) {
     }
 }
 
-RunQuickTranslateAndPush(pinOnly := false) {
-    global TR_WV, TR_WebReady, TR_SourceText, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_Pinned, TR_IsDark
+RunQuickTranslateAndPush(pinOnly := false, skipSrcOverwrite := false) {
+    global TR_WV, TR_WebReady, TR_SourceText, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_AutoSaveLang, TR_Pinned, TR_IsDark
     static lastTranslated := "", lastOk := true
     if (!TR_WebReady || !IsObject(TR_WV))
         return
 
-    if (pinOnly) {
-        pinPayload := '{"type":"trans"'
+    buildPayload(transStr, isLoading, isErr) {
+        return '{"type":"trans"'
             . ',"dark":' . (TR_IsDark ? "true" : "false")
             . ',"pinned":' . (TR_Pinned ? "true" : "false")
+            . ',"autoSaveLang":' . (TR_AutoSaveLang ? "true" : "false")
+            . ',"skipSrc":' . (skipSrcOverwrite ? "true" : "false")
             . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
             . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
             . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
             . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
-            . ',"translated":"' . EscapeJsonStr(lastOk ? lastTranslated : L("QT_TransError")) . '"'
-            . ',"loading":false'
-            . ',"error":' . (lastOk ? "false" : "true")
+            . ',"translated":"' . EscapeJsonStr(transStr) . '"'
+            . ',"loading":' . (isLoading ? "true" : "false")
+            . ',"error":' . (isErr ? "true" : "false")
             . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
             . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
             . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
+            . ',"moreTip":"' . EscapeJsonStr(L("QT_TransMoreTip")) . '"'
+            . ',"autoSaveLabel":"' . EscapeJsonStr(L("QT_TransAutoSaveLang")) . '"'
+            . ',"saveNowLabel":"' . EscapeJsonStr(L("QT_TransSaveLangNow")) . '"'
+            . ',"savedToastLabel":"' . EscapeJsonStr(L("QT_TransSavedLangToast")) . '"'
             . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
             . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
             . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
             . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
+            . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
+            . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
+            . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
+            . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
             . '}'
-        try TR_WV.PostWebMessageAsJson(pinPayload)
+    }
+
+    if (pinOnly) {
+        try TR_WV.PostWebMessageAsJson(buildPayload(lastOk ? lastTranslated : L("QT_TransError"), false, !lastOk))
         return
     }
 
-    loadingPayload := '{"type":"trans"'
-        . ',"dark":' . (TR_IsDark ? "true" : "false")
-        . ',"pinned":' . (TR_Pinned ? "true" : "false")
-        . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
-        . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
-        . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
-        . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
-        . ',"translated":"' . EscapeJsonStr(L("QT_TransLoading")) . '"'
-        . ',"loading":true'
-        . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
-        . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
-        . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
-        . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
-        . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
-        . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
-        . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
-        . '}'
-    try TR_WV.PostWebMessageAsJson(loadingPayload)
+    try TR_WV.PostWebMessageAsJson(buildPayload(L("QT_TransLoading"), true, false))
 
     res := FetchGoogleTranslate(TR_SourceText, TR_SourceLang, TR_TargetLang)
     if (res.ok && res.detectedSl != "")
@@ -1079,25 +1159,7 @@ RunQuickTranslateAndPush(pinOnly := false) {
     lastTranslated := res.text
     lastOk := res.ok
 
-    resPayload := '{"type":"trans"'
-        . ',"dark":' . (TR_IsDark ? "true" : "false")
-        . ',"pinned":' . (TR_Pinned ? "true" : "false")
-        . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
-        . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
-        . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
-        . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
-        . ',"translated":"' . EscapeJsonStr(res.ok ? res.text : L("QT_TransError")) . '"'
-        . ',"loading":false'
-        . ',"error":' . (res.ok ? "false" : "true")
-        . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
-        . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
-        . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
-        . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
-        . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
-        . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
-        . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
-        . '}'
-    try TR_WV.PostWebMessageAsJson(resPayload)
+    try TR_WV.PostWebMessageAsJson(buildPayload(res.ok ? res.text : L("QT_TransError"), false, !res.ok))
 }
 
 FetchGoogleTranslate(srcText, srcLang, targetLang) {
@@ -1361,7 +1423,7 @@ html, body {
   min-height: 0;
 }
 .src-wrap {
-  max-height: 36%;
+  max-height: 40%;
   flex-shrink: 0;
 }
 .dst-wrap {
@@ -1377,7 +1439,14 @@ html, body {
   height: 100%;
 }
 .src-box {
-  color: var(--muted);
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  min-height: 36px;
 }
 .dst-box {
   color: var(--text);
@@ -1385,6 +1454,37 @@ html, body {
 }
 .dst-box.loading { color: var(--muted); font-style: italic; }
 .dst-box.error { color: var(--danger); }
+.more-menu, .ctx-menu {
+  position: fixed;
+  min-width: 170px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0,0,0,0.22);
+  padding: 4px;
+  z-index: 90;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.more-menu.open, .ctx-menu.open { display: flex; }
+.menu-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.menu-item:hover { background: var(--hover); }
+.menu-check { color: var(--accent); font-weight: 700; }
 .box-speak-btn {
   position: absolute;
   top: 5px;
@@ -1456,11 +1556,14 @@ html, body {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         <span id="lblWeb">Web</span>
       </button>
+      <button type="button" class="icon-btn" id="btnMore" title="Options">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
       <button type="button" class="icon-btn" id="btnClose">&times;</button>
     </div>
   </div>
   <div class="box-wrap src-wrap">
-    <div class="box src-box" id="srcBox"></div>
+    <textarea class="box src-box" id="srcBox" rows="1" spellcheck="false"></textarea>
     <button type="button" class="box-speak-btn" id="btnSpeakSrc" title="Listen">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
     </button>
@@ -1472,6 +1575,11 @@ html, body {
     </button>
   </div>
 </div>
+<div class="more-menu" id="moreMenu">
+  <button type="button" class="menu-item" id="miAutoSave"><span id="lblAutoSave">Auto-save target</span><span class="menu-check" id="chkAutoSave">✓</span></button>
+  <button type="button" class="menu-item" id="miSaveNow"><span id="lblSaveNow">Save current target</span></button>
+</div>
+<div class="ctx-menu" id="ctxMenu"></div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const dragHdr = document.getElementById("dragHdr");
@@ -1486,9 +1594,17 @@ const btnCopy = document.getElementById("btnCopy");
 const lblCopy = document.getElementById("lblCopy");
 const btnWeb = document.getElementById("btnWeb");
 const lblWeb = document.getElementById("lblWeb");
+const btnMore = document.getElementById("btnMore");
 const btnClose = document.getElementById("btnClose");
 const srcBox = document.getElementById("srcBox");
 const dstBox = document.getElementById("dstBox");
+const moreMenu = document.getElementById("moreMenu");
+const miAutoSave = document.getElementById("miAutoSave");
+const lblAutoSave = document.getElementById("lblAutoSave");
+const chkAutoSave = document.getElementById("chkAutoSave");
+const miSaveNow = document.getElementById("miSaveNow");
+const lblSaveNow = document.getElementById("lblSaveNow");
+const ctxMenu = document.getElementById("ctxMenu");
 
 let curSource = "";
 let curTranslated = "";
@@ -1496,8 +1612,116 @@ let curSrcLang = "auto";
 let curDetectedSl = "en";
 let curTargetLang = "vi";
 let copiedLabel = "Copied";
+let savedToastLabel = "Saved";
+let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all" };
 let curAudio = null;
 let speakingRole = "";
+let retransTimer = null;
+let pendingPasteEl = null;
+
+function closeMenus() {
+  moreMenu.classList.remove("open");
+  ctxMenu.classList.remove("open");
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#moreMenu") && !e.target.closest("#btnMore")) moreMenu.classList.remove("open");
+  if (!e.target.closest("#ctxMenu")) ctxMenu.classList.remove("open");
+});
+
+btnMore.addEventListener("click", (e) => {
+  e.stopPropagation();
+  ctxMenu.classList.remove("open");
+  const r = btnMore.getBoundingClientRect();
+  moreMenu.style.top = (r.bottom + 4) + "px";
+  moreMenu.style.right = Math.max(6, window.innerWidth - r.right) + "px";
+  moreMenu.classList.toggle("open");
+});
+miAutoSave.addEventListener("click", () => {
+  closeMenus();
+  post({ action: "toggleAutoSaveLang" });
+});
+miSaveNow.addEventListener("click", () => {
+  closeMenus();
+  post({ action: "saveDefaultLang" });
+  lblCopy.textContent = savedToastLabel;
+  setTimeout(() => { lblCopy.textContent = ""; }, 1200);
+});
+
+function resizeSrcBox() {
+  srcBox.style.height = "auto";
+  srcBox.style.height = Math.min(110, Math.max(36, srcBox.scrollHeight)) + "px";
+}
+
+function fitPopupHeight() {
+  resizeSrcBox();
+  const srcH = srcBox.parentElement.offsetHeight || 48;
+  const dstH = Math.max(44, dstBox.scrollHeight + 4);
+  const desired = Math.max(145, Math.min(420, 44 + srcH + dstH + 22));
+  post({ action: "autoHeight", height: desired });
+}
+
+srcBox.addEventListener("input", () => {
+  curSource = srcBox.value;
+  resizeSrcBox();
+  clearTimeout(retransTimer);
+  retransTimer = setTimeout(() => {
+    if (srcBox.value.trim()) post({ action: "retranslate", textEnc: encodeURIComponent(srcBox.value) });
+  }, 450);
+});
+srcBox.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    clearTimeout(retransTimer);
+    if (srcBox.value.trim()) post({ action: "retranslate", textEnc: encodeURIComponent(srcBox.value) });
+  }
+});
+
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  moreMenu.classList.remove("open");
+  const isSrc = (e.target === srcBox);
+  const isDst = (e.target === dstBox || dstBox.contains(e.target));
+  if (!isSrc && !isDst) { ctxMenu.classList.remove("open"); return; }
+
+  ctxMenu.innerHTML = "";
+  const addItem = (label, fn, disabled) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "menu-item";
+    b.textContent = label;
+    if (disabled) { b.style.opacity = "0.45"; b.disabled = true; }
+    else b.addEventListener("click", () => { closeMenus(); fn(); });
+    ctxMenu.appendChild(b);
+  };
+
+  if (isSrc) {
+    const s = srcBox.selectionStart ?? 0, end = srcBox.selectionEnd ?? 0;
+    const hasSel = end > s;
+    addItem(ctxLabels.cut, () => {
+      post({ action: "copyTrans", text: srcBox.value.slice(s, end) });
+      srcBox.setRangeText("", s, end, "start");
+      srcBox.dispatchEvent(new Event("input"));
+    }, !hasSel);
+    addItem(ctxLabels.copy, () => {
+      post({ action: "copyTrans", text: hasSel ? srcBox.value.slice(s, end) : srcBox.value });
+    }, !srcBox.value);
+    addItem(ctxLabels.paste, () => {
+      pendingPasteEl = srcBox;
+      post({ action: "requestPaste" });
+    }, false);
+    addItem(ctxLabels.selectAll, () => { srcBox.focus(); srcBox.select(); }, !srcBox.value);
+  } else {
+    const selTxt = window.getSelection()?.toString() || "";
+    addItem(ctxLabels.copy, () => {
+      post({ action: "copyTrans", text: selTxt || curTranslated });
+    }, !selTxt && !curTranslated);
+  }
+
+  ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 175) + "px";
+  ctxMenu.style.top = Math.min(e.clientY, window.innerHeight - 130) + "px";
+  ctxMenu.classList.add("open");
+});
 
 dragHdr.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button") && !e.target.closest("select")) {
@@ -1613,6 +1837,15 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
   if (msg.type === "stopAudio") { stopSpeak(); return; }
+  if (msg.type === "pasteText" && pendingPasteEl) {
+    const el = pendingPasteEl;
+    pendingPasteEl = null;
+    const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
+    el.focus();
+    el.setRangeText(msg.text || "", s, end, "end");
+    el.dispatchEvent(new Event("input"));
+    return;
+  }
   if (msg.type !== "trans") return;
   stopSpeak();
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
@@ -1625,15 +1858,28 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   btnPin.classList.toggle("active", !!msg.pinned);
   btnPin.title = msg.pinTip || "Pin";
   btnSwap.title = msg.swapTip || "Swap";
+  btnMore.title = msg.moreTip || "Options";
+  lblAutoSave.textContent = msg.autoSaveLabel || "Auto-save target";
+  chkAutoSave.style.visibility = msg.autoSaveLang ? "visible" : "hidden";
+  lblSaveNow.textContent = msg.saveNowLabel || "Save current target";
+  savedToastLabel = msg.savedToastLabel || "Saved";
   lblWeb.textContent = msg.openWebLabel || "Web";
   copiedLabel = msg.copiedLabel || "Copied";
+  ctxLabels = {
+    cut: msg.ctxCut || "Cut",
+    copy: msg.ctxCopy || "Copy",
+    paste: msg.ctxPaste || "Paste",
+    selectAll: msg.ctxSelectAll || "Select all"
+  };
   btnSpeakSrc.title = msg.speakSrcLabel || "Listen original";
   btnSpeakDst.title = msg.speakDstLabel || "Listen translation";
   curSource = msg.source || "";
-  srcBox.textContent = curSource;
+  if (!msg.skipSrc && srcBox.value !== curSource)
+    srcBox.value = curSource;
   dstBox.textContent = msg.translated || "";
   dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
   curTranslated = (!msg.loading && !msg.error) ? (msg.translated || "") : "";
+  requestAnimationFrame(fitPopupHeight);
 });
 
 post({ action: "ready" });
@@ -1831,8 +2077,9 @@ ToggleStickyNote() {
 ShowStickyNote(noActivate := false) {
     global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
     global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
-    global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark
+    global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark, SN_UserResized
 
+    SN_UserResized := false
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     SN_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
@@ -1974,7 +2221,7 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen
+    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_UserResized, SN_AutoSizing
 
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
@@ -1992,14 +2239,13 @@ OnStickyNoteWebMessage(jsonStr) {
             ToggleStickyNoteView()
         case "toggleTrash":
             ToggleStickyNoteTrash()
-        case "copyAll":
-            CopyAllStickyNotes()
         case "toggleCollapse":
             ToggleStickyNoteCollapse()
         case "closeWindow":
             HideStickyNote()
         case "saveData":
-            dj := SN_ExtractRawJsonStr(jsonStr, "dataJson")
+            enc := SN_ExtractRawJsonStr(jsonStr, "dataEnc")
+            dj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "dataJson")
             dj := Trim(dj, " `t`r`n")
             if (SubStr(dj, 1, 1) = "{")
                 SaveStickyNoteDataJson(SN_SanitizeJsonRaw(dj))
@@ -2009,6 +2255,26 @@ OnStickyNoteWebMessage(jsonStr) {
             txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
                 A_Clipboard := txt
+        case "requestPaste":
+            if (IsObject(SN_WV)) {
+                clipTxt := ""
+                try clipTxt := A_Clipboard
+                try SN_WV.PostWebMessageAsJson('{"type":"pasteText","text":"' . EscapeJsonStr(clipTxt) . '"}')
+            }
+        case "autoHeight":
+            if (SN_Collapsed || SN_UserResized || !SN_Hwnd)
+                return
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 180), 115, 480)
+            rc := Buffer(16, 0)
+            if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+                cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
+                ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
+                if (Abs(ch - targetH) > 4) {
+                    SN_AutoSizing := true
+                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
+                    SN_AutoSizing := false
+                }
+            }
         case "openUrl":
             u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (u != "")
@@ -2029,17 +2295,22 @@ PushStickyNoteState() {
         . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
         . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
+        . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
         . ',"viewTip":"' . EscapeJsonStr(L("SN_ViewTip")) . '"'
         . ',"trashTip":"' . EscapeJsonStr(L("SN_TrashTip")) . '"'
-        . ',"copyTip":"' . EscapeJsonStr(L("SN_CopyTip")) . '"'
         . ',"collapseTip":"' . EscapeJsonStr(L("SN_CollapseTip")) . '"'
         . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
         . ',"placeholder":"' . EscapeJsonStr(L("SN_Placeholder")) . '"'
         . ',"searchPlaceholder":"' . EscapeJsonStr(L("SN_SearchPlaceholder")) . '"'
         . ',"cardCopy":"' . EscapeJsonStr(L("SN_CardCopy")) . '"'
         . ',"cardDelete":"' . EscapeJsonStr(L("SN_CardDelete")) . '"'
+        . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
+        . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
+        . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
+        . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
+        . ',"ctxEdit":"' . EscapeJsonStr(L("SN_CtxEdit")) . '"'
         . ',"deletedToast":"' . EscapeJsonStr(L("SN_DeletedToast")) . '"'
         . ',"undoLabel":"' . EscapeJsonStr(L("SN_Undo")) . '"'
         . ',"emptySearch":"' . EscapeJsonStr(L("SN_EmptySearch")) . '"'
@@ -2055,12 +2326,14 @@ PushStickyNoteState() {
 }
 
 OnStickyNoteSize(guiObj, minMax, width, height) {
-    global SN_BodyHost, SN_WV, SN_LastWidth, SN_LastExpandedH, SN_Collapsed
+    global SN_BodyHost, SN_WV, SN_LastWidth, SN_LastExpandedH, SN_Collapsed, SN_AutoSizing, SN_UserResized
     if (minMax = -1)
         return
+    if (!SN_AutoSizing && !SN_Collapsed)
+        SN_UserResized := true
     if (width >= 260)
         SN_LastWidth := width
-    if (!SN_Collapsed && height >= 120)
+    if (!SN_Collapsed && height >= 115)
         SN_LastExpandedH := height
     if (IsObject(SN_BodyHost)) {
         SN_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
@@ -2261,7 +2534,7 @@ html, body {
 .search-clear:hover { background: var(--hover); color: var(--text); }
 
 .composer {
-  display: flex;
+  display: none;
   align-items: flex-end;
   gap: 6px;
   background: var(--composer-bg);
@@ -2271,6 +2544,7 @@ html, body {
   flex-shrink: 0;
   transition: border-color 0.15s ease;
 }
+.composer.open { display: flex; }
 .composer:focus-within { border-color: var(--accent); }
 .composer-input {
   flex: 1;
@@ -2365,9 +2639,12 @@ html, body {
   gap: 7px;
 }
 .notes-wrap.card {
-  display: block;
-  column-width: 175px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-auto-rows: 4px;
+  row-gap: 4px;
   column-gap: 8px;
+  align-items: start;
 }
 
 .note-card {
@@ -2380,12 +2657,31 @@ html, body {
   cursor: text;
 }
 .notes-wrap.card .note-card {
-  display: inline-block;
-  width: 100%;
-  break-inside: avoid;
-  margin-bottom: 8px;
-  min-height: 44px;
+  min-height: 40px;
 }
+mark.search-hl {
+  background: rgba(250, 204, 21, 0.48);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+[data-theme="dark"] mark.search-hl {
+  background: rgba(250, 204, 21, 0.30);
+}
+.sn-ctx-menu {
+  position: fixed;
+  min-width: 150px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  padding: 4px;
+  z-index: 95;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.sn-ctx-menu.open { display: flex; }
 .note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
 .note-card.c2 { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.20); }
@@ -2543,6 +2839,9 @@ html, body {
   <div class="sn-header" id="snHeader">
     <span class="sn-title" id="snTitle">Notes</span>
     <div class="sn-hdr-actions">
+      <button type="button" class="sn-hdr-btn" id="hdrAddBtn" title="New note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
       <button type="button" class="sn-hdr-btn" id="hdrSearchBtn" title="Search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
       </button>
@@ -2555,9 +2854,6 @@ html, body {
       <button type="button" class="sn-hdr-btn" id="hdrTrashBtn" title="Trash">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
       </button>
-      <button type="button" class="sn-hdr-btn" id="hdrCopyBtn" title="Copy all">
-        <svg id="hdrCopyIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      </button>
       <button type="button" class="sn-hdr-btn" id="hdrCollapseBtn" title="Collapse">
         <svg id="hdrCollapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
       </button>
@@ -2566,7 +2862,7 @@ html, body {
       </button>
     </div>
   </div>
-  <div class="sn-main">
+  <div class="sn-main" id="snMain">
     <div class="trash-bar" id="trashBar">
       <span id="trashTitle">Trash</span>
       <div class="trash-bar-actions">
@@ -2594,18 +2890,19 @@ html, body {
     </div>
   </div>
 </div>
+<div class="sn-ctx-menu" id="snCtxMenu"></div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const appRoot = document.getElementById("appRoot");
 const snHeader = document.getElementById("snHeader");
 const snTitle = document.getElementById("snTitle");
+const snMain = document.getElementById("snMain");
+const hdrAddBtn = document.getElementById("hdrAddBtn");
 const hdrSearchBtn = document.getElementById("hdrSearchBtn");
 const hdrPinBtn = document.getElementById("hdrPinBtn");
 const hdrViewBtn = document.getElementById("hdrViewBtn");
 const hdrViewIcon = document.getElementById("hdrViewIcon");
 const hdrTrashBtn = document.getElementById("hdrTrashBtn");
-const hdrCopyBtn = document.getElementById("hdrCopyBtn");
-const hdrCopyIcon = document.getElementById("hdrCopyIcon");
 const hdrCollapseBtn = document.getElementById("hdrCollapseBtn");
 const hdrCollapseIcon = document.getElementById("hdrCollapseIcon");
 const hdrCloseBtn = document.getElementById("hdrCloseBtn");
@@ -2624,6 +2921,7 @@ const notesWrap = document.getElementById("notesWrap");
 const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
+const snCtxMenu = document.getElementById("snCtxMenu");
 
 snHeader.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button")) {
@@ -2634,6 +2932,28 @@ snHeader.addEventListener("dblclick", (e) => {
   if (!e.target.closest("button")) {
     post({ action: "toggleCollapse" });
   }
+});
+function openComposer() {
+  if (trashMode) {
+    trashMode = false;
+    post({ action: "closeTrash" });
+    syncModeVisibility();
+    renderNotes();
+  }
+  composerBox.classList.add("open");
+  hdrAddBtn.classList.add("active");
+  resizeTextarea(composerInput);
+  composerInput.focus();
+  fitQuickNoteHeight();
+}
+function closeComposer() {
+  composerBox.classList.remove("open");
+  hdrAddBtn.classList.remove("active");
+  fitQuickNoteHeight();
+}
+hdrAddBtn.addEventListener("click", () => {
+  if (composerBox.classList.contains("open")) closeComposer();
+  else openComposer();
 });
 hdrSearchBtn.addEventListener("click", () => {
   if (trashMode) {
@@ -2649,21 +2969,12 @@ hdrSearchBtn.addEventListener("click", () => {
     hdrSearchBtn.classList.add("active");
     searchInput.focus();
     searchInput.select();
+    fitQuickNoteHeight();
   }
-  hdrSearchBtn.classList.toggle("active", searchBar.classList.contains("open"));
 });
 hdrPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
 hdrViewBtn.addEventListener("click", () => post({ action: "toggleView" }));
 hdrTrashBtn.addEventListener("click", () => post({ action: "toggleTrash" }));
-hdrCopyBtn.addEventListener("click", () => {
-  post({ action: "copyAll" });
-  hdrCopyBtn.classList.add("active");
-  hdrCopyIcon.innerHTML = "<polyline points='20 6 9 17 4 12'/>";
-  setTimeout(() => {
-    hdrCopyBtn.classList.remove("active");
-    hdrCopyIcon.innerHTML = "<rect x='9' y='9' width='13' height='13' rx='2'/><path d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/>";
-  }, 1000);
-});
 hdrCollapseBtn.addEventListener("click", () => post({ action: "toggleCollapse" }));
 hdrCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
 
@@ -2681,6 +2992,8 @@ let labelEmptySearch = "No matching notes";
 let labelTrashEmpty = "Trash is empty";
 let labelTrashRestore = "Restore";
 let labelTrashDeletePerm = "Delete permanently";
+let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", edit: "Edit note" };
+let pendingPasteEl = null;
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
@@ -2695,10 +3008,11 @@ function closeCardMenu() {
     openMenuEl = null;
   }
   notesWrap.querySelectorAll(".card-more-btn.open").forEach(b => b.classList.remove("open"));
+  snCtxMenu.classList.remove("open");
 }
 
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn")) {
+  if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn") && !e.target.closest("#snCtxMenu")) {
     closeCardMenu();
   }
 });
@@ -2730,15 +3044,10 @@ document.addEventListener("keydown", (e) => {
     hdrSearchBtn.classList.add("active");
     searchInput.focus();
     searchInput.select();
+    fitQuickNoteHeight();
   } else if (mod && !e.shiftKey && e.key.toLowerCase() === "n") {
     e.preventDefault();
-    if (trashMode) {
-      trashMode = false;
-      post({ action: "closeTrash" });
-      syncModeVisibility();
-      renderNotes();
-    }
-    composerInput.focus();
+    openComposer();
   } else if (mod && e.shiftKey && e.key.toLowerCase() === "c") {
     const ae = document.activeElement;
     if (ae && ae.tagName === "TEXTAREA") {
@@ -2749,14 +3058,19 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     e.stopPropagation();
     closeSearch();
+  } else if (e.key === "Escape" && composerBox.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeComposer();
   }
 });
 
 function syncModeVisibility() {
   trashBar.classList.toggle("open", trashMode);
   hdrTrashBtn.classList.toggle("danger-active", trashMode);
-  composerBox.style.display = trashMode ? "none" : "flex";
   if (trashMode) {
+    composerBox.classList.remove("open");
+    hdrAddBtn.classList.remove("active");
     searchBar.classList.remove("open");
     hdrSearchBtn.classList.remove("active");
   }
@@ -2784,6 +3098,7 @@ function closeSearch() {
     searchQuery = "";
     renderNotes();
   }
+  fitQuickNoteHeight();
 }
 
 searchInput.addEventListener("input", () => {
@@ -2797,7 +3112,10 @@ function resizeTextarea(ta) {
   ta.style.height = ta.scrollHeight + "px";
 }
 
-composerInput.addEventListener("input", () => resizeTextarea(composerInput));
+composerInput.addEventListener("input", () => {
+  resizeTextarea(composerInput);
+  fitQuickNoteHeight();
+});
 composerInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
@@ -2813,6 +3131,7 @@ function submitComposer() {
   notes.unshift({ id: "n" + Date.now(), text: val, color: nextColor });
   composerInput.value = "";
   resizeTextarea(composerInput);
+  closeComposer();
   saveNow();
   renderNotes();
   notesScroll.scrollTop = 0;
@@ -2826,7 +3145,7 @@ function saveNow() {
   trash = cleanTrash;
   const jsonStr = JSON.stringify({ notes: cleanNotes, trash: cleanTrash });
   lastSerialized = jsonStr;
-  post({ action: "saveData", dataJson: jsonStr });
+  post({ action: "saveData", dataEnc: encodeURIComponent(jsonStr) });
 }
 
 function scheduleSave() {
@@ -2859,17 +3178,41 @@ undoBtn.addEventListener("click", () => {
   renderNotes();
 });
 
+function appendHighlightedText(parent, text) {
+  if (!searchQuery) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  const lower = text.toLowerCase();
+  const qLen = searchQuery.length;
+  let pos = 0;
+  let idx;
+  while ((idx = lower.indexOf(searchQuery, pos)) !== -1) {
+    if (idx > pos) {
+      parent.appendChild(document.createTextNode(text.slice(pos, idx)));
+    }
+    const mark = document.createElement("mark");
+    mark.className = "search-hl";
+    mark.textContent = text.slice(idx, idx + qLen);
+    parent.appendChild(mark);
+    pos = idx + qLen;
+  }
+  if (pos < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(pos)));
+  }
+}
+
 function appendTextWithLinks(parent, text) {
   const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
   let lastIdx = 0;
   let m;
   while ((m = urlRe.exec(text)) !== null) {
     if (m.index > lastIdx) {
-      parent.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
+      appendHighlightedText(parent, text.slice(lastIdx, m.index));
     }
     const a = document.createElement("a");
     a.className = "note-link";
-    a.textContent = m[1];
+    appendHighlightedText(a, m[1]);
     a.href = "#";
     a.addEventListener("click", (e) => {
       e.preventDefault();
@@ -2880,7 +3223,7 @@ function appendTextWithLinks(parent, text) {
     lastIdx = urlRe.lastIndex;
   }
   if (lastIdx < text.length) {
-    parent.appendChild(document.createTextNode(text.slice(lastIdx)));
+    appendHighlightedText(parent, text.slice(lastIdx));
   }
 }
 
@@ -3009,6 +3352,21 @@ function createNoteCardElement(note, origIdx) {
     });
   };
 
+  const deleteNoteObj = () => {
+    const curIdx = notes.indexOf(note);
+    if (curIdx === -1) return;
+    const removed = notes.splice(curIdx, 1)[0];
+    trash.unshift(removed);
+    if (trash.length > 50) trash.length = 50;
+    saveNow();
+    renderNotes();
+    showUndoToast(removed, curIdx);
+  };
+
+  card._enterEdit = enterEdit;
+  card._copyNote = () => post({ action: "copyItem", text: note.text || "" });
+  card._deleteNote = deleteNoteObj;
+
   card.addEventListener("click", (e) => {
     if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
       return;
@@ -3046,14 +3404,7 @@ function createNoteCardElement(note, origIdx) {
     itemDel.querySelector("span").textContent = labelDelete;
     itemDel.addEventListener("click", () => {
       closeCardMenu();
-      const curIdx = notes.indexOf(note);
-      if (curIdx === -1) return;
-      const removed = notes.splice(curIdx, 1)[0];
-      trash.unshift(removed);
-      if (trash.length > 50) trash.length = 50;
-      saveNow();
-      renderNotes();
-      showUndoToast(removed, curIdx);
+      deleteNoteObj();
     });
 
     menu.appendChild(itemCopy);
@@ -3067,6 +3418,86 @@ function createNoteCardElement(note, origIdx) {
   return card;
 }
 
+function layoutCardMasonry() {
+  if (trashMode || viewMode !== "card") return;
+  notesWrap.querySelectorAll(".note-card").forEach(card => {
+    card.style.gridRowEnd = "auto";
+    const h = card.getBoundingClientRect().height;
+    card.style.gridRowEnd = "span " + Math.max(1, Math.ceil((h + 4) / 8));
+  });
+}
+
+function fitQuickNoteHeight() {
+  if (appRoot.classList.contains("collapsed")) return;
+  requestAnimationFrame(() => {
+    layoutCardMasonry();
+    let extraH = 0;
+    if (trashBar.classList.contains("open")) extraH += trashBar.offsetHeight + 7;
+    if (searchBar.classList.contains("open")) extraH += searchBar.offsetHeight + 7;
+    if (composerBox.classList.contains("open")) extraH += composerBox.offsetHeight + 7;
+    const contentH = notesWrap.scrollHeight;
+    const desired = Math.max(120, Math.min(480, 36 + 18 + extraH + contentH + 10));
+    post({ action: "autoHeight", height: desired });
+  });
+}
+
+window.addEventListener("resize", () => {
+  requestAnimationFrame(layoutCardMasonry);
+});
+
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  closeCardMenu();
+
+  const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : null;
+  const targetCard = e.target.closest(".note-card");
+  snCtxMenu.innerHTML = "";
+
+  const addCtxItem = (label, fn, danger, disabled) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "card-menu-item" + (danger ? " danger" : "");
+    b.textContent = label;
+    if (disabled) { b.style.opacity = "0.45"; b.disabled = true; }
+    else b.addEventListener("click", () => { closeCardMenu(); fn(); });
+    snCtxMenu.appendChild(b);
+  };
+
+  if (targetInput) {
+    const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
+    const hasSel = end > s;
+    addCtxItem(ctxLabels.cut, () => {
+      post({ action: "copyItem", text: targetInput.value.slice(s, end) });
+      targetInput.setRangeText("", s, end, "start");
+      targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }, false, !hasSel);
+    addCtxItem(ctxLabels.copy, () => {
+      post({ action: "copyItem", text: hasSel ? targetInput.value.slice(s, end) : targetInput.value });
+    }, false, !targetInput.value);
+    addCtxItem(ctxLabels.paste, () => {
+      pendingPasteEl = targetInput;
+      post({ action: "requestPaste" });
+    }, false, false);
+    addCtxItem(ctxLabels.selectAll, () => { targetInput.focus(); targetInput.select(); }, false, !targetInput.value);
+  } else if (targetCard && !trashMode) {
+    const selTxt = window.getSelection()?.toString() || "";
+    if (selTxt) {
+      addCtxItem(ctxLabels.copy, () => post({ action: "copyItem", text: selTxt }), false, false);
+    }
+    addCtxItem(ctxLabels.edit, () => targetCard._enterEdit && targetCard._enterEdit(), false, false);
+    addCtxItem(labelCopy, () => targetCard._copyNote && targetCard._copyNote(), false, false);
+    addCtxItem(labelDelete, () => targetCard._deleteNote && targetCard._deleteNote(), true, false);
+  } else {
+    const selTxt = window.getSelection()?.toString() || "";
+    if (!selTxt) return;
+    addCtxItem(ctxLabels.copy, () => post({ action: "copyItem", text: selTxt }), false, false);
+  }
+
+  snCtxMenu.style.left = Math.min(e.clientX, window.innerWidth - 160) + "px";
+  snCtxMenu.style.top = Math.min(e.clientY, window.innerHeight - 150) + "px";
+  snCtxMenu.classList.add("open");
+});
+
 function renderNextBatch() {
   if (renderedCount >= currentFiltered.length) return;
   const end = Math.min(renderedCount + BATCH_SIZE, currentFiltered.length);
@@ -3077,6 +3508,7 @@ function renderNextBatch() {
   }
   notesWrap.appendChild(frag);
   renderedCount = end;
+  layoutCardMasonry();
 }
 
 notesScroll.addEventListener("scroll", () => {
@@ -3117,12 +3549,23 @@ function renderNotes() {
     return;
   }
   renderNextBatch();
+  fitQuickNoteHeight();
 }
 
 window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
-  if (!msg || msg.type !== "state") return;
+  if (!msg) return;
+  if (msg.type === "pasteText" && pendingPasteEl) {
+    const el = pendingPasteEl;
+    pendingPasteEl = null;
+    const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
+    el.focus();
+    el.setRangeText(msg.text || "", s, end, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (msg.type !== "state") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   snTitle.textContent = msg.title || "Notes";
   appRoot.classList.toggle("collapsed", !!msg.collapsed);
@@ -3135,17 +3578,24 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   hdrViewIcon.innerHTML = (viewMode === "card")
     ? "<line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/>"
     : "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";
+  hdrAddBtn.title = msg.addTip || "New note (Ctrl+N)";
   hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
   hdrPinBtn.title = msg.pinTip || "Pin on top";
   hdrViewBtn.title = msg.viewTip || "Switch view";
   hdrTrashBtn.title = msg.trashTip || "Trash";
-  hdrCopyBtn.title = msg.copyTip || "Copy all";
   hdrCollapseBtn.title = msg.collapseTip || "Collapse / Expand";
   hdrCloseBtn.title = msg.closeTip || "Close";
   composerInput.placeholder = msg.placeholder || "";
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
+  ctxLabels = {
+    cut: msg.ctxCut || "Cut",
+    copy: msg.ctxCopy || "Copy",
+    paste: msg.ctxPaste || "Paste",
+    selectAll: msg.ctxSelectAll || "Select all",
+    edit: msg.ctxEdit || "Edit note"
+  };
   labelDeletedToast = msg.deletedToast || "Moved to Trash";
   labelUndo = msg.undoLabel || "Undo";
   labelEmptySearch = msg.emptySearch || "No matching notes";
