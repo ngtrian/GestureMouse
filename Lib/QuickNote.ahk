@@ -19,9 +19,7 @@ GetStickyNoteImagesDir() {
     return dir
 }
 
-SN_SaveImageFromDataUrl(fileName, dataUrl) {
-    if (!RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
-        return false
+SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen) {
     commaPos := InStr(dataUrl, ",")
     b64 := commaPos ? SubStr(dataUrl, commaPos + 1) : dataUrl
     if (b64 = "")
@@ -30,7 +28,13 @@ SN_SaveImageFromDataUrl(fileName, dataUrl) {
     if (!DllCall("Crypt32\CryptStringToBinaryW", "WStr", b64, "UInt", 0, "UInt", 1, "Ptr", 0, "UInt*", &byteLen, "Ptr", 0, "Ptr", 0) || byteLen <= 0)
         return false
     buf := Buffer(byteLen, 0)
-    if (!DllCall("Crypt32\CryptStringToBinaryW", "WStr", b64, "UInt", 0, "UInt", 1, "Ptr", buf.Ptr, "UInt*", &byteLen, "Ptr", 0, "Ptr", 0))
+    return !!DllCall("Crypt32\CryptStringToBinaryW", "WStr", b64, "UInt", 0, "UInt", 1, "Ptr", buf.Ptr, "UInt*", &byteLen, "Ptr", 0, "Ptr", 0)
+}
+
+SN_SaveImageFromDataUrl(fileName, dataUrl) {
+    if (!RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
+        return false
+    if (!SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen))
         return false
     outPath := GetStickyNoteImagesDir() . "\" . fileName
     try {
@@ -40,6 +44,43 @@ SN_SaveImageFromDataUrl(fileName, dataUrl) {
         return true
     }
     return false
+}
+
+SN_CopyImageFromDataUrl(dataUrl) {
+    static gdipToken := 0
+    if (!SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen))
+        return false
+    if (!gdipToken) {
+        si := Buffer(24, 0)
+        NumPut("UInt", 1, si, 0)
+        if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
+            return false
+    }
+    pStream := DllCall("Shlwapi\SHCreateMemStream", "Ptr", buf.Ptr, "UInt", byteLen, "Ptr")
+    if (!pStream)
+        return false
+    pBitmap := 0
+    hr := DllCall("gdiplus\GdipCreateBitmapFromStream", "Ptr", pStream, "Ptr*", &pBitmap, "Int")
+    ObjRelease(pStream)
+    if (hr != 0 || !pBitmap)
+        return false
+    hBitmap := 0
+    hr2 := DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0xFFFFFFFF, "Int")
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    if (hr2 != 0 || !hBitmap)
+        return false
+    if (!DllCall("OpenClipboard", "Ptr", 0)) {
+        DllCall("DeleteObject", "Ptr", hBitmap)
+        return false
+    }
+    DllCall("EmptyClipboard")
+    ok := DllCall("SetClipboardData", "UInt", 2, "Ptr", hBitmap, "Ptr") ; CF_BITMAP = 2
+    DllCall("CloseClipboard")
+    if (!ok) {
+        DllCall("DeleteObject", "Ptr", hBitmap)
+        return false
+    }
+    return true
 }
 
 SN_GcStickyNoteImages(keepStr) {
@@ -681,6 +722,10 @@ OnStickyNoteWebMessage(jsonStr) {
             txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
                 A_Clipboard := txt
+        case "copyImage":
+            du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
+            if (du != "")
+                SN_CopyImageFromDataUrl(du)
         case "requestPaste":
             PostWebCtxPaste(SN_WV)
         case "showCtxMenu":
@@ -688,7 +733,8 @@ OnStickyNoteWebMessage(jsonStr) {
             hasSel := JsonGetBool(jsonStr, "hasSel")
             hasVal := JsonGetBool(jsonStr, "hasVal")
             isPinned := JsonGetBool(jsonStr, "isPinned")
-            ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true, isPinned)
+            hasImg := JsonGetBool(jsonStr, "hasImg")
+            ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true, isPinned, hasImg)
         case "autoHeight":
             ; Giữ nguyên kích thước mặc định/đã nhớ (640x700) của QuickNote
             return
@@ -748,6 +794,7 @@ PushStickyNoteState() {
         . ',"trashClearAll":"' . EscapeJsonStr(L("SN_TrashClearAll")) . '"'
         . ',"trashBack":"' . EscapeJsonStr(L("SN_TrashBack")) . '"'
         . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
+        . ',"copyImgTip":"' . EscapeJsonStr(L("SN_CtxCopyImg")) . '"'
         . ',"ctxInsertImg":"' . EscapeJsonStr(L("SN_CtxInsertImg")) . '"'
         . ',"data":' . dataJson
         . '}'
@@ -1494,10 +1541,15 @@ mark.search-hl {
   box-shadow: 0 12px 36px rgba(0,0,0,0.45);
   object-fit: contain;
 }
-.sn-lightbox-close {
+.sn-lightbox-actions {
   position: absolute;
   top: 10px;
   right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sn-lightbox-btn {
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -1510,8 +1562,15 @@ mark.search-hl {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease;
 }
-.sn-lightbox-close:hover { background: rgba(255,255,255,0.28); }
+.sn-lightbox-btn:hover { background: rgba(255,255,255,0.28); }
+.sn-lightbox-btn svg { width: 14px; height: 14px; }
+.sn-lightbox-btn.copied {
+  background: rgba(34, 197, 94, 0.85);
+  color: #fff;
+}
 </style>
 </head>
 <body>
@@ -1599,7 +1658,10 @@ mark.search-hl {
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
     <div class="sn-lightbox" id="snLightbox">
-      <button type="button" class="sn-lightbox-close" id="snLightboxClose">&times;</button>
+      <div class="sn-lightbox-actions">
+        <button type="button" class="sn-lightbox-btn" id="snLightboxCopyBtn" title="Copy image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        <button type="button" class="sn-lightbox-btn" id="snLightboxClose">&times;</button>
+      </div>
       <img id="snLightboxImg" alt="" />
     </div>
   </div>
@@ -1634,6 +1696,7 @@ const composerImgInput = document.getElementById("composerImgInput");
 const composerAddBtn = document.getElementById("composerAddBtn");
 const snLightbox = document.getElementById("snLightbox");
 const snLightboxImg = document.getElementById("snLightboxImg");
+const snLightboxCopyBtn = document.getElementById("snLightboxCopyBtn");
 const snLightboxClose = document.getElementById("snLightboxClose");
 
 const pendingImgUrls = Object.create(null);
@@ -1641,6 +1704,10 @@ let composerImages = [];
 let pickingImageForEdit = false;
 let activeImageAddCb = null;
 let activeImageEditor = null;
+let pendingCtxImg = null;
+let lightboxCopyTimer = 0;
+const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const CHECK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
 function getNoteImgSrc(fileName) {
   return pendingImgUrls[fileName] || ("https://sn-images.local/" + encodeURIComponent(fileName));
@@ -1648,8 +1715,35 @@ function getNoteImgSrc(fileName) {
 function hasNoteContent(n) {
   return !!n && (((n.text || "").trim() !== "") || (Array.isArray(n.images) && n.images.length > 0));
 }
+function copyImageElementToClipboard(imgEl) {
+  if (!imgEl || !imgEl.naturalWidth) return false;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = imgEl.naturalWidth;
+    canvas.height = imgEl.naturalHeight;
+    canvas.getContext("2d").drawImage(imgEl, 0, 0);
+    const dataUrl = canvas.toDataURL("image/png");
+    post({ action: "copyImage", dataUrl });
+    return true;
+  } catch {
+    return false;
+  }
+}
+function copyLightboxImage() {
+  if (!copyImageElementToClipboard(snLightboxImg)) return;
+  snLightboxCopyBtn.classList.add("copied");
+  snLightboxCopyBtn.innerHTML = CHECK_ICON_SVG;
+  clearTimeout(lightboxCopyTimer);
+  lightboxCopyTimer = setTimeout(() => {
+    snLightboxCopyBtn.classList.remove("copied");
+    snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  }, 1200);
+}
 function openLightbox(src) {
   if (!src) return;
+  snLightboxCopyBtn.classList.remove("copied");
+  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  snLightboxImg.crossOrigin = "anonymous";
   snLightboxImg.src = src;
   snLightbox.classList.add("open");
 }
@@ -1657,6 +1751,10 @@ function closeLightbox() {
   snLightbox.classList.remove("open");
   snLightboxImg.src = "";
 }
+snLightboxCopyBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  copyLightboxImage();
+});
 snLightboxClose.addEventListener("click", (e) => {
   e.stopPropagation();
   closeLightbox();
@@ -1743,6 +1841,7 @@ function renderThumbs(container, images, editable, onRemove, maxPerRow) {
       item.className = "thumb-item";
       const img = document.createElement("img");
       img.loading = "lazy";
+      img.crossOrigin = "anonymous";
       img.src = getNoteImgSrc(fn);
       img.alt = "";
       img.addEventListener("click", (e) => {
@@ -2232,6 +2331,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     e.stopPropagation();
     closeLightbox();
+  } else if (mod && !e.shiftKey && k === "c" && snLightbox.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    copyLightboxImage();
   } else if (e.key === "Escape" && snCtxMenu.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
@@ -2809,11 +2912,13 @@ document.addEventListener("contextmenu", (e) => {
   const ceEl = e.target.closest("[contenteditable='true']");
   const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : ceEl;
   const targetCard = e.target.closest(".note-card");
+  const targetImg = e.target.closest(".sn-lightbox img, .note-thumbs img");
 
   if (targetInput) {
     pendingCtxEl = targetInput;
     pendingCtxCard = null;
     pendingCtxSel = "";
+    pendingCtxImg = null;
     if (targetInput.isContentEditable) {
       const selStr = window.getSelection()?.toString() || "";
       const hasVal = (targetInput.innerText || "").trim().length > 0;
@@ -2822,17 +2927,25 @@ document.addEventListener("contextmenu", (e) => {
       const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
       post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: targetInput.value.length > 0 });
     }
+  } else if (targetImg && (snLightbox.classList.contains("open") || trashMode)) {
+    pendingCtxEl = null;
+    pendingCtxCard = null;
+    pendingCtxSel = "";
+    pendingCtxImg = targetImg;
+    post({ action: "showCtxMenu", kind: "image" });
   } else if (targetCard && !trashMode) {
     pendingCtxEl = null;
     pendingCtxCard = targetCard;
     pendingCtxSel = window.getSelection()?.toString() || "";
-    post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true, isPinned: !!targetCard._isPinned });
+    pendingCtxImg = targetImg || null;
+    post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true, isPinned: !!targetCard._isPinned, hasImg: !!targetImg });
   } else {
     const selTxt = window.getSelection()?.toString() || "";
     if (!selTxt) return;
     pendingCtxEl = null;
     pendingCtxCard = null;
     pendingCtxSel = selTxt;
+    pendingCtxImg = null;
     post({ action: "showCtxMenu", kind: "text", hasSel: true, hasVal: true });
   }
 });
@@ -2950,6 +3063,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       }
     } else if (msg.cmd === "copySel" && pendingCtxSel) {
       post({ action: "copyItem", text: pendingCtxSel });
+    } else if (msg.cmd === "copyImg" && pendingCtxImg) {
+      copyImageElementToClipboard(pendingCtxImg);
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
       pendingCtxCard._enterEdit && pendingCtxCard._enterEdit();
     } else if (msg.cmd === "cardPin" && pendingCtxCard) {
@@ -3005,6 +3120,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
   btnTrashBack.textContent = msg.trashBack || "Back";
   composerImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
+  snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
   trashMode = !!msg.trashMode;
   syncModeVisibility();
 
