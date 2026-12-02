@@ -3166,7 +3166,7 @@ function renderLightboxImage() {
   snLightboxImg.src = src;
   const multi = lightboxImages.length > 1;
   snLightbox.classList.toggle("has-multi", multi);
-  snLightboxCounter.textContent = multi ? `${lightboxIndex + 1} / ${lightboxImages.length}` : "";
+  snLightboxCounter.textContent = multi ? ((lightboxIndex + 1) + " / " + lightboxImages.length) : "";
 }
 function openLightbox(imagesOrSrc, indexOrFn) {
   if (Array.isArray(imagesOrSrc)) {
