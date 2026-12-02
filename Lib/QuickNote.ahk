@@ -1771,6 +1771,7 @@ mark.search-hl {
             <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
             <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
             <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+            <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
           </div>
           <button type="button" class="composer-img-btn" id="composerImgBtn" title="Add image">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -1795,6 +1796,7 @@ mark.search-hl {
         <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
         <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
         <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+        <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
         <button type="button" class="fmt-btn" id="ctxFmtImgBtn" title="Add image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
       </div>
       <div class="sn-ctx-sep"></div>
@@ -2004,6 +2006,9 @@ function renderThumbs(container, images, editable, onRemove, maxPerRow) {
       img.dataset.fn = fn;
       img.src = getNoteImgSrc(fn);
       img.alt = "";
+      img.addEventListener("load", () => {
+        requestAnimationFrame(layoutCardMasonry);
+      });
       img.addEventListener("click", (e) => {
         e.stopPropagation();
         openLightbox(img.src, fn);
@@ -2273,7 +2278,11 @@ function plainTextToEditHtml(text) {
 function applyFormat(cmd, editorEl, barEl) {
   if (!editorEl) return;
   editorEl.focus();
-  document.execCommand(cmd, false, null);
+  if (cmd === "insertCheckbox") {
+    document.execCommand("insertText", false, "[ ] ");
+  } else {
+    document.execCommand(cmd, false, null);
+  }
   editorEl.dispatchEvent(new Event("input", { bubbles: true }));
   updateFmtBarState(barEl, editorEl);
 }
@@ -3063,11 +3072,20 @@ function createNoteCardElement(note, origIdx) {
 
 function layoutCardMasonry() {
   if (trashMode || viewMode !== "card") return;
-  notesWrap.querySelectorAll(".note-card").forEach(card => {
-    card.style.gridRowEnd = "auto";
-    const h = card.getBoundingClientRect().height;
-    card.style.gridRowEnd = "span " + Math.max(1, Math.ceil((h + 4) / 8));
+  const cards = Array.from(notesWrap.querySelectorAll(".note-card"));
+  if (cards.length === 0) return;
+  cards.forEach(card => { card.style.gridRowEnd = "auto"; });
+  const spans = cards.map(card => {
+    const h = card.offsetHeight;
+    return "span " + Math.max(1, Math.ceil((h + 8) / 8));
   });
+  cards.forEach((card, i) => { card.style.gridRowEnd = spans[i]; });
+}
+if (typeof ResizeObserver !== "undefined") {
+  const masonryRo = new ResizeObserver(() => {
+    requestAnimationFrame(layoutCardMasonry);
+  });
+  masonryRo.observe(notesWrap);
 }
 
 let lastLayoutCols = 0;
