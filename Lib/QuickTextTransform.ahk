@@ -27,9 +27,12 @@ global TR_WV := ""
 global TR_WebReady := false
 global TR_IsVisible := false
 global TR_SourceText := ""
+global TR_SourceLang := "auto"
+global TR_DetectedLang := ""
 global TR_TargetLang := "vi"
-global TR_LastW := 380
-global TR_LastH := 245
+global TR_Pinned := false
+global TR_LastW := 410
+global TR_LastH := 255
 global TR_IsDark := false
 
 global SN_Gui := ""
@@ -50,16 +53,17 @@ global SN_IsDark := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
-    global QuickTextButtons, TR_TargetLang, TR_LastW, TR_LastH
+    global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
     StickyNoteHotkey := "^!n"
     QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
+    TR_SourceLang := "auto"
     TR_TargetLang := "vi"
-    TR_LastW := 380
-    TR_LastH := 245
+    TR_LastW := 410
+    TR_LastH := 255
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try {
@@ -75,13 +79,18 @@ InitQuickTextTransform() {
             QuickTextButtons := vBtns
     }
     try {
+        vSl := RegRead(regKey, "QT_TransSourceLang")
+        if (vSl != "")
+            TR_SourceLang := vSl
+    }
+    try {
         vTl := RegRead(regKey, "QT_TransTargetLang")
         if (vTl != "")
             TR_TargetLang := vTl
     }
     try {
         vTw := Integer(RegRead(regKey, "TR_W"))
-        if (vTw >= 300)
+        if (vTw >= 320)
             TR_LastW := vTw
     }
     try {
@@ -116,8 +125,9 @@ InitQuickTextTransform() {
 }
 
 SaveTranslatePrefs() {
-    global TR_TargetLang, TR_LastW, TR_LastH
+    global TR_SourceLang, TR_TargetLang, TR_LastW, TR_LastH
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
+    try RegWrite(TR_SourceLang, "REG_SZ", regKey, "QT_TransSourceLang")
     try RegWrite(TR_TargetLang, "REG_SZ", regKey, "QT_TransTargetLang")
     try RegWrite(TR_LastW, "REG_DWORD", regKey, "TR_W")
     try RegWrite(TR_LastH, "REG_DWORD", regKey, "TR_H")
@@ -969,19 +979,34 @@ OnTranslateWebReady(wv) {
 }
 
 OnTranslateWebMessage(jsonStr) {
-    global TR_WebReady, TR_TargetLang, TR_SourceText, TR_Hwnd
+    global TR_WebReady, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_SourceText, TR_Hwnd, TR_Pinned
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             TR_WebReady := true
             RunQuickTranslateAndPush()
         case "setLang":
+            sl := SN_ExtractRawJsonStr(jsonStr, "sl")
             tl := SN_ExtractRawJsonStr(jsonStr, "tl")
-            if (tl != "") {
+            if (sl != "")
+                TR_SourceLang := sl
+            if (tl != "")
                 TR_TargetLang := tl
-                SaveTranslatePrefs()
-                RunQuickTranslateAndPush()
-            }
+            SaveTranslatePrefs()
+            RunQuickTranslateAndPush()
+        case "swapLang":
+            curSrc := (TR_SourceLang = "auto") ? (TR_DetectedLang != "" ? TR_DetectedLang : "en") : TR_SourceLang
+            oldTarget := TR_TargetLang
+            TR_SourceLang := oldTarget
+            TR_TargetLang := curSrc
+            curDstText := SN_ExtractRawJsonStr(jsonStr, "dstText")
+            if (curDstText != "")
+                TR_SourceText := curDstText
+            SaveTranslatePrefs()
+            RunQuickTranslateAndPush()
+        case "togglePin":
+            TR_Pinned := !TR_Pinned
+            RunQuickTranslateAndPush(true)
         case "dragWindow":
             if (TR_Hwnd) {
                 DllCall("ReleaseCapture")
@@ -993,49 +1018,90 @@ OnTranslateWebMessage(jsonStr) {
                 A_Clipboard := txt
         case "openWeb":
             q := QT_UrlEncode(TR_SourceText)
-            try Run("https://translate.google.com/?sl=auto&tl=" . TR_TargetLang . "&text=" . q . "&op=translate")
+            try Run("https://translate.google.com/?sl=" . TR_SourceLang . "&tl=" . TR_TargetLang . "&text=" . q . "&op=translate")
             HideQuickTranslatePopup()
         case "close":
             HideQuickTranslatePopup()
     }
 }
 
-RunQuickTranslateAndPush() {
-    global TR_WV, TR_WebReady, TR_SourceText, TR_TargetLang, TR_IsDark
+RunQuickTranslateAndPush(pinOnly := false) {
+    global TR_WV, TR_WebReady, TR_SourceText, TR_SourceLang, TR_DetectedLang, TR_TargetLang, TR_Pinned, TR_IsDark
+    static lastTranslated := "", lastOk := true
     if (!TR_WebReady || !IsObject(TR_WV))
         return
 
+    if (pinOnly) {
+        pinPayload := '{"type":"trans"'
+            . ',"dark":' . (TR_IsDark ? "true" : "false")
+            . ',"pinned":' . (TR_Pinned ? "true" : "false")
+            . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
+            . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
+            . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
+            . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
+            . ',"translated":"' . EscapeJsonStr(lastOk ? lastTranslated : L("QT_TransError")) . '"'
+            . ',"loading":false'
+            . ',"error":' . (lastOk ? "false" : "true")
+            . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
+            . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
+            . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
+            . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
+            . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
+            . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
+            . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
+            . '}'
+        try TR_WV.PostWebMessageAsJson(pinPayload)
+        return
+    }
+
     loadingPayload := '{"type":"trans"'
         . ',"dark":' . (TR_IsDark ? "true" : "false")
-        . ',"title":"' . EscapeJsonStr(L("QT_TransTitle")) . '"'
+        . ',"pinned":' . (TR_Pinned ? "true" : "false")
+        . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
+        . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
         . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
         . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
         . ',"translated":"' . EscapeJsonStr(L("QT_TransLoading")) . '"'
         . ',"loading":true'
+        . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
+        . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
+        . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
         . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
         . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
-        . ',"speakLabel":"' . EscapeJsonStr(L("QT_TransSpeak")) . '"'
+        . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
+        . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
         . '}'
     try TR_WV.PostWebMessageAsJson(loadingPayload)
 
-    res := FetchGoogleTranslate(TR_SourceText, TR_TargetLang)
+    res := FetchGoogleTranslate(TR_SourceText, TR_SourceLang, TR_TargetLang)
+    if (res.ok && res.detectedSl != "")
+        TR_DetectedLang := res.detectedSl
+    lastTranslated := res.text
+    lastOk := res.ok
+
     resPayload := '{"type":"trans"'
         . ',"dark":' . (TR_IsDark ? "true" : "false")
-        . ',"title":"' . EscapeJsonStr(L("QT_TransTitle")) . '"'
+        . ',"pinned":' . (TR_Pinned ? "true" : "false")
+        . ',"sl":"' . EscapeJsonStr(TR_SourceLang) . '"'
+        . ',"detectedSl":"' . EscapeJsonStr(TR_DetectedLang) . '"'
         . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
         . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
         . ',"translated":"' . EscapeJsonStr(res.ok ? res.text : L("QT_TransError")) . '"'
         . ',"loading":false'
         . ',"error":' . (res.ok ? "false" : "true")
+        . ',"autoLabel":"' . EscapeJsonStr(L("QT_TransAuto")) . '"'
+        . ',"swapTip":"' . EscapeJsonStr(L("QT_TransSwapTip")) . '"'
+        . ',"pinTip":"' . EscapeJsonStr(L("QT_TransPinTip")) . '"'
         . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
         . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
-        . ',"speakLabel":"' . EscapeJsonStr(L("QT_TransSpeak")) . '"'
+        . ',"speakSrcLabel":"' . EscapeJsonStr(L("QT_TransSpeakSrc")) . '"'
+        . ',"speakDstLabel":"' . EscapeJsonStr(L("QT_TransSpeakDst")) . '"'
         . '}'
     try TR_WV.PostWebMessageAsJson(resPayload)
 }
 
-FetchGoogleTranslate(srcText, targetLang) {
-    url := "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" . targetLang . "&dt=t&q=" . QT_UrlEncode(srcText)
+FetchGoogleTranslate(srcText, srcLang, targetLang) {
+    url := "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" . srcLang . "&tl=" . targetLang . "&dt=t&q=" . QT_UrlEncode(srcText)
     try {
         req := ComObject("WinHttp.WinHttpRequest.5.1")
         req.Open("GET", url, false)
@@ -1043,7 +1109,7 @@ FetchGoogleTranslate(srcText, targetLang) {
         req.SetRequestHeader("User-Agent", "Mozilla/5.0")
         req.Send()
         if (req.Status != 200)
-            return { ok: false, text: "" }
+            return { ok: false, text: "", detectedSl: "" }
 
         stream := ComObject("ADODB.Stream")
         stream.Type := 1
@@ -1056,14 +1122,15 @@ FetchGoogleTranslate(srcText, targetLang) {
         stream.Close()
 
         parsed := QT_ParseTranslateResponse(rawJson)
-        if (parsed != "")
-            return { ok: true, text: parsed }
+        if (parsed.text != "")
+            return { ok: true, text: parsed.text, detectedSl: parsed.detectedSl }
     }
-    return { ok: false, text: "" }
+    return { ok: false, text: "", detectedSl: "" }
 }
 
 QT_ParseTranslateResponse(rawJson) {
     out := ""
+    detectedSl := ""
     depth := 0
     inStr := false
     esc := false
@@ -1110,8 +1177,12 @@ QT_ParseTranslateResponse(rawJson) {
                 if (depth = 3)
                     gotFirstInPair := false
             } else if (ch = "]") {
-                if (depth = 2)
+                if (depth = 2) {
+                    rest := SubStr(rawJson, i + 1, 64)
+                    if RegExMatch(rest, ',\s*null\s*,\s*"([^"]+)"', &dm)
+                        detectedSl := dm[1]
                     break
+                }
                 depth -= 1
             } else if (ch = '"') {
                 inStr := true
@@ -1123,15 +1194,17 @@ QT_ParseTranslateResponse(rawJson) {
         }
         i += 1
     }
-    return out
+    return { text: out, detectedSl: detectedSl }
 }
 
 CheckTranslatePopupFocus() {
-    global TR_IsVisible, TR_Hwnd
+    global TR_IsVisible, TR_Hwnd, TR_Pinned
     if (!TR_IsVisible || !TR_Hwnd) {
         SetTimer(CheckTranslatePopupFocus, 0)
         return
     }
+    if (TR_Pinned)
+        return
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (fg != TR_Hwnd && !DllCall("IsChild", "Ptr", TR_Hwnd, "Ptr", fg))
         HideQuickTranslatePopup()
@@ -1218,9 +1291,10 @@ html, body {
 .hdr-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 12px;
   font-weight: 600;
+  min-width: 0;
 }
 .lang-sel {
   border: 1px solid var(--border);
@@ -1229,19 +1303,36 @@ html, body {
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 7px;
   cursor: pointer;
   outline: none;
+  max-width: 112px;
 }
 .lang-sel option {
   background: var(--bg);
   color: var(--text);
 }
+.swap-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.swap-btn:hover { background: var(--hover); color: var(--text); }
+.swap-btn svg { width: 13px; height: 13px; }
 .hdr-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 .icon-btn {
   border: none;
@@ -1260,54 +1351,102 @@ html, body {
 .icon-btn:hover { background: var(--hover); color: var(--text); }
 .icon-btn.active { background: var(--accent-bg); color: var(--accent); }
 .icon-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
-.box {
+.box-wrap {
+  position: relative;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.src-wrap {
+  max-height: 36%;
+  flex-shrink: 0;
+}
+.dst-wrap {
+  flex: 1;
+}
+.box {
+  padding: 8px 30px 8px 10px;
   font-size: 12px;
   line-height: 1.45;
   overflow-y: auto;
   word-break: break-word;
   white-space: pre-wrap;
+  height: 100%;
 }
 .src-box {
-  max-height: 36%;
   color: var(--muted);
-  flex-shrink: 0;
 }
 .dst-box {
-  flex: 1;
-  min-height: 0;
   color: var(--text);
   font-size: 13px;
 }
 .dst-box.loading { color: var(--muted); font-style: italic; }
 .dst-box.error { color: var(--danger); }
+.box-speak-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.box-wrap:hover .box-speak-btn,
+.box-speak-btn.active { opacity: 1; }
+.box-speak-btn:hover { background: var(--hover); color: var(--text); }
+.box-speak-btn.active { background: var(--accent-bg); color: var(--accent); }
+.box-speak-btn svg { width: 13px; height: 13px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hdr" id="dragHdr">
     <div class="hdr-left">
-      <span id="lblTitle">Translate</span>
+      <select class="lang-sel" id="selSrcLang">
+        <option value="auto" id="optAuto">Tự động</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="en">English</option>
+        <option value="zh-CN">中文 (简体)</option>
+        <option value="zh-TW">中文 (繁體)</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="es">Español</option>
+        <option value="th">ไทย</option>
+        <option value="ru">Русский</option>
+      </select>
+      <button type="button" class="swap-btn" id="btnSwap" title="Swap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
       <select class="lang-sel" id="selLang">
-        <option value="vi">→ Tiếng Việt</option>
-        <option value="en">→ English</option>
-        <option value="zh-CN">→ 中文 (简体)</option>
-        <option value="zh-TW">→ 中文 (繁體)</option>
-        <option value="ja">→ 日本語</option>
-        <option value="ko">→ 한국어</option>
-        <option value="fr">→ Français</option>
-        <option value="de">→ Deutsch</option>
-        <option value="es">→ Español</option>
-        <option value="th">→ ไทย</option>
-        <option value="ru">→ Русский</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="en">English</option>
+        <option value="zh-CN">中文 (简体)</option>
+        <option value="zh-TW">中文 (繁體)</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="es">Español</option>
+        <option value="th">ไทย</option>
+        <option value="ru">Русский</option>
       </select>
     </div>
     <div class="hdr-actions">
-      <button type="button" class="icon-btn" id="btnSpeak" title="Listen">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <button type="button" class="icon-btn" id="btnPin" title="Pin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       </button>
       <button type="button" class="icon-btn" id="btnCopy">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -1320,15 +1459,29 @@ html, body {
       <button type="button" class="icon-btn" id="btnClose">&times;</button>
     </div>
   </div>
-  <div class="box src-box" id="srcBox"></div>
-  <div class="box dst-box" id="dstBox"></div>
+  <div class="box-wrap src-wrap">
+    <div class="box src-box" id="srcBox"></div>
+    <button type="button" class="box-speak-btn" id="btnSpeakSrc" title="Listen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
+  </div>
+  <div class="box-wrap dst-wrap">
+    <div class="box dst-box" id="dstBox"></div>
+    <button type="button" class="box-speak-btn" id="btnSpeakDst" title="Listen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
+  </div>
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const dragHdr = document.getElementById("dragHdr");
-const lblTitle = document.getElementById("lblTitle");
+const selSrcLang = document.getElementById("selSrcLang");
+const optAuto = document.getElementById("optAuto");
+const btnSwap = document.getElementById("btnSwap");
 const selLang = document.getElementById("selLang");
-const btnSpeak = document.getElementById("btnSpeak");
+const btnPin = document.getElementById("btnPin");
+const btnSpeakSrc = document.getElementById("btnSpeakSrc");
+const btnSpeakDst = document.getElementById("btnSpeakDst");
 const btnCopy = document.getElementById("btnCopy");
 const lblCopy = document.getElementById("lblCopy");
 const btnWeb = document.getElementById("btnWeb");
@@ -1337,11 +1490,14 @@ const btnClose = document.getElementById("btnClose");
 const srcBox = document.getElementById("srcBox");
 const dstBox = document.getElementById("dstBox");
 
+let curSource = "";
 let curTranslated = "";
-let curLang = "vi";
+let curSrcLang = "auto";
+let curDetectedSl = "en";
+let curTargetLang = "vi";
 let copiedLabel = "Copied";
 let curAudio = null;
-let isSpeaking = false;
+let speakingRole = "";
 
 dragHdr.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button") && !e.target.closest("select")) {
@@ -1349,10 +1505,19 @@ dragHdr.addEventListener("mousedown", (e) => {
   }
 });
 
+selSrcLang.addEventListener("change", () => {
+  stopSpeak();
+  post({ action: "setLang", sl: selSrcLang.value, tl: selLang.value });
+});
 selLang.addEventListener("change", () => {
   stopSpeak();
-  post({ action: "setLang", tl: selLang.value });
+  post({ action: "setLang", sl: selSrcLang.value, tl: selLang.value });
 });
+btnSwap.addEventListener("click", () => {
+  stopSpeak();
+  post({ action: "swapLang", dstText: curTranslated });
+});
+btnPin.addEventListener("click", () => post({ action: "togglePin" }));
 btnWeb.addEventListener("click", () => post({ action: "openWeb" }));
 btnClose.addEventListener("click", () => { stopSpeak(); post({ action: "close" }); });
 btnCopy.addEventListener("click", () => {
@@ -1363,8 +1528,9 @@ btnCopy.addEventListener("click", () => {
 });
 
 function stopSpeak() {
-  isSpeaking = false;
-  btnSpeak.classList.remove("active");
+  speakingRole = "";
+  btnSpeakSrc.classList.remove("active");
+  btnSpeakDst.classList.remove("active");
   if (curAudio) {
     try { curAudio.pause(); } catch {}
     curAudio = null;
@@ -1400,36 +1566,42 @@ function speakFallback(text, lang) {
   }
 }
 
-btnSpeak.addEventListener("click", () => {
-  if (isSpeaking) {
+function playTts(role, text, lang) {
+  if (speakingRole === role) {
     stopSpeak();
     return;
   }
-  if (!curTranslated) return;
-  isSpeaking = true;
-  btnSpeak.classList.add("active");
-  const chunks = splitTtsChunks(curTranslated);
+  stopSpeak();
+  if (!text) return;
+  speakingRole = role;
+  (role === "src" ? btnSpeakSrc : btnSpeakDst).classList.add("active");
+  const chunks = splitTtsChunks(text);
   let idx = 0;
   const playNext = () => {
-    if (!isSpeaking || idx >= chunks.length) {
+    if (speakingRole !== role || idx >= chunks.length) {
       stopSpeak();
       return;
     }
-    const url = "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + encodeURIComponent(curLang) + "&q=" + encodeURIComponent(chunks[idx]);
+    const url = "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + encodeURIComponent(lang) + "&q=" + encodeURIComponent(chunks[idx]);
     const audio = new Audio(url);
     curAudio = audio;
-    audio.onended = () => {
-      idx++;
-      playNext();
-    };
+    audio.onended = () => { idx++; playNext(); };
     audio.onerror = () => {
-      if (isSpeaking) speakFallback(chunks.slice(idx).join(" "), curLang);
+      if (speakingRole === role) speakFallback(chunks.slice(idx).join(" "), lang);
     };
     audio.play().catch(() => {
-      if (isSpeaking) speakFallback(chunks.slice(idx).join(" "), curLang);
+      if (speakingRole === role) speakFallback(chunks.slice(idx).join(" "), lang);
     });
   };
   playNext();
+}
+
+btnSpeakSrc.addEventListener("click", () => {
+  const lang = (curSrcLang === "auto") ? (curDetectedSl || "en") : curSrcLang;
+  playTts("src", curSource, lang);
+});
+btnSpeakDst.addEventListener("click", () => {
+  playTts("dst", curTranslated, curTargetLang);
 });
 
 document.addEventListener("keydown", (e) => {
@@ -1444,13 +1616,21 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (msg.type !== "trans") return;
   stopSpeak();
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
-  lblTitle.textContent = msg.title || "Translate";
-  curLang = msg.tl || "vi";
-  selLang.value = curLang;
+  curSrcLang = msg.sl || "auto";
+  curDetectedSl = msg.detectedSl || "";
+  curTargetLang = msg.tl || "vi";
+  optAuto.textContent = (msg.autoLabel || "Auto") + (curSrcLang === "auto" && curDetectedSl ? " (" + curDetectedSl.toUpperCase() + ")" : "");
+  selSrcLang.value = curSrcLang;
+  selLang.value = curTargetLang;
+  btnPin.classList.toggle("active", !!msg.pinned);
+  btnPin.title = msg.pinTip || "Pin";
+  btnSwap.title = msg.swapTip || "Swap";
   lblWeb.textContent = msg.openWebLabel || "Web";
   copiedLabel = msg.copiedLabel || "Copied";
-  btnSpeak.title = msg.speakLabel || "Listen";
-  srcBox.textContent = msg.source || "";
+  btnSpeakSrc.title = msg.speakSrcLabel || "Listen original";
+  btnSpeakDst.title = msg.speakDstLabel || "Listen translation";
+  curSource = msg.source || "";
+  srcBox.textContent = curSource;
   dstBox.textContent = msg.translated || "";
   dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
   curTranslated = (!msg.loading && !msg.error) ? (msg.translated || "") : "";
@@ -1494,8 +1674,15 @@ SN_SanitizeJsonRaw(raw) {
                 out .= ch
                 esc := false
             } else if (ch = "\") {
-                out .= ch
-                esc := true
+                nxt := (i < len) ? SubStr(raw, i + 1, 1) : ""
+                isValidEsc := (nxt = '"' || nxt = "\" || nxt = "/" || nxt = "b" || nxt = "f" || nxt = "n" || nxt = "r" || nxt = "t")
+                    || (nxt = "u" && i + 5 <= len && RegExMatch(SubStr(raw, i + 2, 4), "i)^[0-9a-f]{4}$"))
+                if (isValidEsc) {
+                    out .= ch
+                    esc := true
+                } else {
+                    out .= "\\"
+                }
             } else if (ch = '"') {
                 out .= ch
                 inStr := false
