@@ -135,6 +135,8 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\MinimizeRestore.ahk
 #Include %A_ScriptDir%\Lib\AudioSwitcher.ahk
 #Include %A_ScriptDir%\Lib\QuickTextTransform.ahk
+#Include %A_ScriptDir%\Lib\QuickTranslate.ahk
+#Include %A_ScriptDir%\Lib\QuickNote.ahk
 #Include %A_ScriptDir%\Lib\EyeCare.ahk
 
 ; Khởi tạo hệ thống
