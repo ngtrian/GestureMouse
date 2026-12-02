@@ -1,5 +1,6 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Off
+#NoTrayIcon
 CoordMode("Mouse", "Screen")
 SendMode("Input")
 SetWorkingDir(A_ScriptDir)
@@ -29,6 +30,7 @@ if (!isCliTool) {
     }
     DetectHiddenWindows(prevDHW)
     OnMessage(WM_GM_IPC, GM_HandleIpcMessage)
+    A_IconHidden := false
 }
 
 GM_HandleIpcMessage(wParam, lParam, msg, hwnd) {
