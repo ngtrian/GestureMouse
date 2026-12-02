@@ -1,6 +1,7 @@
 ﻿; ========================================================
 ; QuickNote.ahk - Ghi chú nổi (WebView2 Sticky Note)
 ; ========================================================
+global SN_PickingFile := false
 
 ; ========================================================
 ; GHI CHÚ NỔI HIỆN ĐẠI (WEBVIEW2 STICKY NOTE)
@@ -714,6 +715,17 @@ ToggleStickyNotePin(*) {
     PushStickyNoteState()
 }
 
+ToggleStickyNoteAutoHide(*) {
+    global SN_AutoHide
+    SN_AutoHide := !SN_AutoHide
+    if (SN_AutoHide)
+        SetTimer(CheckStickyNoteFocus, 90)
+    else
+        SetTimer(CheckStickyNoteFocus, 0)
+    SaveStickyNoteWinState()
+    PushStickyNoteState()
+}
+
 ToggleStickyNoteView(*) {
     global SN_ViewMode, SN_TrashOpen
     SN_TrashOpen := false
@@ -727,12 +739,6 @@ ToggleStickyNoteTrash(*) {
     global SN_TrashOpen
     SN_TrashOpen := !SN_TrashOpen
     PushStickyNoteState()
-}
-
-CopyAllStickyNotes(*) {
-    txt := LoadStickyNoteText()
-    if (txt != "")
-        A_Clipboard := txt
 }
 
 ToggleStickyNoteCollapse(*) {
@@ -775,6 +781,11 @@ OnStickyNoteWebMessage(jsonStr) {
             }
         case "togglePin":
             ToggleStickyNotePin()
+        case "toggleAutoHide":
+            ToggleStickyNoteAutoHide()
+        case "pickingFile":
+            global SN_PickingFile
+            SN_PickingFile := JsonGetBool(jsonStr, "active")
         case "toggleView":
             ToggleStickyNoteView()
         case "toggleTrash":
@@ -833,7 +844,7 @@ OnStickyNoteWebMessage(jsonStr) {
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_Pinned, SN_Collapsed
+    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_Pinned, SN_AutoHide, SN_Collapsed
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -842,12 +853,14 @@ PushStickyNoteState() {
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"pinned":' . (SN_Pinned ? "true" : "false")
+        . ',"autoHide":' . (SN_AutoHide ? "true" : "false")
         . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
         . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
+        . ',"autoHideTip":"' . EscapeJsonStr(L("SN_AutoHideTip")) . '"'
         . ',"viewTip":"' . EscapeJsonStr(L("SN_ViewTip")) . '"'
         . ',"trashTip":"' . EscapeJsonStr(L("SN_TrashTip")) . '"'
         . ',"collapseTip":"' . EscapeJsonStr(L("SN_CollapseTip")) . '"'
@@ -898,12 +911,12 @@ OnStickyNoteSize(guiObj, minMax, width, height) {
 }
 
 CheckStickyNoteFocus() {
-    global SN_IsVisible, SN_Hwnd, SN_Pinned, QT_CtxMenuOpen
-    if (!SN_IsVisible || !SN_Hwnd) {
+    global SN_IsVisible, SN_Hwnd, SN_Pinned, SN_AutoHide, QT_CtxMenuOpen, SN_PickingFile
+    if (!SN_IsVisible || !SN_Hwnd || !SN_AutoHide) {
         SetTimer(CheckStickyNoteFocus, 0)
         return
     }
-    if (SN_Pinned || QT_CtxMenuOpen)
+    if (SN_Pinned || QT_CtxMenuOpen || SN_PickingFile)
         return
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (fg != SN_Hwnd && !DllCall("IsChild", "Ptr", SN_Hwnd, "Ptr", fg))
@@ -1666,6 +1679,9 @@ mark.search-hl {
       <button type="button" class="sn-hdr-btn" id="hdrPinBtn" title="Pin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       </button>
+      <button type="button" class="sn-hdr-btn" id="hdrAutoHideBtn" title="Auto-hide when clicking outside">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+      </button>
       <button type="button" class="sn-hdr-btn" id="hdrViewBtn" title="View">
         <svg id="hdrViewIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       </button>
@@ -1754,6 +1770,7 @@ const snMain = document.getElementById("snMain");
 const hdrAddBtn = document.getElementById("hdrAddBtn");
 const hdrSearchBtn = document.getElementById("hdrSearchBtn");
 const hdrPinBtn = document.getElementById("hdrPinBtn");
+const hdrAutoHideBtn = document.getElementById("hdrAutoHideBtn");
 const hdrViewBtn = document.getElementById("hdrViewBtn");
 const hdrViewIcon = document.getElementById("hdrViewIcon");
 const hdrTrashBtn = document.getElementById("hdrTrashBtn");
@@ -2035,10 +2052,10 @@ hdrSearchBtn.addEventListener("click", () => {
     hdrSearchBtn.classList.add("active");
     searchInput.focus();
     searchInput.select();
-    fitQuickNoteHeight();
   }
 });
 hdrPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
+hdrAutoHideBtn.addEventListener("click", () => post({ action: "toggleAutoHide" }));
 hdrViewBtn.addEventListener("click", () => post({ action: "toggleView" }));
 hdrTrashBtn.addEventListener("click", () => post({ action: "toggleTrash" }));
 hdrCollapseBtn.addEventListener("click", () => post({ action: "toggleCollapse" }));
@@ -2270,10 +2287,12 @@ async function addComposerImageFile(file) {
 composerImgBtn.addEventListener("click", () => {
   activeImageAddCb = addComposerImageFile;
   activeImageEditor = composerInput;
+  post({ action: "pickingFile", active: true });
   composerImgInput.click();
 });
 const finishImagePicker = () => {
   pickingImageForEdit = false;
+  post({ action: "pickingFile", active: false });
   if (activeImageEditor && activeImageEditor.isConnected) {
     activeImageEditor.focus();
   }
@@ -2376,6 +2395,7 @@ ctxFmtImgBtn.addEventListener("click", (e) => {
   activeImageEditor = targetEd;
   activeImageAddCb = (targetEd && targetEd._onImageAdd) ? targetEd._onImageAdd : addComposerImageFile;
   pickingImageForEdit = true;
+  post({ action: "pickingFile", active: true });
   closeEditorCtxMenu();
   composerImgInput.click();
 });
@@ -2962,20 +2982,6 @@ function layoutCardMasonry() {
   });
 }
 
-function fitQuickNoteHeight() {
-  if (appRoot.classList.contains("collapsed")) return;
-  requestAnimationFrame(() => {
-    layoutCardMasonry();
-    let extraH = 0;
-    if (trashBar.classList.contains("open")) extraH += trashBar.offsetHeight + 7;
-    if (searchBar.classList.contains("open")) extraH += searchBar.offsetHeight + 7;
-    if (composerBox.classList.contains("open")) extraH += composerBox.offsetHeight + 7;
-    const contentH = notesWrap.scrollHeight;
-    const desired = Math.max(120, Math.min(480, 36 + 18 + extraH + contentH + 10));
-    post({ action: "autoHeight", height: desired });
-  });
-}
-
 let lastLayoutCols = 0;
 let resizeRenderTimer = 0;
 window.addEventListener("resize", () => {
@@ -3089,7 +3095,7 @@ function renderNotes() {
     return;
   }
   renderNextBatch();
-  fitQuickNoteHeight();
+  requestAnimationFrame(layoutCardMasonry);
 }
 
 window.chrome?.webview?.addEventListener("message", (e) => {
@@ -3205,6 +3211,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     ? "<polyline points='6 9 12 15 18 9'/>"
     : "<polyline points='18 15 12 9 6 15'/>";
   hdrPinBtn.classList.toggle("active", !!msg.pinned);
+  hdrAutoHideBtn.classList.toggle("active", !!msg.autoHide);
   viewMode = (msg.viewMode === "card") ? "card" : "list";
   hdrViewBtn.classList.toggle("active", viewMode === "card");
   hdrViewIcon.innerHTML = (viewMode === "card")
@@ -3213,6 +3220,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   hdrAddBtn.title = msg.addTip || "New note (Ctrl+N)";
   hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
   hdrPinBtn.title = msg.pinTip || "Pin on top";
+  hdrAutoHideBtn.title = msg.autoHideTip || "Auto-hide when clicking outside";
   hdrViewBtn.title = msg.viewTip || "Switch view";
   hdrTrashBtn.title = msg.trashTip || "Trash";
   hdrCollapseBtn.title = msg.collapseTip || "Collapse / Expand";

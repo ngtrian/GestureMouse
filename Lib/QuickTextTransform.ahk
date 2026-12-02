@@ -46,6 +46,7 @@ global SN_WV := ""
 global SN_WebReady := false
 global SN_IsVisible := false
 global SN_Pinned := false
+global SN_AutoHide := true
 global SN_ViewMode := "list"
 global SN_TrashOpen := false
 global SN_Collapsed := false
@@ -61,7 +62,7 @@ global QT_CtxMenuOpen := false
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
     global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
-    global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
+    global SN_Pinned, SN_AutoHide, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
@@ -114,6 +115,7 @@ InitQuickTextTransform() {
             TR_LastH := vTh
     }
     try SN_Pinned := RegRead(regKey, "SN_Pinned") ? true : false
+    try SN_AutoHide := RegRead(regKey, "SN_AutoHide") ? true : false
     try {
         vVm := RegRead(regKey, "SN_ViewMode")
         if (vVm = "list" || vVm = "card")
@@ -162,9 +164,10 @@ SaveQuickTextSettings() {
 }
 
 SaveStickyNoteWinState() {
-    global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
+    global SN_Pinned, SN_AutoHide, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(SN_Pinned ? 1 : 0, "REG_DWORD", regKey, "SN_Pinned")
+    try RegWrite(SN_AutoHide ? 1 : 0, "REG_DWORD", regKey, "SN_AutoHide")
     try RegWrite(SN_ViewMode, "REG_SZ", regKey, "SN_ViewMode")
     try RegWrite(SN_LastX, "REG_DWORD", regKey, "SN_X")
     try RegWrite(SN_LastY, "REG_DWORD", regKey, "SN_Y")
@@ -1047,7 +1050,7 @@ CleanupQuickTextTransform(*) {
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
     if (IsObject(TR_WV)) {
-        try TR_WV.Dispose()
+        try TR_WV.Close()
         TR_WV := ""
     }
     if (IsObject(TR_Gui)) {
@@ -1055,7 +1058,7 @@ CleanupQuickTextTransform(*) {
         TR_Gui := ""
     }
     if (IsObject(SN_WV)) {
-        try SN_WV.Dispose()
+        try SN_WV.Close()
         SN_WV := ""
     }
     if (IsObject(SN_Gui)) {
