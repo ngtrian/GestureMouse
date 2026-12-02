@@ -640,19 +640,22 @@ ShowStickyNote(noActivate := false) {
         SN_IsVisible := true
         if (SN_WebReady)
             PushStickyNoteState()
-        SetTimer(CheckStickyNoteFocus, 90)
+        if (SN_AutoHide)
+            SetTimer(CheckStickyNoteFocus, 90)
         return
     }
 
     SN_WebReady := false
     SN_Collapsed := false
     SN_TrashOpen := false
-    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize420x42", L("SN_Title"))
+    toolOpt := SN_AutoHide ? "+ToolWindow " : ""
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize " . toolOpt . "+MinSize420x42", L("SN_Title"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
+    SN_ApplyTaskbarWindowMode(false)
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     initW := Min(Max(420, SN_LastWidth), Max(420, waR - waL - 40))
@@ -682,7 +685,8 @@ ShowStickyNote(noActivate := false) {
         SN_WV := WebView2Host(SN_BodyHost, "", OnStickyNoteWebReady, bgArgb)
         SN_WV.OnMessage := OnStickyNoteWebMessage
     }
-    SetTimer(CheckStickyNoteFocus, 90)
+    if (SN_AutoHide)
+        SetTimer(CheckStickyNoteFocus, 90)
 }
 
 CaptureStickyNoteGeometry() {
@@ -715,6 +719,29 @@ ToggleStickyNotePin(*) {
     PushStickyNoteState()
 }
 
+SN_ApplyTaskbarWindowMode(reShow := false) {
+    global SN_Gui, SN_Hwnd, SN_AutoHide, SN_IsVisible, SN_WV
+    if (!IsObject(SN_Gui) || !SN_Hwnd)
+        return
+    if (reShow && SN_IsVisible)
+        SN_Gui.Hide()
+    if (SN_AutoHide) {
+        SN_Gui.Opt("+ToolWindow")
+        try WinSetExStyle("-0x00040000", "ahk_id " . SN_Hwnd) ; -WS_EX_APPWINDOW
+    } else {
+        SN_Gui.Opt("-ToolWindow")
+        try WinSetExStyle("+0x00040000", "ahk_id " . SN_Hwnd) ; +WS_EX_APPWINDOW
+    }
+    if (reShow && SN_IsVisible) {
+        SN_Gui.Show()
+        WinActivate("ahk_id " . SN_Hwnd)
+        if (IsObject(SN_WV)) {
+            SN_WV.SetVisible(true)
+            SN_WV.Resize()
+        }
+    }
+}
+
 ToggleStickyNoteAutoHide(*) {
     global SN_AutoHide
     SN_AutoHide := !SN_AutoHide
@@ -722,6 +749,7 @@ ToggleStickyNoteAutoHide(*) {
         SetTimer(CheckStickyNoteFocus, 90)
     else
         SetTimer(CheckStickyNoteFocus, 0)
+    SN_ApplyTaskbarWindowMode(true)
     SaveStickyNoteWinState()
     PushStickyNoteState()
 }
@@ -1266,12 +1294,16 @@ html, body {
   gap: 7px;
 }
 .notes-wrap.card {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-  grid-auto-rows: 4px;
-  row-gap: 4px;
-  column-gap: 8px;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.masonry-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .note-card {
@@ -3070,36 +3102,37 @@ function createNoteCardElement(note, origIdx) {
   return card;
 }
 
+let masonryCols = [];
+let masonryColCount = 0;
+function getCardMasonryColCount() {
+  const w = notesWrap.clientWidth || window.innerWidth || 420;
+  return Math.max(2, Math.floor((w + 8) / (165 + 8)));
+}
 function layoutCardMasonry() {
   if (trashMode || viewMode !== "card") return;
-  const cards = Array.from(notesWrap.querySelectorAll(".note-card"));
-  if (cards.length === 0) return;
-  cards.forEach(card => { card.style.gridRowEnd = "auto"; });
-  const spans = cards.map(card => {
-    const h = card.offsetHeight;
-    return "span " + Math.max(1, Math.ceil((h + 8) / 8));
-  });
-  cards.forEach((card, i) => { card.style.gridRowEnd = spans[i]; });
-}
-if (typeof ResizeObserver !== "undefined") {
-  const masonryRo = new ResizeObserver(() => {
-    requestAnimationFrame(layoutCardMasonry);
-  });
-  masonryRo.observe(notesWrap);
+  const targetCols = getCardMasonryColCount();
+  if (targetCols !== masonryColCount) {
+    renderNotes();
+  }
 }
 
 let lastLayoutCols = 0;
 let resizeRenderTimer = 0;
 window.addEventListener("resize", () => {
-  requestAnimationFrame(layoutCardMasonry);
   clearTimeout(resizeRenderTimer);
   resizeRenderTimer = setTimeout(() => {
-    const colsNow = getEffectiveMaxCols();
-    if (colsNow !== lastLayoutCols && (trashMode || viewMode === "list")) {
-      lastLayoutCols = colsNow;
-      renderNotes();
+    if (!trashMode && viewMode === "card") {
+      if (getCardMasonryColCount() !== masonryColCount) {
+        renderNotes();
+      }
+    } else {
+      const colsNow = getEffectiveMaxCols();
+      if (colsNow !== lastLayoutCols) {
+        lastLayoutCols = colsNow;
+        renderNotes();
+      }
     }
-  }, 100);
+  }, 80);
 });
 
 document.addEventListener("contextmenu", (e) => {
@@ -3151,6 +3184,24 @@ document.addEventListener("contextmenu", (e) => {
 function renderNextBatch() {
   if (renderedCount >= currentFiltered.length) return;
   const end = Math.min(renderedCount + BATCH_SIZE, currentFiltered.length);
+  if (!trashMode && viewMode === "card" && masonryCols.length > 0) {
+    for (let i = renderedCount; i < end; i++) {
+      const { note, origIdx } = currentFiltered[i];
+      const card = createNoteCardElement(note, origIdx);
+      let bestCol = masonryCols[0];
+      let minH = bestCol.offsetHeight;
+      for (let c = 1; c < masonryCols.length; c++) {
+        const ch = masonryCols[c].offsetHeight;
+        if (ch < minH) {
+          minH = ch;
+          bestCol = masonryCols[c];
+        }
+      }
+      bestCol.appendChild(card);
+    }
+    renderedCount = end;
+    return;
+  }
   const frag = document.createDocumentFragment();
   for (let i = renderedCount; i < end; i++) {
     const { note, origIdx } = currentFiltered[i];
@@ -3158,7 +3209,6 @@ function renderNextBatch() {
   }
   notesWrap.appendChild(frag);
   renderedCount = end;
-  layoutCardMasonry();
 }
 
 notesScroll.addEventListener("scroll", () => {
@@ -3171,8 +3221,11 @@ notesScroll.addEventListener("scroll", () => {
 function renderNotes() {
   closeCardMenu();
   lastLayoutCols = getEffectiveMaxCols();
-  notesWrap.className = "notes-wrap " + (!trashMode && viewMode === "card" ? "card" : "list");
+  const isCard = !trashMode && viewMode === "card";
+  notesWrap.className = "notes-wrap " + (isCard ? "card" : "list");
   notesWrap.innerHTML = "";
+  masonryCols = [];
+  masonryColCount = 0;
   renderedCount = 0;
 
   if (trashMode) {
@@ -3200,8 +3253,16 @@ function renderNotes() {
     notesWrap.appendChild(empty);
     return;
   }
+  if (isCard) {
+    masonryColCount = getCardMasonryColCount();
+    for (let c = 0; c < masonryColCount; c++) {
+      const col = document.createElement("div");
+      col.className = "masonry-col";
+      masonryCols.push(col);
+      notesWrap.appendChild(col);
+    }
+  }
   renderNextBatch();
-  requestAnimationFrame(layoutCardMasonry);
 }
 
 window.chrome?.webview?.addEventListener("message", (e) => {
