@@ -2291,44 +2291,18 @@ mark.search-hl {
   border-radius: 9px;
   padding: 10px 11px;
 }
-.settings-avatar-wrap {
-  position: relative;
-  width: 38px;
-  height: 38px;
+.settings-service-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--composer-bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
-.settings-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  text-transform: uppercase;
-  user-select: none;
-}
-.settings-avatar.gdrive { background: linear-gradient(135deg, #4285f4, #1a73e8); }
-.settings-avatar.onedrive { background: linear-gradient(135deg, #0078d4, #005a9e); }
-.settings-avatar.local { background: linear-gradient(135deg, #64748b, #475569); }
-.settings-avatar-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--composer-bg);
-  border: 1.5px solid var(--bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
-}
-.settings-avatar-badge svg { width: 10px; height: 10px; }
+.settings-service-icon svg { width: 22px; height: 22px; }
 .settings-account-info {
   flex: 1;
   min-width: 0;
@@ -2702,10 +2676,7 @@ mark.search-hl {
         </div>
         <div class="settings-account-wrap">
           <div class="settings-account-card" id="backupAccountCard" style="display:none;">
-            <div class="settings-avatar-wrap">
-              <div class="settings-avatar" id="backupAvatar">G</div>
-              <div class="settings-avatar-badge" id="backupAvatarBadge"></div>
-            </div>
+            <div class="settings-service-icon" id="backupServiceIcon"></div>
             <div class="settings-account-info">
               <div class="settings-account-name" id="backupAccountName">Google Drive</div>
               <div class="settings-account-sub" id="backupAccountSub">D:\My Drive</div>
@@ -2853,8 +2824,7 @@ const chkAutoBackupLbl = document.getElementById("chkAutoBackupLbl");
 const quickCloudBox = document.getElementById("quickCloudBox");
 const autoBackupToggleRow = document.getElementById("autoBackupToggleRow");
 const backupAccountCard = document.getElementById("backupAccountCard");
-const backupAvatar = document.getElementById("backupAvatar");
-const backupAvatarBadge = document.getElementById("backupAvatarBadge");
+const backupServiceIcon = document.getElementById("backupServiceIcon");
 const backupAccountName = document.getElementById("backupAccountName");
 const backupAccountSub = document.getElementById("backupAccountSub");
 const btnChangeBackupDir = document.getElementById("btnChangeBackupDir");
@@ -3203,6 +3173,15 @@ btnSettingsBack.addEventListener("click", () => {
 btnBackupNow.addEventListener("click", () => post({ action: "backupNow" }));
 btnRestoreBackup.addEventListener("click", () => post({ action: "restoreBackup" }));
 btnChooseBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
+const ICON_GDRIVE_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M8.5 3.5L2.2 14.3l3.6 6.2L12.1 9.7 8.5 3.5z" fill="#0F9D58"/><path d="M15.5 3.5H8.5l6.3 10.8h7L15.5 3.5z" fill="#F4B400"/><path d="M5.8 20.5h12.4l3.6-6.2H9.4l-3.6 6.2z" fill="#4285F4"/></svg>';
+const ICON_ONEDRIVE_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M9.8 7.5a5.5 5.5 0 0 1 10.1 2.1A4.2 4.2 0 0 1 19 18H6.2a4.2 4.2 0 0 1-.8-8.3A5.5 5.5 0 0 1 9.8 7.5z" fill="#0364B8"/><path d="M14.5 11.2a4.3 4.3 0 0 1 7.3 2.5A3.5 3.5 0 0 1 19.2 18H10.5a3.5 3.5 0 0 1-.4-6.9 4.3 4.3 0 0 1 4.4.1z" fill="#28A8EA"/></svg>';
+const ICON_FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+function getCloudServiceIcon(kind) {
+  if (kind === "gdrive") return ICON_GDRIVE_SVG;
+  if (kind === "onedrive") return ICON_ONEDRIVE_SVG;
+  return ICON_FOLDER_SVG;
+}
+
 let lastCloudAccounts = [];
 let currentBackupDir = "";
 let labelBackupOtherFolder = "Choose another folder...";
@@ -3229,7 +3208,7 @@ btnChangeBackupDir.addEventListener("click", (e) => {
     const isActive = normCur && normRoot && (normCur === normRoot || normCur.startsWith(normRoot + "\\"));
     const prefix = acc.kind === "gdrive" ? "Google Drive" : "OneDrive";
     const text = acc.email ? (prefix + " · " + acc.email) : (prefix + (acc.drive ? (" (" + acc.drive + ")") : ""));
-    item.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span class="settings-switch-lbl"></span>' + (isActive ? '<span class="settings-switch-chk">&#10003;</span>' : '');
+    item.innerHTML = getCloudServiceIcon(acc.kind) + '<span class="settings-switch-lbl"></span>' + (isActive ? '<span class="settings-switch-chk">&#10003;</span>' : '');
     item.querySelector(".settings-switch-lbl").textContent = text;
     item.title = acc.root || "";
     item.addEventListener("click", () => {
@@ -4557,13 +4536,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     const provider = msg.backupProvider || "Local folder";
     const sub = msg.backupSub || "";
     const displayTitle = email || provider;
-    const initial = (email ? email[0] : (kind === "gdrive" ? "G" : (kind === "onedrive" ? "O" : "F"))).toUpperCase();
-    backupAvatar.textContent = initial;
-    backupAvatar.className = "settings-avatar " + kind;
-    const badgeSvgGDrive = '<svg viewBox="0 0 24 24" fill="#4285F4"><path d="M12 2L2 19h20L12 2z"/></svg>';
-    const badgeSvgCloud = '<svg viewBox="0 0 24 24" fill="none" stroke="#0078D4" stroke-width="2.4"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
-    const badgeSvgFolder = '<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
-    backupAvatarBadge.innerHTML = kind === "gdrive" ? badgeSvgGDrive : (kind === "onedrive" ? badgeSvgCloud : badgeSvgFolder);
+    backupServiceIcon.innerHTML = getCloudServiceIcon(kind);
     backupAccountName.textContent = displayTitle;
     backupAccountName.title = displayTitle;
     backupAccountSub.textContent = (sub && sub !== msg.backupDir) ? (sub + " · " + msg.backupDir) : msg.backupDir;
@@ -4582,11 +4555,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "settings-btn" + (idx === 0 && acc.kind === "gdrive" ? " primary" : "");
-      const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
       let label = acc.kind === "gdrive" ? (msg.backupQuickGDrive || "Auto-backup to Google Drive") : (msg.backupQuickOneDrive || "Use existing OneDrive folder");
       if (acc.email) label = (acc.kind === "gdrive" ? "Google Drive: " : "OneDrive: ") + acc.email;
       else if (acc.drive) label += " (" + acc.drive + ")";
-      btn.innerHTML = icon + "<span></span>";
+      btn.innerHTML = getCloudServiceIcon(acc.kind) + "<span></span>";
       btn.querySelector("span").textContent = label;
       btn.addEventListener("click", () => post({ action: "quickSetupCloud", kind: acc.kind, root: acc.root }));
       quickCloudBox.appendChild(btn);
