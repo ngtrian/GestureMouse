@@ -1948,6 +1948,12 @@ html, body {
   line-height: 1.45;
   word-break: break-word;
 }
+.composer-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  opacity: 0.72;
+  pointer-events: none;
+}
 .composer-footer {
   display: flex;
   align-items: center;
@@ -2962,7 +2968,7 @@ mark.search-hl {
     <div class="composer" id="composerBox">
       <div class="composer-thumbs" id="composerThumbs"></div>
       <div class="composer-row">
-        <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false"></div>
+        <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
         <div class="composer-footer">
           <div class="composer-tools">
             <div class="fmt-bar" id="composerFmtBar">
@@ -4786,6 +4792,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   menuTrashLbl.textContent = msg.trashTip || "Trash";
   menuCollapseLbl.textContent = msg.collapseTip || "Collapse / Expand";
   hdrCloseBtn.title = msg.closeTip || "Close";
+  composerInput.setAttribute("data-placeholder", msg.placeholder || "");
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
