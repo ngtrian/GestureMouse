@@ -2,6 +2,7 @@
 ; QuickNote.ahk - Ghi chú nổi (WebView2 Sticky Note)
 ; ========================================================
 global SN_PickingFile := false
+global SN_FocusOnShow := false
 global SN_IconBig := 0
 global SN_IconSmall := 0
 
@@ -1288,11 +1289,12 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(noActivate := false) {
-    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
+    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_FocusOnShow
     global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
     global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark, SN_UserResized
 
     SN_UserResized := false
+    SN_FocusOnShow := !noActivate
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     SN_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
@@ -1312,8 +1314,12 @@ ShowStickyNote(noActivate := false) {
                 SN_WV.Focus()
         }
         SN_IsVisible := true
-        if (SN_WebReady)
+        if (SN_WebReady) {
             PushStickyNoteState()
+            if (!noActivate && IsObject(SN_WV))
+                try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
+            SN_FocusOnShow := false
+        }
         if (SN_AutoHide)
             SetTimer(CheckStickyNoteFocus, 90)
         return
@@ -1487,13 +1493,18 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_SettingsOpen, SN_UserResized, SN_AutoSizing
+    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_SettingsOpen, SN_UserResized, SN_AutoSizing, SN_FocusOnShow
 
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
+            if (SN_FocusOnShow && IsObject(SN_WV)) {
+                SN_FocusOnShow := false
+                SN_WV.Focus()
+                try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
+            }
         case "dragWindow":
             if (SN_Hwnd) {
                 DllCall("ReleaseCapture")
@@ -1947,12 +1958,6 @@ html, body {
   font-size: 12px;
   line-height: 1.45;
   word-break: break-word;
-}
-.composer-input:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted);
-  opacity: 0.72;
-  pointer-events: none;
 }
 .composer-footer {
   display: flex;
@@ -2968,7 +2973,7 @@ mark.search-hl {
     <div class="composer" id="composerBox">
       <div class="composer-thumbs" id="composerThumbs"></div>
       <div class="composer-row">
-        <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
+        <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false"></div>
         <div class="composer-footer">
           <div class="composer-tools">
             <div class="fmt-bar" id="composerFmtBar">
@@ -4644,6 +4649,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
+  if (msg.type === "focusComposer") {
+    if (!trashMode && !settingsMode && !appRoot.classList.contains("collapsed")) {
+      composerInput.focus();
+    }
+    return;
+  }
   if (msg.type === "decodeWebpForCopy" && msg.dataUrl) {
     const tmpImg = new Image();
     tmpImg.onload = () => {
@@ -4771,7 +4782,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   menuTrashLbl.textContent = msg.trashTip || "Trash";
   menuCollapseLbl.textContent = msg.collapseTip || "Collapse / Expand";
   hdrCloseBtn.title = msg.closeTip || "Close";
-  composerInput.setAttribute("data-placeholder", msg.placeholder || "");
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
