@@ -2,7 +2,6 @@
 ; QuickNote.ahk - Ghi chú nổi (WebView2 Sticky Note)
 ; ========================================================
 global SN_PickingFile := false
-global SN_FocusOnShow := false
 global SN_IconBig := 0
 global SN_IconSmall := 0
 
@@ -1289,12 +1288,11 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(noActivate := false) {
-    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_FocusOnShow
+    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
     global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
     global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark, SN_UserResized
 
     SN_UserResized := false
-    SN_FocusOnShow := !noActivate
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     SN_IsDark := isDark
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
@@ -1314,14 +1312,8 @@ ShowStickyNote(noActivate := false) {
                 SN_WV.Focus()
         }
         SN_IsVisible := true
-        if (SN_WebReady) {
+        if (SN_WebReady)
             PushStickyNoteState()
-            if (!noActivate && IsObject(SN_WV)) {
-                try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
-                SetTimer(SN_FocusComposerDelayed, -50)
-            }
-            SN_FocusOnShow := false
-        }
         if (SN_AutoHide)
             SetTimer(CheckStickyNoteFocus, 90)
         return
@@ -1495,19 +1487,13 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_SettingsOpen, SN_UserResized, SN_AutoSizing, SN_FocusOnShow
+    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_SettingsOpen, SN_UserResized, SN_AutoSizing
 
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
-            if (SN_FocusOnShow && IsObject(SN_WV)) {
-                SN_FocusOnShow := false
-                SN_WV.Focus()
-                try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
-                SetTimer(SN_FocusComposerDelayed, -50)
-            }
         case "dragWindow":
             if (SN_Hwnd) {
                 DllCall("ReleaseCapture")
@@ -1716,18 +1702,6 @@ OnStickyNoteSize(guiObj, minMax, width, height) {
         SN_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
         if (IsObject(SN_WV))
             SN_WV.Resize()
-    }
-}
-
-SN_FocusComposerDelayed() {
-    global SN_IsVisible, SN_Hwnd, SN_WV, SN_WebReady, SN_Collapsed
-    if (!SN_IsVisible || SN_Collapsed || !SN_Hwnd || !DllCall("IsWindowVisible", "Ptr", SN_Hwnd))
-        return
-    try WinActivate("ahk_id " . SN_Hwnd)
-    if (IsObject(SN_WV)) {
-        SN_WV.Focus()
-        if (SN_WebReady)
-            try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
     }
 }
 
@@ -2071,25 +2045,6 @@ html, body {
 }
 .trash-card-btn.danger { background: var(--danger-bg); color: var(--danger); }
 .trash-card-btn:hover { opacity: 0.86; }
-.composer-input::placeholder { color: var(--muted); opacity: 0.72; }
-.composer-add-btn {
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 6px;
-  background: var(--accent-bg);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: opacity 0.12s ease, transform 0.1s ease;
-}
-.composer-add-btn:hover { opacity: 0.9; }
-.composer-add-btn:active { transform: scale(0.94); }
-.composer-add-btn svg { width: 14px; height: 14px; }
-
 .notes-scroll {
   flex: 1;
   min-height: 0;
@@ -3022,9 +2977,6 @@ mark.search-hl {
             </button>
             <input type="file" id="composerImgInput" accept="image/*" multiple hidden />
           </div>
-          <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </button>
         </div>
       </div>
     </div>
@@ -3139,7 +3091,6 @@ const composerInput = document.getElementById("composerInput");
 const composerThumbs = document.getElementById("composerThumbs");
 const composerImgBtn = document.getElementById("composerImgBtn");
 const composerImgInput = document.getElementById("composerImgInput");
-const composerAddBtn = document.getElementById("composerAddBtn");
 const snLightbox = document.getElementById("snLightbox");
 const snLightboxImg = document.getElementById("snLightboxImg");
 const snLightboxCounter = document.getElementById("snLightboxCounter");
@@ -3808,9 +3759,11 @@ async function addComposerImageFile(file) {
     refreshComposerThumbs();
   }
 }
+composerImgBtn.addEventListener("mousedown", (e) => e.preventDefault());
 composerImgBtn.addEventListener("click", () => {
   activeImageAddCb = addComposerImageFile;
   activeImageEditor = composerInput;
+  pickingImageForEdit = true;
   post({ action: "pickingFile", active: true });
   composerImgInput.click();
 });
@@ -4080,19 +4033,23 @@ function syncComposerLayout() {
   const hasRich = !!composerInput.querySelector("ul, ol, li, input, img, br");
   composerBox.classList.toggle("has-content", txt.length > 0 || hasRich || composerImages.length > 0);
 }
-function focusComposerInput() {
-  if (trashMode || settingsMode || appRoot.classList.contains("collapsed")) return;
-  composerInput.focus({ preventScroll: true });
-  const sel = window.getSelection();
-  if (sel && (!sel.rangeCount || !composerInput.contains(sel.anchorNode))) {
-    const range = document.createRange();
-    range.selectNodeContents(composerInput);
-    range.collapse(false);
-    sel.removeAllRanges();
-    sel.addRange(range);
+composerBox.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("button, input") && e.target !== composerInput && !composerInput.contains(e.target)) {
+    e.preventDefault();
   }
-}
+});
 composerInput.addEventListener("input", syncComposerLayout);
+composerInput.addEventListener("blur", (e) => {
+  if (snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
+  const nextTarget = e.relatedTarget;
+  if (nextTarget && composerBox.contains(nextTarget)) return;
+  setTimeout(() => {
+    if (snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
+    const ae = document.activeElement;
+    if (ae && composerBox.contains(ae)) return;
+    submitComposer();
+  }, 0);
+});
 composerInput.addEventListener("keydown", (e) => {
   const inList = document.queryCommandState("insertUnorderedList") || document.queryCommandState("insertOrderedList");
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -4103,7 +4060,6 @@ composerInput.addEventListener("keydown", (e) => {
     submitComposer();
   }
 });
-composerAddBtn.addEventListener("click", submitComposer);
 
 function submitComposer() {
   const cleanHtml = sanitizeRichHtml(composerInput.innerHTML);
@@ -4703,10 +4659,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
-  if (msg.type === "focusComposer") {
-    focusComposerInput();
-    return;
-  }
   if (msg.type === "decodeWebpForCopy" && msg.dataUrl) {
     const tmpImg = new Image();
     tmpImg.onload = () => {
