@@ -50,59 +50,10 @@ SN_CreateStickyNoteIcon(size := 32) {
         return 0
     }
     DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4) ; HighQuality
-
-    pad := size * 0.08
-    w := size - pad * 2
-    r := size * 0.16
-    fold := size * 0.24
-
-    ; Thân tờ ghi chú màu vàng hổ phách (#FBBF24)
-    pPath := 0
-    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
-    x1 := pad, y1 := pad, x2 := pad + w, y2 := pad + w
-    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x1, "Float", y1, "Float", r * 2, "Float", r * 2, "Float", 180, "Float", 90)
-    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x2 - r * 2, "Float", y1, "Float", r * 2, "Float", r * 2, "Float", 270, "Float", 90)
-    DllCall("gdiplus\GdipAddPathLine", "Ptr", pPath, "Float", x2, "Float", y1 + r, "Float", x2, "Float", y2 - fold)
-    DllCall("gdiplus\GdipAddPathLine", "Ptr", pPath, "Float", x2, "Float", y2 - fold, "Float", x2 - fold, "Float", y2)
-    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x1, "Float", y2 - r * 2, "Float", r * 2, "Float", r * 2, "Float", 90, "Float", 90)
-    DllCall("gdiplus\GdipClosePathFigure", "Ptr", pPath)
-
-    pBrushBody := 0
-    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFFBBF24, "Ptr*", &pBrushBody)
-    DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrushBody, "Ptr", pPath)
-    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushBody)
-
-    pPenBorder := 0
-    DllCall("gdiplus\GdipCreatePen1", "UInt", 0xFFD97706, "Float", Max(1.0, size * 0.045), "Int", 2, "Ptr*", &pPenBorder)
-    DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPenBorder, "Ptr", pPath)
-    DllCall("gdiplus\GdipDeletePen", "Ptr", pPenBorder)
-    DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
-
-    ; Góc gập sáng màu (#FEF3C7)
-    pFoldPath := 0
-    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pFoldPath)
-    DllCall("gdiplus\GdipAddPathLine", "Ptr", pFoldPath, "Float", x2 - fold, "Float", y2, "Float", x2 - fold, "Float", y2 - fold)
-    DllCall("gdiplus\GdipAddPathLine", "Ptr", pFoldPath, "Float", x2 - fold, "Float", y2 - fold, "Float", x2, "Float", y2 - fold)
-    DllCall("gdiplus\GdipClosePathFigure", "Ptr", pFoldPath)
-    pBrushFold := 0
-    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFFEF3C7, "Ptr*", &pBrushFold)
-    DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrushFold, "Ptr", pFoldPath)
-    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushFold)
-    DllCall("gdiplus\GdipDeletePath", "Ptr", pFoldPath)
-
-    ; 3 dòng chữ tối màu (#78350F)
-    pPenLine := 0
-    DllCall("gdiplus\GdipCreatePen1", "UInt", 0xCC78350F, "Float", Max(1.2, size * 0.07), "Int", 2, "Ptr*", &pPenLine)
-    DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPenLine, "Int", 2) ; RoundCap
-    DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPenLine, "Int", 2)
-    lx1 := x1 + w * 0.20
-    lx2 := x2 - w * 0.20
-    lx3 := x2 - w * 0.34
-    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.30, "Float", lx2, "Float", y1 + w * 0.30)
-    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.50, "Float", lx2, "Float", y1 + w * 0.50)
-    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.70, "Float", lx3, "Float", y1 + w * 0.70)
-    DllCall("gdiplus\GdipDeletePen", "Ptr", pPenLine)
-
+    scale := size / 21.0
+    cx := (size / 2.0) - (1.5 * scale)
+    cy := size / 2.0
+    DrawQTNotePlusVectorIcon(pGraphics, cx, cy, scale, 0xFFFBBF24)
     DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
     hIcon := 0
     DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBitmap, "Ptr*", &hIcon)
