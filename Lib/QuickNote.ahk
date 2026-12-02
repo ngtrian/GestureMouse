@@ -180,53 +180,188 @@ AppendToStickyNote(txt) {
 
 ShowAddedToNoteToast() {
     static toastGui := ""
+    static toastHwnd := 0
+    static toastBmp := 0
     static closeTimer := 0
-    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
-    bgCol := isDark ? "1E2028" : "FFFFFF"
-    fgCol := isDark ? "F1F5F9" : "0F172A"
-    btnBg := isDark ? "1D4ED8" : "DBEAFE"
-    btnFg := isDark ? "FFFFFF" : "1D4ED8"
-    brdCol := isDark ? 0x003B342E : 0x00CBD5E1
+    static clickHook := ""
 
     closeToast(*) {
         if (closeTimer) {
             SetTimer(closeTimer, 0)
             closeTimer := 0
         }
+        if (clickHook != "") {
+            try OnMessage(0x0201, clickHook, 0)
+            clickHook := ""
+        }
+        if (toastBmp) {
+            DllCall("DeleteObject", "Ptr", toastBmp)
+            toastBmp := 0
+        }
         if (IsObject(toastGui)) {
             try toastGui.Destroy()
             toastGui := ""
         }
+        toastHwnd := 0
     }
     openNotesFromToast(*) {
         closeToast()
         ShowStickyNote()
     }
+    onToastClick(wParam, lParam, msg, hwnd) {
+        if (toastHwnd && hwnd = toastHwnd) {
+            SetTimer(openNotesFromToast, -1)
+            return 0
+        }
+    }
 
     closeToast()
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000")
-    g.MarginX := 12
-    g.MarginY := 7
-    g.BackColor := bgCol
-    g.SetFont("s9.5 w600", "Segoe UI")
-    lbl := g.AddText("x12 y8 c" . fgCol, L("SN_NoteAddedPill"))
-    lbl.OnEvent("Click", openNotesFromToast)
-    lbl.GetPos(&lx, &ly, &lw, &lh)
-    g.SetFont("s8.5 w600", "Segoe UI")
-    btnX := lx + lw + 10
-    btnOpen := g.AddText("x" . btnX . " y5 w46 h22 Center 0x200 Background" . btnBg . " c" . btnFg, L("SN_NoteAddedOpen"))
-    btnOpen.OnEvent("Click", openNotesFromToast)
 
-    totalW := btnX + 46 + 10
-    totalH := 32
+    scale := A_ScreenDPI / 96.0
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    bgCol := isDark ? 0xF21E2028 : 0xF5FFFFFF
+    brdCol := isDark ? 0x66475569 : 0x4494A3B8
+    fgCol := isDark ? 0xFFF1F5F9 : 0xFF0F172A
+    btnBg := isDark ? 0xFF2563EB : 0xFFDBEAFE
+    btnFg := isDark ? 0xFFFFFFFF : 0xFF1D4ED8
+
+    msgTxt := L("SN_NoteAddedPill")
+    btnTxt := L("SN_NoteAddedOpen")
+
+    ; Đo kích thước text bằng GDI+ để không bao giờ bị cắt chữ ở mọi DPI
+    pTmpBmp := 0, pTmpG := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", 1, "Int", 1, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pTmpBmp)
+    if (!pTmpBmp)
+        return
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pTmpBmp, "Ptr*", &pTmpG)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pTmpG, "Int", 4)
+
+    pFam := 0, pFontMsg := 0, pFontBtn := 0, pFmt := 0
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFam)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", pFam, "Float", 9.5 * scale, "Int", 1, "Int", 3, "Ptr*", &pFontMsg)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", pFam, "Float", 8.8 * scale, "Int", 1, "Int", 3, "Ptr*", &pFontBtn)
+    DllCall("gdiplus\GdipCreateStringFormat", "Int", 0x4000, "Int", 0, "Ptr*", &pFmt)
+    DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFmt, "Int", 0)
+    DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", pFmt, "Int", 1)
+
+    layout := Buffer(16, 0), NumPut("Float", 0, "Float", 0, "Float", 2000.0, "Float", 200.0, layout)
+    rcMsg := Buffer(16, 0), rcBtn := Buffer(16, 0)
+    DllCall("gdiplus\GdipMeasureString", "Ptr", pTmpG, "WStr", msgTxt, "Int", -1, "Ptr", pFontMsg, "Ptr", layout.Ptr, "Ptr", pFmt, "Ptr", rcMsg.Ptr, "Int*", 0, "Int*", 0)
+    DllCall("gdiplus\GdipMeasureString", "Ptr", pTmpG, "WStr", btnTxt, "Int", -1, "Ptr", pFontBtn, "Ptr", layout.Ptr, "Ptr", pFmt, "Ptr", rcBtn.Ptr, "Int*", 0, "Int*", 0)
+    msgW := Ceil(NumGet(rcMsg, 8, "Float"))
+    btnTxtW := Ceil(NumGet(rcBtn, 8, "Float"))
+
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pTmpG)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pTmpBmp)
+
+    padL := Round(14 * scale), padR := Round(8 * scale), gap := Round(10 * scale)
+    btnW := Max(Round(42 * scale), btnTxtW + Round(18 * scale))
+    btnH := Round(22 * scale)
+    h := Round(34 * scale)
+    w := padL + msgW + gap + btnW + padR
+
+    pBitmap := 0, pGraphics := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
+    if (!pBitmap) {
+        DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", pFmt)
+        DllCall("gdiplus\GdipDeleteFont", "Ptr", pFontMsg)
+        DllCall("gdiplus\GdipDeleteFont", "Ptr", pFontBtn)
+        DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFam)
+        return
+    }
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", pGraphics, "Int", 2)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
+
+    pillPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, (h - 2.0) / 2.0)
+    if (pillPath) {
+        pBgBrush := 0, pBrdPen := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", bgCol, "Ptr*", &pBgBrush)
+        if (pBgBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pillPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
+        }
+        DllCall("gdiplus\GdipCreatePen1", "UInt", brdCol, "Float", 1.1 * scale, "Int", 2, "Ptr*", &pBrdPen)
+        if (pBrdPen) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBrdPen, "Ptr", pillPath)
+            DllCall("gdiplus\GdipDeletePen", "Ptr", pBrdPen)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pillPath)
+    }
+
+    pFgBrush := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", fgCol, "Ptr*", &pFgBrush)
+    if (pFgBrush) {
+        rMsg := Buffer(16, 0), NumPut("Float", padL, "Float", 0.0, "Float", msgW + 4.0, "Float", Float(h), rMsg)
+        DllCall("gdiplus\GdipDrawString", "Ptr", pGraphics, "WStr", msgTxt, "Int", -1, "Ptr", pFontMsg, "Ptr", rMsg.Ptr, "Ptr", pFmt, "Ptr", pFgBrush)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pFgBrush)
+    }
+
+    btnX := padL + msgW + gap
+    btnY := (h - btnH) / 2.0
+    btnPath := CreateMicRoundedRectPath(btnX, btnY, Float(btnW), Float(btnH), btnH / 2.0)
+    if (btnPath) {
+        pBtnBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnBg, "Ptr*", &pBtnBrush)
+        if (pBtnBrush) {
+            DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBtnBrush, "Ptr", btnPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBtnBrush)
+        }
+        DllCall("gdiplus\GdipDeletePath", "Ptr", btnPath)
+    }
+
+    pBtnFgBrush := 0
+    DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFmt, "Int", 1)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnFg, "Ptr*", &pBtnFgBrush)
+    if (pBtnFgBrush) {
+        rBtn := Buffer(16, 0), NumPut("Float", btnX, "Float", btnY, "Float", Float(btnW), "Float", Float(btnH), rBtn)
+        DllCall("gdiplus\GdipDrawString", "Ptr", pGraphics, "WStr", btnTxt, "Int", -1, "Ptr", pFontBtn, "Ptr", rBtn.Ptr, "Ptr", pFmt, "Ptr", pBtnFgBrush)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBtnFgBrush)
+    }
+
+    DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", pFmt)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", pFontMsg)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", pFontBtn)
+    DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFam)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+
+    hBitmap := 0
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    if (!hBitmap)
+        return
+    toastBmp := hBitmap
+
+    pt := Buffer(8, 0)
+    DllCall("GetCursorPos", "Ptr", pt.Ptr)
+    mx := NumGet(pt, 0, "Int"), my := NumGet(pt, 4, "Int")
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    px := waR - totalW - 22
-    py := waT + 18
-    g.Show("NoActivate x" . px . " y" . py . " w" . totalW . " h" . totalH)
-    try WinSetRegion("0-0 w" . totalW . " h" . totalH . " r16-16", g.Hwnd)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
-    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", brdCol, "UInt", 4)
+    px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
+    py := my - h - Round(14 * scale)
+    if (py < waT + 10)
+        py := Min(waB - h - 10, my + Round(18 * scale))
+
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x08000000 -DPIScale")
+    g.Show("NoActivate x" . px . " y" . py . " w" . w . " h" . h)
     toastGui := g
+    toastHwnd := g.Hwnd
+
+    hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    oldBmp := DllCall("SelectObject", "Ptr", hdcMem, "Ptr", toastBmp, "Ptr")
+    ptDst := Buffer(8, 0), NumPut("Int", px, "Int", py, ptDst)
+    sz := Buffer(8, 0), NumPut("Int", w, "Int", h, sz)
+    ptSrc := Buffer(8, 0)
+    blend := Buffer(4, 0), NumPut("UChar", 0, "UChar", 0, "UChar", 255, "UChar", 1, blend)
+    DllCall("UpdateLayeredWindow", "Ptr", toastHwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+    DllCall("SelectObject", "Ptr", hdcMem, "Ptr", oldBmp)
+    DllCall("DeleteDC", "Ptr", hdcMem)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+
+    clickHook := onToastClick
+    OnMessage(0x0201, clickHook)
     closeTimer := closeToast
     SetTimer(closeTimer, -2600)
 }
