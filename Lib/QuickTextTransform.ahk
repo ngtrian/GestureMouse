@@ -226,7 +226,7 @@ QT_DetectContext(txt) {
         return ""
     if RegExMatch(t, "i)^(?:https?://|www\.)\S+$")
         return "url"
-    if RegExMatch(t, "^(?:[A-Za-z]:\\|\\\\)[^\r\n<>:""/|?*]+$") && (FileExist(t) || DirExist(t))
+    if RegExMatch(t, '^(?:[A-Za-z]:\\|\\\\)[^\r\n<>:"/|?*]+$') && (FileExist(t) || DirExist(t))
         return "path"
     return ""
 }
