@@ -3120,6 +3120,7 @@ const snLightboxClose = document.getElementById("snLightboxClose");
 const pendingImgUrls = Object.create(null);
 let composerImages = [];
 let pickingImageForEdit = false;
+let activeCardFinishEdit = null;
 let activeImageAddCb = null;
 let activeImageEditor = null;
 let pendingCtxImg = null;
@@ -4003,6 +4004,7 @@ function syncModeVisibility() {
   notesScroll.style.display = settingsMode ? "none" : "";
   composerBox.classList.toggle("hidden", trashMode || settingsMode);
   if (trashMode || settingsMode) {
+    if (activeCardFinishEdit) activeCardFinishEdit();
     searchBar.classList.remove("open");
     hdrSearchBtn.classList.remove("active");
   }
@@ -4055,6 +4057,12 @@ composerBox.addEventListener("mousedown", (e) => {
   if (!e.target.closest("button, input") && e.target !== composerInput && !composerInput.contains(e.target)) {
     e.preventDefault();
   }
+});
+composerInput.addEventListener("focus", () => {
+  if (activeCardFinishEdit) activeCardFinishEdit();
+});
+searchInput.addEventListener("focus", () => {
+  if (activeCardFinishEdit) activeCardFinishEdit();
 });
 composerInput.addEventListener("input", syncComposerLayout);
 composerInput.addEventListener("blur", (e) => {
@@ -4336,6 +4344,7 @@ function createNoteCardElement(note, origIdx) {
 
   const enterEdit = () => {
     if (card.querySelector(".note-editor")) return;
+    if (activeCardFinishEdit) activeCardFinishEdit();
     const beforeSnap = snapshotState();
     card.classList.remove("img-only");
     viewEl.style.display = "none";
@@ -4380,6 +4389,7 @@ function createNoteCardElement(note, origIdx) {
       layoutCardMasonry();
     });
     const finishEdit = () => {
+      if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
       if (!editor.parentNode) return;
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
       note.text = htmlToPlainText(cleanHtml);
@@ -4404,14 +4414,11 @@ function createNoteCardElement(note, origIdx) {
       saveNow();
       layoutCardMasonry();
     };
-    editor.addEventListener("blur", () => {
-      if (snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
-      finishEdit();
-    });
+    activeCardFinishEdit = finishEdit;
     editor.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        editor.blur();
+        finishEdit();
       }
     });
   };
