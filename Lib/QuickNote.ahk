@@ -1589,12 +1589,12 @@ mark.search-hl {
         <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
         <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
         <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+        <button type="button" class="fmt-btn" id="ctxFmtImgBtn" title="Add image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
       </div>
       <div class="sn-ctx-sep"></div>
       <button type="button" class="sn-ctx-item" id="ctxCutBtn"><span id="ctxCutLbl">Cut</span><span class="sn-ctx-k">Ctrl+X</span></button>
       <button type="button" class="sn-ctx-item" id="ctxCopyBtn"><span id="ctxCopyLbl">Copy</span><span class="sn-ctx-k">Ctrl+C</span></button>
       <button type="button" class="sn-ctx-item" id="ctxPasteBtn"><span id="ctxPasteLbl">Paste</span><span class="sn-ctx-k">Ctrl+V</span></button>
-      <button type="button" class="sn-ctx-item" id="ctxInsertImgBtn"><span id="ctxInsertImgLbl">Insert image...</span><span class="sn-ctx-k"></span></button>
       <div class="sn-ctx-sep"></div>
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
@@ -2121,12 +2121,11 @@ const snCtxFmt = document.getElementById("snCtxFmt");
 const ctxCutBtn = document.getElementById("ctxCutBtn");
 const ctxCopyBtn = document.getElementById("ctxCopyBtn");
 const ctxPasteBtn = document.getElementById("ctxPasteBtn");
-const ctxInsertImgBtn = document.getElementById("ctxInsertImgBtn");
+const ctxFmtImgBtn = document.getElementById("ctxFmtImgBtn");
 const ctxSelAllBtn = document.getElementById("ctxSelAllBtn");
 const ctxCutLbl = document.getElementById("ctxCutLbl");
 const ctxCopyLbl = document.getElementById("ctxCopyLbl");
 const ctxPasteLbl = document.getElementById("ctxPasteLbl");
-const ctxInsertImgLbl = document.getElementById("ctxInsertImgLbl");
 const ctxSelAllLbl = document.getElementById("ctxSelAllLbl");
 
 function closeEditorCtxMenu() {
@@ -2140,7 +2139,7 @@ function openEditorCtxMenu(x, y, editorEl, hasSel, hasVal) {
   ctxCutLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.cut) || "Cut";
   ctxCopyLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.copy) || "Copy";
   ctxPasteLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.paste) || "Paste";
-  ctxInsertImgLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.insertImg) || "Insert image...";
+  ctxFmtImgBtn.title = (typeof ctxLabels !== "undefined" && ctxLabels.insertImg) || "Add image";
   ctxSelAllLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.selectAll) || "Select all";
   ctxCutBtn.disabled = !hasSel;
   ctxCopyBtn.disabled = (!hasSel && !hasVal);
@@ -2186,7 +2185,8 @@ ctxPasteBtn.addEventListener("click", () => {
   closeEditorCtxMenu();
   post({ action: "requestPaste" });
 });
-ctxInsertImgBtn.addEventListener("click", () => {
+ctxFmtImgBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
   const targetEd = pendingCtxEl;
   activeImageEditor = targetEd;
   activeImageAddCb = (targetEd && targetEd._onImageAdd) ? targetEd._onImageAdd : addComposerImageFile;
