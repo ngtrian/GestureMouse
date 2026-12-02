@@ -1159,7 +1159,7 @@ OnTranslateWebMessage(jsonStr) {
         case "dragWindow":
             if (TR_Hwnd) {
                 DllCall("ReleaseCapture")
-                PostMessage(0x00A1, 2, 0, , "ahk_id " . TR_Hwnd)
+                PostMessage(0x0112, 0xF012, 0, , "ahk_id " . TR_Hwnd)
             }
         case "copyTrans":
             txt := SN_ExtractRawJsonStr(jsonStr, "text")
@@ -2294,7 +2294,7 @@ OnStickyNoteWebMessage(jsonStr) {
         case "dragWindow":
             if (SN_Hwnd) {
                 DllCall("ReleaseCapture")
-                PostMessage(0x00A1, 2, 0, , "ahk_id " . SN_Hwnd)
+                PostMessage(0x0112, 0xF012, 0, , "ahk_id " . SN_Hwnd)
             }
         case "togglePin":
             ToggleStickyNotePin()
@@ -2990,7 +2990,6 @@ mark.search-hl {
           <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
           <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
           <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
-          <button type="button" class="fmt-btn" data-cmd="checklist" title="Checklist (Ctrl+Shift+C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
         </div>
         <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -3222,11 +3221,7 @@ function plainTextToEditHtml(text) {
 function applyFormat(cmd, editorEl, barEl) {
   if (!editorEl) return;
   editorEl.focus();
-  if (cmd === "checklist") {
-    insertChecklistInEditor(editorEl);
-  } else {
-    document.execCommand(cmd, false, null);
-  }
+  document.execCommand(cmd, false, null);
   editorEl.dispatchEvent(new Event("input", { bubbles: true }));
   updateFmtBarState(barEl, editorEl);
 }
@@ -3234,7 +3229,6 @@ function updateFmtBarState(barEl, editorEl) {
   if (!barEl) return;
   barEl.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
     const cmd = btn.getAttribute("data-cmd");
-    if (cmd === "checklist") return;
     let active = false;
     try { active = !!document.queryCommandState(cmd); } catch {}
     btn.classList.toggle("active", active);
@@ -3248,7 +3242,6 @@ function createFmtBar(editorEl) {
     <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
     <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
     <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
-    <button type="button" class="fmt-btn" data-cmd="checklist" title="Checklist (Ctrl+Shift+C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
   `;
   wireFmtBar(bar, editorEl);
   return bar;
@@ -3286,8 +3279,6 @@ function setupRichEditor(editorEl, barEl) {
       e.preventDefault(); applyFormat("underline", editorEl, barEl);
     } else if (mod && e.shiftKey && k === "l") {
       e.preventDefault(); applyFormat("insertUnorderedList", editorEl, barEl);
-    } else if (mod && e.shiftKey && k === "c") {
-      e.preventDefault(); applyFormat("checklist", editorEl, barEl);
     }
   });
 }
@@ -3307,19 +3298,6 @@ document.addEventListener("click", (e) => {
     closeCardMenu();
   }
 });
-
-function insertChecklistInEditor(el) {
-  el.focus();
-  if (el.tagName === "TEXTAREA") {
-    const s = el.selectionStart ?? el.value.length;
-    el.setSelectionRange(s, s);
-    document.execCommand("insertText", false, "- [ ] ");
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    return;
-  }
-  document.execCommand("insertText", false, "- [ ] ");
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-}
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -3352,11 +3330,6 @@ document.addEventListener("keydown", (e) => {
   } else if (mod && !e.shiftKey && k === "n") {
     e.preventDefault();
     openComposer();
-  } else if (mod && e.shiftKey && k === "c") {
-    if (ae && (ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
-      e.preventDefault();
-      insertChecklistInEditor(ae);
-    }
   } else if (e.key === "Escape" && searchBar.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
@@ -4024,7 +3997,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     trash = incomingTrash;
   }
   renderNotes();
-  resizeTextarea(composerInput);
 });
 
 post({ action: "ready" });
