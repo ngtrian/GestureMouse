@@ -1372,6 +1372,9 @@ mark.search-hl {
 .keep-row.cols-1 { grid-template-columns: 1fr; }
 .keep-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .keep-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.keep-row.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.keep-row.cols-5 { grid-template-columns: repeat(5, 1fr); }
+.keep-row.cols-6 { grid-template-columns: repeat(6, 1fr); }
 .thumb-item {
   position: relative;
   overflow: hidden;
@@ -1379,17 +1382,37 @@ mark.search-hl {
   cursor: zoom-in;
   width: 100%;
 }
-.note-thumbs .keep-row.cols-1 .thumb-item { height: 185px; }
-.note-thumbs .keep-row.cols-2 .thumb-item { height: 120px; }
-.note-thumbs .keep-row.cols-3 .thumb-item { height: 84px; }
+.note-thumbs .keep-row.cols-1 .thumb-item {
+  height: auto;
+  max-height: 280px;
+}
+.note-thumbs .keep-row.cols-1 .thumb-item img {
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+}
+.note-thumbs .keep-row:not(.cols-1) .thumb-item {
+  aspect-ratio: 4 / 3;
+  max-height: 210px;
+}
+.note-thumbs .keep-row.cols-4 .thumb-item,
+.note-thumbs .keep-row.cols-5 .thumb-item,
+.note-thumbs .keep-row.cols-6 .thumb-item {
+  aspect-ratio: 1 / 1;
+  max-height: 170px;
+}
 .composer-thumbs .keep-row.cols-1 .thumb-item { height: 120px; }
 .composer-thumbs .keep-row.cols-2 .thumb-item { height: 88px; }
 .composer-thumbs .keep-row.cols-3 .thumb-item { height: 70px; }
+.composer-thumbs .keep-row.cols-4 .thumb-item,
+.composer-thumbs .keep-row.cols-5 .thumb-item,
+.composer-thumbs .keep-row.cols-6 .thumb-item { height: 64px; }
 .thumb-item img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 22%;
   transition: transform 0.16s ease;
 }
 .thumb-item:hover img { transform: scale(1.02); }
@@ -1681,26 +1704,34 @@ async function compressAndSaveImage(fileOrBlob) {
   return fileName;
 }
 
-function getKeepRowSizes(count) {
+function getEffectiveMaxCols() {
+  if (!trashMode && viewMode === "card") return 3;
+  const w = notesWrap.clientWidth || window.innerWidth || 420;
+  return Math.max(3, Math.min(6, Math.floor(w / 145)));
+}
+function getKeepRowSizes(count, maxPerRow = 3) {
   if (count <= 0) return [];
-  if (count <= 3) return [count];
-  if (count === 4) return [2, 2];
-  if (count === 5) return [2, 3];
+  if (count <= maxPerRow) return [count];
+  if (maxPerRow <= 3) {
+    if (count === 4) return [2, 2];
+    if (count === 5) return [2, 3];
+  }
   const rows = [];
   let rem = count;
   while (rem > 0) {
-    if (rem === 4) { rows.push(2, 2); break; }
-    if (rem === 5) { rows.push(2, 3); break; }
-    const take = Math.min(3, rem);
+    if (maxPerRow <= 3 && rem === 4) { rows.push(2, 2); break; }
+    if (maxPerRow <= 3 && rem === 5) { rows.push(2, 3); break; }
+    const take = Math.min(maxPerRow, rem);
     rows.push(take);
     rem -= take;
   }
   return rows;
 }
-function renderThumbs(container, images, editable, onRemove) {
+function renderThumbs(container, images, editable, onRemove, maxPerRow) {
   container.innerHTML = "";
   if (!Array.isArray(images) || images.length === 0) return;
-  const rowSizes = getKeepRowSizes(images.length);
+  const colsLimit = maxPerRow || getEffectiveMaxCols();
+  const rowSizes = getKeepRowSizes(images.length, colsLimit);
   let cursor = 0;
   rowSizes.forEach(cols => {
     const row = document.createElement("div");
@@ -2103,6 +2134,9 @@ function closeEditorCtxMenu() {
 }
 function openEditorCtxMenu(x, y, editorEl, hasSel, hasVal) {
   pendingCtxEl = editorEl;
+  const isComposer = (editorEl === composerInput);
+  snCtxFmt.style.display = isComposer ? "none" : "";
+  if (snCtxFmt.nextElementSibling) snCtxFmt.nextElementSibling.style.display = isComposer ? "none" : "";
   ctxCutLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.cut) || "Cut";
   ctxCopyLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.copy) || "Copy";
   ctxPasteLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.paste) || "Paste";
@@ -2111,7 +2145,7 @@ function openEditorCtxMenu(x, y, editorEl, hasSel, hasVal) {
   ctxCutBtn.disabled = !hasSel;
   ctxCopyBtn.disabled = (!hasSel && !hasVal);
   ctxSelAllBtn.disabled = !hasVal;
-  updateFmtBarState(snCtxFmt, editorEl);
+  if (!isComposer) updateFmtBarState(snCtxFmt, editorEl);
   snCtxMenu.style.left = "0px";
   snCtxMenu.style.top = "0px";
   snCtxMenu.classList.add("open");
@@ -2753,8 +2787,18 @@ function fitQuickNoteHeight() {
   });
 }
 
+let lastLayoutCols = 0;
+let resizeRenderTimer = 0;
 window.addEventListener("resize", () => {
   requestAnimationFrame(layoutCardMasonry);
+  clearTimeout(resizeRenderTimer);
+  resizeRenderTimer = setTimeout(() => {
+    const colsNow = getEffectiveMaxCols();
+    if (colsNow !== lastLayoutCols && (trashMode || viewMode === "list")) {
+      lastLayoutCols = colsNow;
+      renderNotes();
+    }
+  }, 100);
 });
 
 document.addEventListener("contextmenu", (e) => {
@@ -2815,6 +2859,7 @@ notesScroll.addEventListener("scroll", () => {
 
 function renderNotes() {
   closeCardMenu();
+  lastLayoutCols = getEffectiveMaxCols();
   notesWrap.className = "notes-wrap " + (!trashMode && viewMode === "card" ? "card" : "list");
   notesWrap.innerHTML = "";
   renderedCount = 0;
