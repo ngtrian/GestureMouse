@@ -1316,8 +1316,10 @@ ShowStickyNote(noActivate := false) {
         SN_IsVisible := true
         if (SN_WebReady) {
             PushStickyNoteState()
-            if (!noActivate && IsObject(SN_WV))
+            if (!noActivate && IsObject(SN_WV)) {
                 try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
+                SetTimer(SN_FocusComposerDelayed, -50)
+            }
             SN_FocusOnShow := false
         }
         if (SN_AutoHide)
@@ -1504,6 +1506,7 @@ OnStickyNoteWebMessage(jsonStr) {
                 SN_FocusOnShow := false
                 SN_WV.Focus()
                 try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
+                SetTimer(SN_FocusComposerDelayed, -50)
             }
         case "dragWindow":
             if (SN_Hwnd) {
@@ -1713,6 +1716,18 @@ OnStickyNoteSize(guiObj, minMax, width, height) {
         SN_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
         if (IsObject(SN_WV))
             SN_WV.Resize()
+    }
+}
+
+SN_FocusComposerDelayed() {
+    global SN_IsVisible, SN_Hwnd, SN_WV, SN_WebReady, SN_Collapsed
+    if (!SN_IsVisible || SN_Collapsed || !SN_Hwnd || !DllCall("IsWindowVisible", "Ptr", SN_Hwnd))
+        return
+    try WinActivate("ahk_id " . SN_Hwnd)
+    if (IsObject(SN_WV)) {
+        SN_WV.Focus()
+        if (SN_WebReady)
+            try SN_WV.PostWebMessageAsJson('{"type":"focusComposer"}')
     }
 }
 
@@ -1964,6 +1979,25 @@ html, body {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+.composer.has-content {
+  padding: 7px 8px 6px 10px;
+  gap: 6px;
+}
+.composer.has-content .composer-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.composer.has-content .composer-input {
+  width: 100%;
+  padding: 0;
+}
+.composer.has-content .composer-footer {
+  width: 100%;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
 }
 .fmt-bar {
   display: flex;
@@ -3764,6 +3798,7 @@ function refreshComposerThumbs() {
     composerImages.splice(idx, 1);
     refreshComposerThumbs();
   });
+  syncComposerLayout();
 }
 async function addComposerImageFile(file) {
   if (composerImages.length >= 6) return;
@@ -4040,6 +4075,24 @@ function resizeTextarea(ta) {
   ta.style.height = ta.scrollHeight + "px";
 }
 
+function syncComposerLayout() {
+  const txt = (composerInput.textContent || "").replace(/\u200B/g, "").trim();
+  const hasRich = !!composerInput.querySelector("ul, ol, li, input, img, br");
+  composerBox.classList.toggle("has-content", txt.length > 0 || hasRich || composerImages.length > 0);
+}
+function focusComposerInput() {
+  if (trashMode || settingsMode || appRoot.classList.contains("collapsed")) return;
+  composerInput.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  if (sel && (!sel.rangeCount || !composerInput.contains(sel.anchorNode))) {
+    const range = document.createRange();
+    range.selectNodeContents(composerInput);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+}
+composerInput.addEventListener("input", syncComposerLayout);
 composerInput.addEventListener("keydown", (e) => {
   const inList = document.queryCommandState("insertUnorderedList") || document.queryCommandState("insertOrderedList");
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -4065,6 +4118,7 @@ function submitComposer() {
   composerInput.innerHTML = "";
   composerImages = [];
   refreshComposerThumbs();
+  syncComposerLayout();
   saveNow();
   renderNotes();
   notesScroll.scrollTop = 0;
@@ -4650,9 +4704,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
   if (msg.type === "focusComposer") {
-    if (!trashMode && !settingsMode && !appRoot.classList.contains("collapsed")) {
-      composerInput.focus();
-    }
+    focusComposerInput();
     return;
   }
   if (msg.type === "decodeWebpForCopy" && msg.dataUrl) {
