@@ -17,6 +17,14 @@ TR_CalcInitialSize(srcText) {
 }
 
 
+ToggleQuickTranslatePopup() {
+    global TR_IsVisible
+    if (TR_IsVisible)
+        HideQuickTranslatePopup()
+    else
+        ShowQuickTranslatePopup("")
+}
+
 ShowQuickTranslatePopup(srcText) {
     global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
     global TR_SourceText, TR_TargetLang, TR_IsDark, TR_UserResized
@@ -222,11 +230,19 @@ RunQuickTranslateAndPush(pinOnly := false, skipSrcOverwrite := false) {
             . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
             . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
             . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
+            . ',"srcPlaceholder":"' . EscapeJsonStr(L("QT_TransSrcPlaceholder")) . '"'
             . '}'
     }
 
     if (pinOnly) {
         try TR_WV.PostWebMessageAsJson(buildPayload(lastOk ? lastTranslated : L("QT_TransError"), false, !lastOk))
+        return
+    }
+
+    if (Trim(TR_SourceText, " `t`r`n") = "") {
+        lastTranslated := ""
+        lastOk := true
+        try TR_WV.PostWebMessageAsJson(buildPayload("", false, false))
         return
     }
 
@@ -744,6 +760,12 @@ srcBox.addEventListener("input", () => {
   curSource = srcBox.value;
   resizeSrcBox();
   clearTimeout(retransTimer);
+  if (!srcBox.value.trim()) {
+    dstBox.textContent = "";
+    dstBox.className = "box dst-box";
+    curTranslated = "";
+    return;
+  }
   retransTimer = setTimeout(() => {
     if (srcBox.value.trim()) post({ action: "retranslate", textEnc: encodeURIComponent(srcBox.value) });
   }, 450);
@@ -950,12 +972,15 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   };
   btnSpeakSrc.title = msg.speakSrcLabel || "Listen original";
   btnSpeakDst.title = msg.speakDstLabel || "Listen translation";
+  srcBox.placeholder = msg.srcPlaceholder || "";
   curSource = msg.source || "";
   if (!msg.skipSrc && srcBox.value !== curSource)
     srcBox.value = curSource;
   dstBox.textContent = msg.translated || "";
   dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
   curTranslated = (!msg.loading && !msg.error) ? (msg.translated || "") : "";
+  if (!curSource && !msg.skipSrc)
+    srcBox.focus();
   requestAnimationFrame(fitPopupHeight);
 });
 

@@ -647,6 +647,7 @@ function applyState(data) {
   document.getElementById("chkQuickTextEnabled").checked = (st.quickTextEnabled !== undefined) ? !!st.quickTextEnabled : true;
   renderHotkeyPills("lblQuickTextHk", st.quickTextHotkey, "");
   renderHotkeyPills("lblStickyNoteHk", st.stickyNoteHotkey, "");
+  renderHotkeyPills("lblQuickTranslateHk", st.quickTranslateHotkey, "");
   renderQuickTextButtons(st.quickTextButtons ?? "upper,lower,title,sentence,noaccent,clean,search,translate,note,context");
 
   document.getElementById("chkEyeCareEnabled").checked = !!st.eyeCareEnabled;
@@ -712,8 +713,9 @@ const HOTKEY_BTN_MAP = {
   popupPick:  { btnId: "btnPickPopupHk",      action: "pickPopupHotkey" },
   lockCenter: { btnId: "btnPickLockCenterHk", action: "pickLockCenterHotkey" },
   audioSwitch:{ btnId: "btnPickAudioSwitch",  action: "pickAudioSwitchHotkey" },
-  quickText:  { btnId: "btnPickQuickText",    action: "pickQuickTextHotkey" },
-  stickyNote: { btnId: "btnPickStickyNote",   action: "pickStickyNoteHotkey" }
+  quickText:      { btnId: "btnPickQuickText",      action: "pickQuickTextHotkey" },
+  stickyNote:     { btnId: "btnPickStickyNote",     action: "pickStickyNoteHotkey" },
+  quickTranslate: { btnId: "btnPickQuickTranslate", action: "pickQuickTranslateHotkey" }
 };
 
 function startInlineHotkey(id) {

@@ -202,7 +202,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
     global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
     global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey, QuickTextButtons
     global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
@@ -235,6 +235,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     audioSwitchTxt := (AudioSwitchHotkey != "") ? FormatHotkeyText(AudioSwitchHotkey) : L("AOT_NoHotkey")
     quickTextTxt := (QuickTextHotkey != "") ? FormatHotkeyText(QuickTextHotkey) : L("AOT_NoHotkey")
     stickyNoteTxt := (StickyNoteHotkey != "") ? FormatHotkeyText(StickyNoteHotkey) : L("AOT_NoHotkey")
+    quickTranslateTxt := (QuickTranslateHotkey != "") ? FormatHotkeyText(QuickTranslateHotkey) : L("AOT_NoHotkey")
     aotCount := IsObject(AOTPinnedWindows) ? AOTPinnedWindows.Count : 0
 
     micDevsProp := ""
@@ -326,6 +327,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"quickTextEnabled":' . (QuickTextEnabled ? "true" : "false") . ','
             . '"quickTextHotkey":"' . EscapeJsonStr(quickTextTxt) . '",'
             . '"stickyNoteHotkey":"' . EscapeJsonStr(stickyNoteTxt) . '",'
+            . '"quickTranslateHotkey":"' . EscapeJsonStr(quickTranslateTxt) . '",'
             . '"quickTextButtons":"' . EscapeJsonStr(QuickTextButtons) . '",'
             . '"eyeCareEnabled":' . (EyeCareEnabled ? "true" : "false") . ','
             . '"eyeCareWorkMinutes":' . Integer(EyeCareWorkMinutes) . ','
@@ -420,6 +422,7 @@ OnSettingsWebMessage(jsonStr) {
                 case "audioSwitch":     OnSaveAudioSwitchHk("")
                 case "quickText":       OnSaveQuickTextHk("")
                 case "stickyNote":      OnSaveStickyNoteHk("")
+                case "quickTranslate":  OnSaveQuickTranslateHk("")
             }
 
         case "runAsAdmin":
@@ -661,6 +664,9 @@ OnSettingsWebMessage(jsonStr) {
 
         case "pickStickyNoteHotkey":
             StartSettingsInlineHotkey("stickyNote", StickyNoteHotkey, "^!n", OnSaveStickyNoteHk)
+
+        case "pickQuickTranslateHotkey":
+            StartSettingsInlineHotkey("quickTranslate", QuickTranslateHotkey, "^!d", OnSaveQuickTranslateHk)
 
         case "openStickyNote":
             ShowStickyNote()
@@ -1169,11 +1175,19 @@ OnSaveStickyNoteHk(newHk) {
     PushSettingsState()
 }
 
+OnSaveQuickTranslateHk(newHk) {
+    global QuickTranslateHotkey
+    QuickTranslateHotkey := newHk
+    SaveQuickTextSettings()
+    ApplyQuickTextHotkeys()
+    PushSettingsState()
+}
+
 ResetAllHotkeysToDefaults() {
     global AOTHotkey, AOTClickThroughHotkey, AOTOpacityUpHotkey, AOTOpacityDownHotkey, WinMinimizeHotkey, WinRestoreHotkey
     global AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global MicMuteHotkey, MicPttHotkey, ScreenOffHotkey, PopupPickHotkey, LockCenterHotkey
-    global AudioSwitchHotkey, QuickTextHotkey, StickyNoteHotkey
+    global AudioSwitchHotkey, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
 
@@ -1221,6 +1235,7 @@ ResetAllHotkeysToDefaults() {
 
     QuickTextHotkey := "^!q"
     StickyNoteHotkey := "^!n"
+    QuickTranslateHotkey := "^!d"
     SaveQuickTextSettings()
     ApplyQuickTextHotkeys()
 

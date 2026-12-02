@@ -4,6 +4,7 @@
 global QuickTextEnabled := 1
 global QuickTextHotkey := "^!q"
 global StickyNoteHotkey := "^!n"
+global QuickTranslateHotkey := "^!d"
 global QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
 
 global QT_BarGui := ""
@@ -58,13 +59,14 @@ global SN_IsDark := false
 global QT_CtxMenuOpen := false
 
 InitQuickTextTransform() {
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
     global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
     StickyNoteHotkey := "^!n"
+    QuickTranslateHotkey := "^!d"
     QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
     TR_SourceLang := "auto"
     TR_TargetLang := "vi"
@@ -80,6 +82,7 @@ InitQuickTextTransform() {
     }
     try QuickTextHotkey := RegRead(regKey, "QuickTextHotkey")
     try StickyNoteHotkey := RegRead(regKey, "StickyNoteHotkey")
+    try QuickTranslateHotkey := RegRead(regKey, "QuickTranslateHotkey")
     try {
         vBtns := RegRead(regKey, "QuickTextButtons")
         if (vBtns != "")
@@ -149,11 +152,12 @@ SaveTranslatePrefs() {
 }
 
 SaveQuickTextSettings() {
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey, QuickTextButtons
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(QuickTextEnabled ? 1 : 0, "REG_DWORD", regKey, "QuickTextEnabled")
     try RegWrite(QuickTextHotkey, "REG_SZ", regKey, "QuickTextHotkey")
     try RegWrite(StickyNoteHotkey, "REG_SZ", regKey, "StickyNoteHotkey")
+    try RegWrite(QuickTranslateHotkey, "REG_SZ", regKey, "QuickTranslateHotkey")
     try RegWrite(QuickTextButtons, "REG_SZ", regKey, "QuickTextButtons")
 }
 
@@ -169,9 +173,10 @@ SaveStickyNoteWinState() {
 }
 
 ApplyQuickTextHotkeys() {
-    global AllHotkeysEnabled, QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
+    global AllHotkeysEnabled, QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
     static regQtHk := ""
     static regSnHk := ""
+    static regTrHk := ""
 
     if (regQtHk != "") {
         try Hotkey(regQtHk, QuickTextHotkeyHandler, "Off")
@@ -180,6 +185,10 @@ ApplyQuickTextHotkeys() {
     if (regSnHk != "") {
         try Hotkey(regSnHk, StickyNoteHotkeyHandler, "Off")
         regSnHk := ""
+    }
+    if (regTrHk != "") {
+        try Hotkey(regTrHk, QuickTranslateHotkeyHandler, "Off")
+        regTrHk := ""
     }
 
     if (AllHotkeysEnabled && QuickTextEnabled) {
@@ -193,6 +202,12 @@ ApplyQuickTextHotkeys() {
             try {
                 Hotkey(StickyNoteHotkey, StickyNoteHotkeyHandler, "On")
                 regSnHk := StickyNoteHotkey
+            }
+        }
+        if (QuickTranslateHotkey != "") {
+            try {
+                Hotkey(QuickTranslateHotkey, QuickTranslateHotkeyHandler, "On")
+                regTrHk := QuickTranslateHotkey
             }
         }
     }
@@ -221,6 +236,11 @@ QuickTextHotkeyHandler(*) {
 StickyNoteHotkeyHandler(*) {
     Send("{Blind}{vkE8}")
     ToggleStickyNote()
+}
+
+QuickTranslateHotkeyHandler(*) {
+    Send("{Blind}{vkE8}")
+    ToggleQuickTranslatePopup()
 }
 
 TriggerQuickTextTransform() {
