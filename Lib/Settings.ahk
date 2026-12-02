@@ -66,6 +66,10 @@ _CreateSettingsHost(isDark, showNow := true) {
     SettingsGui.BackColor := isDark ? "181a20" : "f5f6fa"
     hSettingsGui := SettingsGui.Hwnd
     SetGuiYellowIcon(hSettingsGui)
+    if (IsSet(SN_SetWindowAppId)) {
+        icoPath := A_IsCompiled ? A_ScriptFullPath : (A_ScriptDir . "\image\logo.ico")
+        SN_SetWindowAppId(hSettingsGui, "GestureMouse.Settings", FileExist(icoPath) ? icoPath : "", "GestureMouse - " . L("Set_Title"), "")
+    }
     ApplySettingsWindowTheme(hSettingsGui, isDark)
 
     SettingsGui.OnEvent("Size", OnSettingsGuiSize)

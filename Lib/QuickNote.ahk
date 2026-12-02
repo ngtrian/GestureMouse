@@ -657,15 +657,21 @@ SN_FormatFileSize(bytes) {
     return Format("{:.2f} MB", bytes / 1048576.0)
 }
 
-SN_CountJsonArrayItems(arrStr) {
+SN_CountNotesInJson(dataJson) {
+    pos := RegExMatch(dataJson, '"notes"\s*:\s*\[')
+    if (!pos)
+        return 0
+    bracketPos := InStr(dataJson, "[", , pos)
+    if (!bracketPos)
+        return 0
     count := 0
     depth := 0
     inStr := false
     esc := false
-    len := StrLen(arrStr)
-    i := 1
+    len := StrLen(dataJson)
+    i := bracketPos
     while (i <= len) {
-        ch := SubStr(arrStr, i, 1)
+        ch := SubStr(dataJson, i, 1)
         if (inStr) {
             if (esc)
                 esc := false
@@ -682,8 +688,12 @@ SN_CountJsonArrayItems(arrStr) {
                 depth += 1
             } else if (ch = "[") {
                 depth += 1
-            } else if (ch = "}" || ch = "]") {
+            } else if (ch = "}") {
                 depth -= 1
+            } else if (ch = "]") {
+                depth -= 1
+                if (depth <= 0)
+                    break
             }
         }
         i += 1
@@ -699,8 +709,7 @@ SN_RecordBackupMetadata(zipPath) {
     try sz := FileGetSize(zipPath)
     SN_BackupLastSize := SN_FormatFileSize(sz)
     dataJson := LoadStickyNoteDataJson()
-    notesArr := SN_ExtractNotesArrayFromData(dataJson)
-    SN_BackupLastNotes := SN_CountJsonArrayItems(notesArr)
+    SN_BackupLastNotes := SN_CountNotesInJson(dataJson)
     imgCount := 0
     imgDir := GetStickyNoteImagesDir()
     if (DirExist(imgDir)) {
@@ -710,6 +719,42 @@ SN_RecordBackupMetadata(zipPath) {
         }
     }
     SN_BackupLastImages := imgCount
+    SaveStickyNoteBackupPrefs()
+}
+
+SN_BackfillLastBackupMetadata() {
+    global SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
+    if (SN_BackupLastFile != "" && FileExist(SN_BackupLastFile))
+        return
+    if (SN_BackupDir = "" || !DirExist(SN_BackupDir))
+        return
+    candidate := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
+    if (!FileExist(candidate))
+        return
+    SN_BackupLastFile := candidate
+    sz := 0
+    try sz := FileGetSize(candidate)
+    SN_BackupLastSize := SN_FormatFileSize(sz)
+    if (SN_BackupLastTime = "") {
+        try {
+            mt := FileGetTime(candidate, "M")
+            if (mt != "")
+                SN_BackupLastTime := FormatTime(mt, "HH:mm - dd/MM/yyyy")
+        }
+    }
+    if (SN_BackupLastNotes = 0 && SN_BackupLastImages = 0) {
+        dataJson := LoadStickyNoteDataJson()
+        SN_BackupLastNotes := SN_CountNotesInJson(dataJson)
+        imgCount := 0
+        imgDir := GetStickyNoteImagesDir()
+        if (DirExist(imgDir)) {
+            Loop Files, imgDir . "\*.*" {
+                if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
+                    imgCount += 1
+            }
+        }
+        SN_BackupLastImages := imgCount
+    }
     SaveStickyNoteBackupPrefs()
 }
 
@@ -1539,6 +1584,7 @@ PushStickyNoteState() {
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     if (!SN_WebReady || !IsObject(SN_WV))
         return
+    SN_BackfillLastBackupMetadata()
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     dataJson := LoadStickyNoteDataJson()
     gdList := SN_GetAllGoogleDriveAccounts()
