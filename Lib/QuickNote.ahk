@@ -47,7 +47,6 @@ SN_SaveImageFromDataUrl(fileName, dataUrl) {
 }
 
 SN_CopyImageFromDataUrl(dataUrl) {
-    global SN_Hwnd
     static gdipToken := 0
     if (!SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen))
         return false
@@ -65,31 +64,64 @@ SN_CopyImageFromDataUrl(dataUrl) {
     ObjRelease(pStream)
     if (hr != 0 || !pBitmap)
         return false
+    w := 0, h := 0
+    DllCall("gdiplus\GdipGetImageWidth", "Ptr", pBitmap, "UInt*", &w)
+    DllCall("gdiplus\GdipGetImageHeight", "Ptr", pBitmap, "UInt*", &h)
     hBitmap := 0
     hr2 := DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0xFFFFFFFF, "Int")
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
-    if (hr2 != 0 || !hBitmap)
+    if (hr2 != 0 || !hBitmap || w <= 0 || h <= 0) {
+        if (hBitmap)
+            DllCall("DeleteObject", "Ptr", hBitmap)
         return false
+    }
+
+    imgSize := w * h * 4
+    hDib := DllCall("GlobalAlloc", "UInt", 0x0042, "UPtr", 40 + imgSize, "Ptr")
+    if (!hDib) {
+        DllCall("DeleteObject", "Ptr", hBitmap)
+        return false
+    }
+    pDib := DllCall("GlobalLock", "Ptr", hDib, "Ptr")
+    NumPut("UInt", 40, "Int", w, "Int", h, "UShort", 1, "UShort", 32, "UInt", 0, "UInt", imgSize, pDib, 0)
+    hdc := DllCall("GetDC", "Ptr", 0, "Ptr")
+    DllCall("GetDIBits", "Ptr", hdc, "Ptr", hBitmap, "UInt", 0, "UInt", h, "Ptr", pDib + 40, "Ptr", pDib, "UInt", 0)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdc)
+    DllCall("GlobalUnlock", "Ptr", hDib)
+    DllCall("DeleteObject", "Ptr", hBitmap)
+
+    cfPng := DllCall("RegisterClipboardFormatW", "WStr", "PNG", "UInt")
+    hPng := DllCall("GlobalAlloc", "UInt", 0x0042, "UPtr", byteLen, "Ptr")
+    if (hPng) {
+        pPng := DllCall("GlobalLock", "Ptr", hPng, "Ptr")
+        DllCall("RtlMoveMemory", "Ptr", pPng, "Ptr", buf.Ptr, "UPtr", byteLen)
+        DllCall("GlobalUnlock", "Ptr", hPng)
+    }
+
     opened := false
     Loop 4 {
-        if (DllCall("OpenClipboard", "Ptr", 0)) {
+        if (DllCall("OpenClipboard", "Ptr", A_ScriptHwnd)) {
             opened := true
             break
         }
         Sleep(15)
     }
     if (!opened) {
-        DllCall("DeleteObject", "Ptr", hBitmap)
+        DllCall("GlobalFree", "Ptr", hDib)
+        if (hPng)
+            DllCall("GlobalFree", "Ptr", hPng)
         return false
     }
     DllCall("EmptyClipboard")
-    ok := DllCall("SetClipboardData", "UInt", 2, "Ptr", hBitmap, "Ptr") ; CF_BITMAP = 2
-    DllCall("CloseClipboard")
-    if (!ok) {
-        DllCall("DeleteObject", "Ptr", hBitmap)
-        return false
+    okDib := DllCall("SetClipboardData", "UInt", 8, "Ptr", hDib, "Ptr") ; CF_DIB = 8
+    if (!okDib)
+        DllCall("GlobalFree", "Ptr", hDib)
+    if (cfPng && hPng) {
+        if (!DllCall("SetClipboardData", "UInt", cfPng, "Ptr", hPng, "Ptr"))
+            DllCall("GlobalFree", "Ptr", hPng)
     }
-    return true
+    DllCall("CloseClipboard")
+    return !!okDib
 }
 
 SN_ReadImageAsDataUrl(fileName) {
