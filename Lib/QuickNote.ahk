@@ -119,9 +119,9 @@ SN_ApplyStickyNoteIcon(hwnd) {
     if (!SN_IconSmall)
         SN_IconSmall := SN_CreateStickyNoteIcon(16)
     if (SN_IconBig)
-        SendMessage(0x0080, 1, SN_IconBig, , "ahk_id " . hwnd) ; WM_SETICON ICON_BIG
+        DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x0080, "Ptr", 1, "Ptr", SN_IconBig, "Ptr") ; WM_SETICON ICON_BIG
     if (SN_IconSmall)
-        SendMessage(0x0080, 0, SN_IconSmall, , "ahk_id " . hwnd) ; WM_SETICON ICON_SMALL
+        DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x0080, "Ptr", 0, "Ptr", SN_IconSmall, "Ptr") ; WM_SETICON ICON_SMALL
 }
 
 ; ========================================================
