@@ -12,6 +12,53 @@ GetStickyNoteDataDir() {
     return dir
 }
 
+GetStickyNoteImagesDir() {
+    dir := GetStickyNoteDataDir() . "\images"
+    if (!DirExist(dir))
+        try DirCreate(dir)
+    return dir
+}
+
+SN_SaveImageFromDataUrl(fileName, dataUrl) {
+    if (!RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
+        return false
+    commaPos := InStr(dataUrl, ",")
+    b64 := commaPos ? SubStr(dataUrl, commaPos + 1) : dataUrl
+    if (b64 = "")
+        return false
+    byteLen := 0
+    if (!DllCall("Crypt32\CryptStringToBinaryW", "WStr", b64, "UInt", 0, "UInt", 1, "Ptr", 0, "UInt*", &byteLen, "Ptr", 0, "Ptr", 0) || byteLen <= 0)
+        return false
+    buf := Buffer(byteLen, 0)
+    if (!DllCall("Crypt32\CryptStringToBinaryW", "WStr", b64, "UInt", 0, "UInt", 1, "Ptr", buf.Ptr, "UInt*", &byteLen, "Ptr", 0, "Ptr", 0))
+        return false
+    outPath := GetStickyNoteImagesDir() . "\" . fileName
+    try {
+        f := FileOpen(outPath, "w")
+        f.RawWrite(buf, byteLen)
+        f.Close()
+        return true
+    }
+    return false
+}
+
+SN_GcStickyNoteImages(keepStr) {
+    keepMap := Map()
+    if (keepStr != "") {
+        for _, fn in StrSplit(keepStr, "|") {
+            fn := Trim(fn)
+            if (fn != "")
+                keepMap[fn] := true
+        }
+    }
+    imgDir := GetStickyNoteImagesDir()
+    Loop Files, imgDir . "\*.*" {
+        if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$") && !keepMap.Has(A_LoopFileName)) {
+            try FileDelete(A_LoopFileFullPath)
+        }
+    }
+}
+
 GetStickyNoteFilePath() {
     return GetStickyNoteDataDir() . "\stickynote.txt"
 }
@@ -595,6 +642,7 @@ ToggleStickyNoteCollapse(*) {
 }
 
 OnStickyNoteWebReady(wv) {
+    wv.SetVirtualHostNameToFolderMapping("sn-images.local", GetStickyNoteImagesDir(), 1)
     wv.NavigateToString(GetStickyNoteHtml())
 }
 
@@ -648,6 +696,14 @@ OnStickyNoteWebMessage(jsonStr) {
             u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (u != "")
                 try Run(u)
+        case "saveImage":
+            fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
+            du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
+            if (fn != "" && du != "")
+                SN_SaveImageFromDataUrl(fn, du)
+        case "gcImages":
+            keep := SN_ExtractRawJsonStr(jsonStr, "keep")
+            SN_GcStickyNoteImages(keep)
     }
 }
 
@@ -691,6 +747,7 @@ PushStickyNoteState() {
         . ',"trashDeletePerm":"' . EscapeJsonStr(L("SN_TrashDeletePerm")) . '"'
         . ',"trashClearAll":"' . EscapeJsonStr(L("SN_TrashClearAll")) . '"'
         . ',"trashBack":"' . EscapeJsonStr(L("SN_TrashBack")) . '"'
+        . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -1283,6 +1340,114 @@ mark.search-hl {
   cursor: pointer;
 }
 .undo-btn:hover { opacity: 0.88; }
+.composer-thumbs, .note-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.composer-thumbs:empty, .note-thumbs:empty { display: none; }
+.thumb-item {
+  position: relative;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: rgba(128,128,128,0.08);
+  cursor: zoom-in;
+}
+.composer-thumbs .thumb-item {
+  width: 58px;
+  height: 58px;
+}
+.note-thumbs .thumb-item {
+  max-width: 100%;
+  max-height: 150px;
+}
+.thumb-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  max-height: 150px;
+}
+.thumb-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0,0,0,0.65);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.thumb-del:hover { background: #ef4444; }
+.composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.composer-img-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.composer-img-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.composer-img-btn svg { width: 14px; height: 14px; }
+.sn-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0,0,0,0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.sn-lightbox.open { display: flex; }
+.sn-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+  object-fit: contain;
+}
+.sn-lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sn-lightbox-close:hover { background: rgba(255,255,255,0.28); }
 </style>
 </head>
 <body>
@@ -1328,12 +1493,19 @@ mark.search-hl {
     </div>
     <div class="composer" id="composerBox">
       <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
+      <div class="composer-thumbs" id="composerThumbs"></div>
       <div class="composer-footer">
-        <div class="fmt-bar" id="composerFmtBar">
-          <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-          <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
-          <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+        <div class="composer-tools">
+          <div class="fmt-bar" id="composerFmtBar">
+            <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+            <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+          </div>
+          <button type="button" class="composer-img-btn" id="composerImgBtn" title="Add image">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+          <input type="file" id="composerImgInput" accept="image/*" multiple hidden />
         </div>
         <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1361,6 +1533,10 @@ mark.search-hl {
       <div class="sn-ctx-sep"></div>
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
+    <div class="sn-lightbox" id="snLightbox">
+      <button type="button" class="sn-lightbox-close" id="snLightboxClose">&times;</button>
+      <img id="snLightboxImg" alt="" />
+    </div>
   </div>
 </div>
 <script>
@@ -1387,7 +1563,142 @@ const searchInput = document.getElementById("searchInput");
 const searchClear = document.getElementById("searchClear");
 const composerBox = document.getElementById("composerBox");
 const composerInput = document.getElementById("composerInput");
+const composerThumbs = document.getElementById("composerThumbs");
+const composerImgBtn = document.getElementById("composerImgBtn");
+const composerImgInput = document.getElementById("composerImgInput");
 const composerAddBtn = document.getElementById("composerAddBtn");
+const snLightbox = document.getElementById("snLightbox");
+const snLightboxImg = document.getElementById("snLightboxImg");
+const snLightboxClose = document.getElementById("snLightboxClose");
+
+const pendingImgUrls = Object.create(null);
+let composerImages = [];
+
+function getNoteImgSrc(fileName) {
+  return pendingImgUrls[fileName] || ("https://sn-images.local/" + encodeURIComponent(fileName));
+}
+function hasNoteContent(n) {
+  return !!n && (((n.text || "").trim() !== "") || (Array.isArray(n.images) && n.images.length > 0));
+}
+function openLightbox(src) {
+  if (!src) return;
+  snLightboxImg.src = src;
+  snLightbox.classList.add("open");
+}
+function closeLightbox() {
+  snLightbox.classList.remove("open");
+  snLightboxImg.src = "";
+}
+snLightboxClose.addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeLightbox();
+});
+snLightbox.addEventListener("click", (e) => {
+  if (e.target === snLightbox) closeLightbox();
+});
+
+async function compressAndSaveImage(fileOrBlob) {
+  if (!fileOrBlob) return null;
+  let bmp = null;
+  try {
+    bmp = await createImageBitmap(fileOrBlob);
+  } catch {
+    return null;
+  }
+  const maxDim = 1280;
+  let w = bmp.width, h = bmp.height;
+  if (w > maxDim || h > maxDim) {
+    const scale = Math.min(maxDim / w, maxDim / h);
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+
+  let dataUrl = "";
+  let ext = "webp";
+  try {
+    dataUrl = canvas.toDataURL("image/webp", 0.82);
+    if (!dataUrl.startsWith("data:image/webp")) {
+      dataUrl = canvas.toDataURL("image/png");
+      ext = "png";
+    }
+  } catch {
+    return null;
+  }
+  const fileName = "img_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6) + "." + ext;
+  pendingImgUrls[fileName] = dataUrl;
+  post({ action: "saveImage", fileName, dataUrl });
+  return fileName;
+}
+
+function renderThumbs(container, images, editable, onRemove) {
+  container.innerHTML = "";
+  if (!Array.isArray(images) || images.length === 0) return;
+  images.forEach((fn, idx) => {
+    const item = document.createElement("div");
+    item.className = "thumb-item";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.src = getNoteImgSrc(fn);
+    img.alt = "";
+    img.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openLightbox(img.src);
+    });
+    item.appendChild(img);
+    if (editable) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "thumb-del";
+      del.innerHTML = "&times;";
+      del.addEventListener("mousedown", (e) => e.preventDefault());
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onRemove && onRemove(idx);
+      });
+      item.appendChild(del);
+    }
+    container.appendChild(item);
+  });
+}
+
+function runImageGc() {
+  const keep = new Set(composerImages);
+  const collect = (arr) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach(n => {
+      if (n && Array.isArray(n.images)) {
+        n.images.forEach(fn => { if (fn) keep.add(fn); });
+      }
+    });
+  };
+  collect(notes);
+  collect(trash);
+  if (typeof undoStack !== "undefined" && Array.isArray(undoStack)) {
+    undoStack.forEach(snap => {
+      try {
+        const parsed = JSON.parse(snap);
+        collect(parsed.notes);
+        collect(parsed.trash);
+      } catch {}
+    });
+  }
+  if (typeof redoStack !== "undefined" && Array.isArray(redoStack)) {
+    redoStack.forEach(snap => {
+      try {
+        const parsed = JSON.parse(snap);
+        collect(parsed.notes);
+        collect(parsed.trash);
+      } catch {}
+    });
+  }
+  post({ action: "gcImages", keep: Array.from(keep).join("|") });
+}
 const notesScroll = document.getElementById("notesScroll");
 const notesWrap = document.getElementById("notesWrap");
 const undoToast = document.getElementById("undoToast");
@@ -1617,8 +1928,23 @@ function wireFmtBar(barEl, editorEl) {
     applyFormat(btn.getAttribute("data-cmd"), editorEl, barEl);
   });
 }
-function setupRichEditor(editorEl, barEl) {
+function setupRichEditor(editorEl, barEl, onImagePaste) {
   editorEl.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items;
+    if (items && onImagePaste) {
+      const imgFiles = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) imgFiles.push(f);
+        }
+      }
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        imgFiles.forEach(f => onImagePaste(f));
+        return;
+      }
+    }
     e.preventDefault();
     const txt = e.clipboardData?.getData("text/plain") || "";
     document.execCommand("insertText", false, txt);
@@ -1641,8 +1967,30 @@ function setupRichEditor(editorEl, barEl) {
     }
   });
 }
+function refreshComposerThumbs() {
+  renderThumbs(composerThumbs, composerImages, true, (idx) => {
+    composerImages.splice(idx, 1);
+    refreshComposerThumbs();
+  });
+}
+async function addComposerImageFile(file) {
+  if (composerImages.length >= 6) return;
+  const fn = await compressAndSaveImage(file);
+  if (fn) {
+    composerImages.push(fn);
+    refreshComposerThumbs();
+  }
+}
+composerImgBtn.addEventListener("click", () => composerImgInput.click());
+composerImgInput.addEventListener("change", async () => {
+  const files = Array.from(composerImgInput.files || []);
+  composerImgInput.value = "";
+  for (const f of files) {
+    await addComposerImageFile(f);
+  }
+});
 wireFmtBar(composerFmtBar, composerInput);
-setupRichEditor(composerInput, composerFmtBar);
+setupRichEditor(composerInput, composerFmtBar, addComposerImageFile);
 
 const snCtxMenu = document.getElementById("snCtxMenu");
 const snCtxFmt = document.getElementById("snCtxFmt");
@@ -1742,7 +2090,11 @@ document.addEventListener("keydown", (e) => {
   const isEditing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT" || ae.isContentEditable);
   const k = e.key.toLowerCase();
 
-  if (e.key === "Escape" && snCtxMenu.classList.contains("open")) {
+  if (e.key === "Escape" && snLightbox.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeLightbox();
+  } else if (e.key === "Escape" && snCtxMenu.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
     closeEditorCtxMenu();
@@ -1805,6 +2157,7 @@ btnTrashClear.addEventListener("click", () => {
   pushUndoSnapshot();
   trash = [];
   saveNow();
+  runImageGc();
   renderNotes();
 });
 
@@ -1845,13 +2198,16 @@ composerAddBtn.addEventListener("click", submitComposer);
 function submitComposer() {
   const cleanHtml = sanitizeRichHtml(composerInput.innerHTML);
   const val = htmlToPlainText(cleanHtml);
-  if (!val) return;
+  if (!val && composerImages.length === 0) return;
   pushUndoSnapshot();
   const nextColor = notes.length > 0 ? ((Number(notes[0].color || 0) + 1) % 4) : 0;
   const noteObj = { id: "n" + Date.now(), text: val, color: nextColor };
   if (hasRichFormatting(cleanHtml)) noteObj.html = cleanHtml;
+  if (composerImages.length > 0) noteObj.images = [...composerImages];
   notes.unshift(noteObj);
   composerInput.innerHTML = "";
+  composerImages = [];
+  refreshComposerThumbs();
   closeComposer();
   saveNow();
   renderNotes();
@@ -1860,8 +2216,8 @@ function submitComposer() {
 
 function saveNow() {
   clearTimeout(saveTimer);
-  const cleanNotes = notes.filter(n => (n.text || "").trim() !== "");
-  const cleanTrash = trash.filter(n => (n.text || "").trim() !== "").slice(0, 50);
+  const cleanNotes = notes.filter(hasNoteContent);
+  const cleanTrash = trash.filter(hasNoteContent).slice(0, 50);
   notes = cleanNotes;
   trash = cleanTrash;
   const jsonStr = JSON.stringify({ notes: cleanNotes, trash: cleanTrash });
@@ -2032,6 +2388,20 @@ function createNoteCardElement(note, origIdx) {
   viewEl.className = "note-view";
   buildViewContent(note, viewEl, trashMode);
 
+  const thumbsEl = document.createElement("div");
+  thumbsEl.className = "note-thumbs";
+  const refreshCardThumbs = (editable) => {
+    renderThumbs(thumbsEl, note.images || [], editable, (idx) => {
+      if (!Array.isArray(note.images)) return;
+      note.images.splice(idx, 1);
+      if (note.images.length === 0) delete note.images;
+      refreshCardThumbs(true);
+      scheduleSave();
+      layoutCardMasonry();
+    });
+  };
+  refreshCardThumbs(false);
+
   if (trashMode) {
     card.style.cursor = "default";
     card.style.paddingRight = "10px";
@@ -2058,12 +2428,14 @@ function createNoteCardElement(note, origIdx) {
       pushUndoSnapshot();
       trash.splice(origIdx, 1);
       saveNow();
+      runImageGc();
       renderNotes();
     });
 
     acts.appendChild(btnRes);
     acts.appendChild(btnPerm);
     card.appendChild(viewEl);
+    card.appendChild(thumbsEl);
     card.appendChild(acts);
     return card;
   }
@@ -2072,6 +2444,7 @@ function createNoteCardElement(note, origIdx) {
     if (card.querySelector(".note-editor")) return;
     const beforeSnap = snapshotState();
     viewEl.style.display = "none";
+    refreshCardThumbs(true);
     const editor = document.createElement("div");
     editor.className = "note-editor";
     editor.contentEditable = "true";
@@ -2080,7 +2453,17 @@ function createNoteCardElement(note, origIdx) {
       ? sanitizeRichHtml(note.html)
       : plainTextToEditHtml(note.text || "");
     card.insertBefore(editor, viewEl);
-    setupRichEditor(editor, null);
+    setupRichEditor(editor, null, async (file) => {
+      if (Array.isArray(note.images) && note.images.length >= 6) return;
+      const fn = await compressAndSaveImage(file);
+      if (fn) {
+        if (!Array.isArray(note.images)) note.images = [];
+        note.images.push(fn);
+        refreshCardThumbs(true);
+        scheduleSave();
+        layoutCardMasonry();
+      }
+    });
     editor.focus();
     const sel = window.getSelection();
     if (sel) {
@@ -2106,7 +2489,7 @@ function createNoteCardElement(note, origIdx) {
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
       else delete note.html;
       editor.remove();
-      if (note.text.trim() === "") {
+      if (!hasNoteContent(note)) {
         pushUndoSnapshot(beforeSnap);
         const curIdx = notes.indexOf(note);
         if (curIdx !== -1) notes.splice(curIdx, 1);
@@ -2119,6 +2502,7 @@ function createNoteCardElement(note, origIdx) {
       }
       buildViewContent(note, viewEl, false);
       viewEl.style.display = "";
+      refreshCardThumbs(false);
       saveNow();
       layoutCardMasonry();
     };
@@ -2224,6 +2608,7 @@ function createNoteCardElement(note, origIdx) {
   });
 
   card.appendChild(viewEl);
+  card.appendChild(thumbsEl);
   card.appendChild(moreBtn);
   return card;
 }
@@ -2456,6 +2841,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   labelTrashDeletePerm = msg.trashDeletePerm || "Delete permanently";
   btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
   btnTrashBack.textContent = msg.trashBack || "Back";
+  composerImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
   trashMode = !!msg.trashMode;
   syncModeVisibility();
 

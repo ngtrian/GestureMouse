@@ -187,6 +187,19 @@ class WebView2Host {
             ComCall(6, this.Core, "WStr", html)
     }
 
+    SetVirtualHostNameToFolderMapping(hostName, folderPath, accessKind := 1) {
+        if (!this.Core)
+            return false
+        try {
+            if (core3 := this._QueryInterface(this.Core, "{A0D6DF20-3B92-416D-AA0C-437A9C727857}")) { ; ICoreWebView2_3
+                hr := ComCall(71, core3, "WStr", hostName, "WStr", folderPath, "Int", accessKind, "Int")
+                ObjRelease(core3)
+                return hr >= 0
+            }
+        }
+        return false
+    }
+
     PostWebMessageAsJson(jsonStr) {
         if (this.Core)
             ComCall(32, this.Core, "WStr", jsonStr)
