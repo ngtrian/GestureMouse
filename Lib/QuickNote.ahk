@@ -2162,6 +2162,12 @@ mark.search-hl {
   line-height: 1.48;
   word-break: break-word;
   white-space: pre-wrap;
+  max-height: 145px;
+  overflow: hidden;
+}
+.note-view.is-truncated {
+  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
 }
 .note-line {
   min-height: 17px;
@@ -2202,6 +2208,9 @@ mark.search-hl {
 .note-editor {
   width: 100%;
   min-height: 22px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 3px;
   border: none;
   outline: none;
   background: transparent;
@@ -2211,6 +2220,9 @@ mark.search-hl {
   line-height: 1.48;
   word-break: break-word;
 }
+.note-editor::-webkit-scrollbar { width: 4px; }
+.note-editor::-webkit-scrollbar-track { background: transparent; }
+.note-editor::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
 .note-card-fmt {
   margin-top: 6px;
   padding-top: 5px;
@@ -4387,6 +4399,7 @@ function createNoteCardElement(note, origIdx) {
       }
       buildViewContent(note, viewEl, false);
       viewEl.style.display = "";
+      syncNoteViewTruncation(viewEl);
       refreshCardThumbs(false);
       saveNow();
       layoutCardMasonry();
@@ -4577,6 +4590,14 @@ document.addEventListener("contextmenu", (e) => {
   }
 });
 
+function syncNoteViewTruncation(viewEl) {
+  if (!viewEl) return;
+  viewEl.classList.toggle("is-truncated", viewEl.scrollHeight > viewEl.clientHeight + 2);
+}
+function syncAllNoteViewTruncations() {
+  notesWrap.querySelectorAll(".note-view").forEach(syncNoteViewTruncation);
+}
+
 function renderNextBatch() {
   if (renderedCount >= currentFiltered.length) return;
   const end = Math.min(renderedCount + BATCH_SIZE, currentFiltered.length);
@@ -4596,6 +4617,7 @@ function renderNextBatch() {
       bestCol.appendChild(card);
     }
     renderedCount = end;
+    syncAllNoteViewTruncations();
     return;
   }
   const frag = document.createDocumentFragment();
@@ -4605,6 +4627,7 @@ function renderNextBatch() {
   }
   notesWrap.appendChild(frag);
   renderedCount = end;
+  syncAllNoteViewTruncations();
 }
 
 notesScroll.addEventListener("scroll", () => {
