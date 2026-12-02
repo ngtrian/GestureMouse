@@ -405,7 +405,7 @@ LoadStickyNoteDataJson() {
     return '{"notes":[],"trash":[]}'
 }
 
-SaveStickyNoteDataJson(jsonObjStr) {
+SaveStickyNoteDataJson(jsonObjStr, markDirty := true) {
     fp := GetStickyNoteJsonPath()
     tmpFp := fp . ".tmp"
     try {
@@ -413,6 +413,292 @@ SaveStickyNoteDataJson(jsonObjStr) {
             FileDelete(tmpFp)
         FileAppend(jsonObjStr, tmpFp, "UTF-8")
         FileMove(tmpFp, fp, 1)
+        if (markDirty)
+            SN_MarkBackupDirty()
+    }
+}
+
+SN_DetectGoogleDriveDir() {
+    for drv in StrSplit("DEFGHIJKLMNOPQRSTUVWXYZ") {
+        for sub in ["My Drive", "Drive của tôi", "Google Drive"] {
+            p := drv . ":\" . sub
+            if (DirExist(p))
+                return p
+        }
+    }
+    for envPath in [EnvGet("UserProfile") . "\Google Drive", EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
+        if (envPath != "" && DirExist(envPath))
+            return envPath
+    }
+    return A_MyDocuments
+}
+
+SN_GetTarExePath() {
+    p := A_WinDir . "\System32\tar.exe"
+    return FileExist(p) ? p : ""
+}
+
+SN_RunZipCreate(srcDir, zipOutPath) {
+    if (!DirExist(srcDir))
+        return false
+    items := []
+    if (FileExist(srcDir . "\notes.json"))
+        items.Push("notes.json")
+    if (DirExist(srcDir . "\images"))
+        items.Push("images")
+    if (items.Length = 0)
+        return false
+
+    tmpZip := A_Temp . "\gm_sn_bk_" . A_TickCount . ".zip"
+    if (FileExist(tmpZip))
+        try FileDelete(tmpZip)
+
+    ok := false
+    tarExe := SN_GetTarExePath()
+    if (tarExe != "") {
+        itemArgs := ""
+        for _, it in items
+            itemArgs .= ' "' . it . '"'
+        cmd := '"' . tarExe . '" -a -c -f "' . tmpZip . '" -C "' . srcDir . '"' . itemArgs
+        try {
+            code := RunWait(cmd, srcDir, "Hide")
+            if (code = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0)
+                ok := true
+        }
+    }
+
+    if (!ok) {
+        if (FileExist(tmpZip))
+            try FileDelete(tmpZip)
+        psItems := ""
+        for idx, it in items
+            psItems .= (idx > 1 ? "," : "") . "'" . StrReplace(srcDir . "\" . it, "'", "''") . "'"
+        psZip := StrReplace(tmpZip, "'", "''")
+        q := Chr(39)
+        psCmd := 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path ' . psItems . ' -DestinationPath ' . q . psZip . q . ' -Force"'
+        try {
+            code := RunWait(psCmd, srcDir, "Hide")
+            if (code = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0)
+                ok := true
+        }
+    }
+
+    if (!ok)
+        return false
+
+    SplitPath(zipOutPath, , &outDir)
+    if (outDir != "" && !DirExist(outDir))
+        try DirCreate(outDir)
+    try {
+        FileMove(tmpZip, zipOutPath, 1)
+        return FileExist(zipOutPath) ? true : false
+    } catch {
+        try FileDelete(tmpZip)
+        return false
+    }
+}
+
+SN_ValidateBackupZip(zipPath) {
+    if (!FileExist(zipPath))
+        return false
+    tarExe := SN_GetTarExePath()
+    if (tarExe != "") {
+        tmpList := A_Temp . "\gm_sn_list_" . A_TickCount . ".txt"
+        cmd := A_ComSpec . ' /c ""' . tarExe . '" -t -f "' . zipPath . '" > "' . tmpList . '""'
+        try {
+            code := RunWait(cmd, "", "Hide")
+            if (code = 0 && FileExist(tmpList)) {
+                txt := FileRead(tmpList, "UTF-8")
+                try FileDelete(tmpList)
+                return RegExMatch(txt, "im)^(?:\./)?notes\.json\r?$") ? true : false
+            }
+        }
+        if (FileExist(tmpList))
+            try FileDelete(tmpList)
+    }
+    psZip := StrReplace(zipPath, "'", "''")
+    q := Chr(39)
+    psCmd := 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead(' . q . psZip . q . '); $ok=$z.Entries|Where-Object{$_.FullName -eq ' . q . 'notes.json' . q . '}; $z.Dispose(); if($ok){exit 0}else{exit 1}"'
+    try return (RunWait(psCmd, "", "Hide") = 0)
+    return false
+}
+
+SN_ExtractBackupZip(zipPath, destDir) {
+    if (!DirExist(destDir))
+        try DirCreate(destDir)
+    tarExe := SN_GetTarExePath()
+    if (tarExe != "") {
+        cmd := '"' . tarExe . '" -x -f "' . zipPath . '" -C "' . destDir . '"'
+        try {
+            if (RunWait(cmd, destDir, "Hide") = 0 && FileExist(destDir . "\notes.json"))
+                return true
+        }
+    }
+    psZip := StrReplace(zipPath, "'", "''")
+    psDest := StrReplace(destDir, "'", "''")
+    q := Chr(39)
+    psCmd := 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path ' . q . psZip . q . ' -DestinationPath ' . q . psDest . q . ' -Force"'
+    try {
+        if (RunWait(psCmd, destDir, "Hide") = 0 && FileExist(destDir . "\notes.json"))
+            return true
+    }
+    return false
+}
+
+SN_MarkBackupDirty() {
+    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir
+    SN_BackupDirty := true
+    if (SN_BackupAuto && SN_BackupDir != "" && DirExist(SN_BackupDir))
+        SetTimer(SN_RunAutoBackupTimer, -120000)
+}
+
+SN_RunAutoBackupTimer() {
+    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_WebReady, SN_WV
+    if (!SN_BackupAuto || SN_BackupDir = "" || !SN_BackupDirty)
+        return
+    if (!DirExist(SN_BackupDir)) {
+        try DirCreate(SN_BackupDir)
+        catch
+            return
+    }
+    destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
+    if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
+        SN_BackupDirty := false
+        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
+        SaveStickyNoteBackupPrefs()
+        if (SN_WebReady && IsObject(SN_WV))
+            PushStickyNoteState()
+    }
+}
+
+SN_FlushPendingBackup() {
+    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir
+    SetTimer(SN_RunAutoBackupTimer, 0)
+    if (SN_BackupDirty && SN_BackupAuto && SN_BackupDir != "" && DirExist(SN_BackupDir))
+        SN_RunAutoBackupTimer()
+}
+
+SN_PostBackupToast(msg, isError := false) {
+    global SN_WV, SN_WebReady
+    if (!SN_WebReady || !IsObject(SN_WV))
+        return
+    try SN_WV.PostWebMessageAsJson('{"type":"backupToast","msg":"' . EscapeJsonStr(msg) . '","error":' . (isError ? "true" : "false") . '}')
+}
+
+SN_BackupNow() {
+    global SN_PickingFile, SN_BackupDir, SN_BackupLastTime, SN_BackupDirty
+    SN_PickingFile := true
+    defaultDir := (SN_BackupDir != "" && DirExist(SN_BackupDir)) ? SN_BackupDir : SN_DetectGoogleDriveDir()
+    out := FileSelect("S16", RTrim(defaultDir, "\/") . "\GestureMouse_Notes_Backup.zip", L("SN_BackupSaveTitle"), "ZIP Archive (*.zip)")
+    SN_PickingFile := false
+    if (out = "")
+        return
+    if (!RegExMatch(out, "i)\.zip$"))
+        out .= ".zip"
+    if (SN_RunZipCreate(GetStickyNoteDataDir(), out)) {
+        SN_BackupDirty := false
+        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
+        SaveStickyNoteBackupPrefs()
+        PushStickyNoteState()
+        SN_PostBackupToast(L("SN_BackupOkToast"), false)
+    } else {
+        SN_PostBackupToast(L("SN_BackupErrToast"), true)
+    }
+}
+
+SN_SelectBackupDir() {
+    global SN_PickingFile, SN_BackupDir, SN_BackupAuto, SN_BackupDirty
+    SN_PickingFile := true
+    startDir := (SN_BackupDir != "" && DirExist(SN_BackupDir)) ? SN_BackupDir : SN_DetectGoogleDriveDir()
+    chosen := DirSelect("*" . startDir, 3, L("SN_BackupPickDirTitle"))
+    SN_PickingFile := false
+    if (chosen = "")
+        return
+    SN_BackupDir := chosen
+    SaveStickyNoteBackupPrefs()
+    PushStickyNoteState()
+    if (SN_BackupAuto) {
+        SN_BackupDirty := true
+        SN_RunAutoBackupTimer()
+    }
+}
+
+SN_ToggleAutoBackup(enable) {
+    global SN_BackupAuto, SN_BackupDir, SN_BackupDirty
+    SN_BackupAuto := enable ? true : false
+    SaveStickyNoteBackupPrefs()
+    if (SN_BackupAuto) {
+        if (SN_BackupDir = "" || !DirExist(SN_BackupDir)) {
+            SN_SelectBackupDir()
+            if (SN_BackupDir = "") {
+                SN_BackupAuto := false
+                SaveStickyNoteBackupPrefs()
+            }
+        } else {
+            SN_BackupDirty := true
+            SetTimer(SN_RunAutoBackupTimer, -1000)
+        }
+    } else {
+        SetTimer(SN_RunAutoBackupTimer, 0)
+    }
+    PushStickyNoteState()
+}
+
+SN_RestoreBackup() {
+    global SN_PickingFile, SN_BackupDir, SN_BackupDirty, SN_Hwnd
+    SN_PickingFile := true
+    startDir := (SN_BackupDir != "" && DirExist(SN_BackupDir)) ? SN_BackupDir : SN_DetectGoogleDriveDir()
+    zipPath := FileSelect(3, startDir, L("SN_RestorePickTitle"), "ZIP Archive (*.zip)")
+    SN_PickingFile := false
+    if (zipPath = "")
+        return
+
+    if (!SN_ValidateBackupZip(zipPath)) {
+        SN_PostBackupToast(L("SN_RestoreInvalidToast"), true)
+        return
+    }
+
+    SN_PickingFile := true
+    ownerOpt := SN_Hwnd ? (" Owner" . SN_Hwnd) : ""
+    ans := MsgBox(L("SN_RestoreConfirmMsg"), L("SN_RestoreConfirmTitle"), "YesNo Icon? 0x40000" . ownerOpt)
+    SN_PickingFile := false
+    if (ans != "Yes")
+        return
+
+    dataDir := GetStickyNoteDataDir()
+    bakPath := dataDir . "\notes_pre_restore.bak.zip"
+    SN_RunZipCreate(dataDir, bakPath)
+
+    stageDir := A_Temp . "\gm_sn_restore_" . A_TickCount
+    if (!SN_ExtractBackupZip(zipPath, stageDir)) {
+        try DirDelete(stageDir, true)
+        SN_PostBackupToast(L("SN_RestoreErrToast"), true)
+        return
+    }
+
+    try {
+        raw := FileRead(stageDir . "\notes.json", "UTF-8")
+        sanitized := SN_SanitizeJsonRaw(Trim(raw, " `t`r`n"))
+        if (SubStr(sanitized, 1, 1) != "{")
+            throw Error("Invalid JSON")
+        SaveStickyNoteDataJson(sanitized, false)
+
+        imgDir := GetStickyNoteImagesDir()
+        Loop Files, imgDir . "\*.*" {
+            try FileDelete(A_LoopFileFullPath)
+        }
+        if (DirExist(stageDir . "\images")) {
+            Loop Files, stageDir . "\images\*.*" {
+                try FileCopy(A_LoopFileFullPath, imgDir . "\" . A_LoopFileName, 1)
+            }
+        }
+        try DirDelete(stageDir, true)
+        SN_BackupDirty := false
+        PushStickyNoteState()
+        SN_PostBackupToast(L("SN_RestoreOkToast"), false)
+    } catch {
+        try DirDelete(stageDir, true)
+        SN_PostBackupToast(L("SN_RestoreErrToast"), true)
     }
 }
 
@@ -778,6 +1064,7 @@ ShowStickyNote(noActivate := false) {
     SN_WebReady := false
     SN_Collapsed := false
     SN_TrashOpen := false
+    SN_SettingsOpen := false
     toolOpt := SN_AutoHide ? "+ToolWindow " : ""
     g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize " . toolOpt . "+MinSize420x42", L("SN_Title"))
     g.MarginX := 0
@@ -891,8 +1178,9 @@ ToggleStickyNoteAutoHide(*) {
 }
 
 ToggleStickyNoteView(*) {
-    global SN_ViewMode, SN_TrashOpen
+    global SN_ViewMode, SN_TrashOpen, SN_SettingsOpen
     SN_TrashOpen := false
+    SN_SettingsOpen := false
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
@@ -900,8 +1188,18 @@ ToggleStickyNoteView(*) {
 }
 
 ToggleStickyNoteTrash(*) {
-    global SN_TrashOpen
+    global SN_TrashOpen, SN_SettingsOpen
     SN_TrashOpen := !SN_TrashOpen
+    if (SN_TrashOpen)
+        SN_SettingsOpen := false
+    PushStickyNoteState()
+}
+
+ToggleStickyNoteSettings(*) {
+    global SN_SettingsOpen, SN_TrashOpen
+    SN_SettingsOpen := !SN_SettingsOpen
+    if (SN_SettingsOpen)
+        SN_TrashOpen := false
     PushStickyNoteState()
 }
 
@@ -931,7 +1229,7 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_UserResized, SN_AutoSizing
+    global SN_Hwnd, SN_WV, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen, SN_SettingsOpen, SN_UserResized, SN_AutoSizing
 
     action := SN_ExtractRawJsonStr(jsonStr, "action")
     switch action {
@@ -954,6 +1252,18 @@ OnStickyNoteWebMessage(jsonStr) {
             ToggleStickyNoteView()
         case "toggleTrash":
             ToggleStickyNoteTrash()
+        case "toggleSettings":
+            ToggleStickyNoteSettings()
+        case "closeSettings":
+            SN_SettingsOpen := false
+        case "backupNow":
+            SN_BackupNow()
+        case "restoreBackup":
+            SN_RestoreBackup()
+        case "chooseBackupDir":
+            SN_SelectBackupDir()
+        case "toggleAutoBackup":
+            SN_ToggleAutoBackup(JsonGetBool(jsonStr, "enabled"))
         case "toggleCollapse":
             ToggleStickyNoteCollapse()
         case "closeWindow":
@@ -1008,7 +1318,8 @@ OnStickyNoteWebMessage(jsonStr) {
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_Pinned, SN_AutoHide, SN_Collapsed
+    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_Collapsed
+    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -1021,6 +1332,10 @@ PushStickyNoteState() {
         . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
         . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
+        . ',"settingsMode":' . (SN_SettingsOpen ? "true" : "false")
+        . ',"backupAuto":' . (SN_BackupAuto ? "true" : "false")
+        . ',"backupDir":"' . EscapeJsonStr(SN_BackupDir) . '"'
+        . ',"backupLastTime":"' . EscapeJsonStr(SN_BackupLastTime) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
@@ -1052,6 +1367,21 @@ PushStickyNoteState() {
         . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
         . ',"copyImgTip":"' . EscapeJsonStr(L("SN_CtxCopyImg")) . '"'
         . ',"ctxInsertImg":"' . EscapeJsonStr(L("SN_CtxInsertImg")) . '"'
+        . ',"settingsMenu":"' . EscapeJsonStr(L("SN_SettingsMenu")) . '"'
+        . ',"settingsTitle":"' . EscapeJsonStr(L("SN_SettingsTitle")) . '"'
+        . ',"settingsBack":"' . EscapeJsonStr(L("SN_SettingsBack")) . '"'
+        . ',"backupManualTitle":"' . EscapeJsonStr(L("SN_BackupManualTitle")) . '"'
+        . ',"backupManualDesc":"' . EscapeJsonStr(L("SN_BackupManualDesc")) . '"'
+        . ',"backupNowBtn":"' . EscapeJsonStr(L("SN_BackupNowBtn")) . '"'
+        . ',"restoreBtn":"' . EscapeJsonStr(L("SN_RestoreBtn")) . '"'
+        . ',"backupAutoTitle":"' . EscapeJsonStr(L("SN_BackupAutoTitle")) . '"'
+        . ',"backupAutoDesc":"' . EscapeJsonStr(L("SN_BackupAutoDesc")) . '"'
+        . ',"backupAutoToggle":"' . EscapeJsonStr(L("SN_BackupAutoToggle")) . '"'
+        . ',"backupFolderLbl":"' . EscapeJsonStr(L("SN_BackupFolderLbl")) . '"'
+        . ',"backupFolderEmpty":"' . EscapeJsonStr(L("SN_BackupFolderEmpty")) . '"'
+        . ',"backupChooseBtn":"' . EscapeJsonStr(L("SN_BackupChooseBtn")) . '"'
+        . ',"backupLastLbl":"' . EscapeJsonStr(L("SN_BackupLastLbl")) . '"'
+        . ',"backupNever":"' . EscapeJsonStr(L("SN_BackupNever")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -1691,6 +2021,129 @@ mark.search-hl {
   cursor: pointer;
 }
 .undo-btn:hover { opacity: 0.88; }
+.settings-panel {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.settings-panel.open { display: flex; }
+.settings-card {
+  background: var(--composer-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.settings-card-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--hover);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.settings-btn:hover { opacity: 0.88; }
+.settings-btn.primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+.settings-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.settings-toggle input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.settings-folder-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+.settings-folder-text {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.settings-meta {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.backup-toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 11px;
+  display: none;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.20);
+  z-index: 65;
+}
+.backup-toast.show { display: flex; }
+.backup-toast.error { border-left-color: var(--danger); color: var(--danger); }
 .composer-thumbs, .note-thumbs {
   display: flex;
   flex-direction: column;
@@ -1915,8 +2368,53 @@ mark.search-hl {
       <svg id="menuCollapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
       <span class="sn-hdr-menu-lbl" id="menuCollapseLbl">Collapse / Expand</span>
     </button>
+    <button type="button" class="sn-hdr-menu-item" id="menuSettingsBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="sn-hdr-menu-lbl" id="menuSettingsLbl">Settings & Backup</span>
+    </button>
   </div>
   <div class="sn-main" id="snMain">
+    <div class="trash-bar" id="settingsBar">
+      <span id="settingsTitle">Backup & Restore</span>
+      <div class="trash-bar-actions">
+        <button type="button" class="trash-pill-btn" id="btnSettingsBack">Back</button>
+      </div>
+    </div>
+    <div class="settings-panel" id="settingsPanel">
+      <div class="settings-card">
+        <div class="settings-card-title" id="backupManualTitle">Manual Backup & Restore</div>
+        <div class="settings-card-desc" id="backupManualDesc">Package notes.json and images folder into a single .zip file.</div>
+        <div class="settings-actions">
+          <button type="button" class="settings-btn primary" id="btnBackupNow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="btnBackupNowLbl">Backup Now (.zip)</span>
+          </button>
+          <button type="button" class="settings-btn" id="btnRestoreBackup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span id="btnRestoreBackupLbl">Restore from .zip</span>
+          </button>
+        </div>
+      </div>
+      <div class="settings-card">
+        <div class="settings-card-title" id="backupAutoTitle">Auto-Backup (Google Drive / Cloud)</div>
+        <div class="settings-card-desc" id="backupAutoDesc">Automatically compress notes to your sync folder 2 minutes after edits and on exit.</div>
+        <div class="settings-row">
+          <label class="settings-toggle">
+            <input type="checkbox" id="chkAutoBackup" />
+            <span id="chkAutoBackupLbl">Enable auto-backup</span>
+          </label>
+        </div>
+        <div class="settings-meta"><span id="backupFolderLbl">Backup folder:</span></div>
+        <div class="settings-folder-box">
+          <span class="settings-folder-text" id="backupFolderPath">No folder selected</span>
+          <button type="button" class="settings-btn" id="btnChooseBackupDir">Choose folder...</button>
+        </div>
+        <div class="settings-meta">
+          <span id="backupLastLbl">Last backup:</span>
+          <strong id="backupLastVal">Never</strong>
+        </div>
+      </div>
+    </div>
     <div class="trash-bar" id="trashBar">
       <span id="trashTitle">Trash</span>
       <div class="trash-bar-actions">
@@ -1958,6 +2456,7 @@ mark.search-hl {
       <span id="undoMsg">Note deleted</span>
       <button type="button" class="undo-btn" id="undoBtn">Undo</button>
     </div>
+    <div class="backup-toast" id="backupToast"></div>
     <div class="sn-ctx-menu" id="snCtxMenu">
       <div class="sn-ctx-fmt" id="snCtxFmt">
         <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
@@ -2004,6 +2503,28 @@ const menuAutoHideLbl = document.getElementById("menuAutoHideLbl");
 const menuCollapseBtn = document.getElementById("menuCollapseBtn");
 const menuCollapseIcon = document.getElementById("menuCollapseIcon");
 const menuCollapseLbl = document.getElementById("menuCollapseLbl");
+const menuSettingsBtn = document.getElementById("menuSettingsBtn");
+const menuSettingsLbl = document.getElementById("menuSettingsLbl");
+const settingsBar = document.getElementById("settingsBar");
+const settingsTitle = document.getElementById("settingsTitle");
+const btnSettingsBack = document.getElementById("btnSettingsBack");
+const settingsPanel = document.getElementById("settingsPanel");
+const backupManualTitle = document.getElementById("backupManualTitle");
+const backupManualDesc = document.getElementById("backupManualDesc");
+const btnBackupNow = document.getElementById("btnBackupNow");
+const btnBackupNowLbl = document.getElementById("btnBackupNowLbl");
+const btnRestoreBackup = document.getElementById("btnRestoreBackup");
+const btnRestoreBackupLbl = document.getElementById("btnRestoreBackupLbl");
+const backupAutoTitle = document.getElementById("backupAutoTitle");
+const backupAutoDesc = document.getElementById("backupAutoDesc");
+const chkAutoBackup = document.getElementById("chkAutoBackup");
+const chkAutoBackupLbl = document.getElementById("chkAutoBackupLbl");
+const backupFolderLbl = document.getElementById("backupFolderLbl");
+const backupFolderPath = document.getElementById("backupFolderPath");
+const btnChooseBackupDir = document.getElementById("btnChooseBackupDir");
+const backupLastLbl = document.getElementById("backupLastLbl");
+const backupLastVal = document.getElementById("backupLastVal");
+const backupToast = document.getElementById("backupToast");
 const trashBar = document.getElementById("trashBar");
 const trashTitle = document.getElementById("trashTitle");
 const btnTrashClear = document.getElementById("btnTrashClear");
@@ -2255,6 +2776,12 @@ function openComposer() {
     syncModeVisibility();
     renderNotes();
   }
+  if (settingsMode) {
+    settingsMode = false;
+    post({ action: "closeSettings" });
+    syncModeVisibility();
+    renderNotes();
+  }
   composerBox.classList.add("open");
   hdrAddBtn.classList.add("active");
   composerInput.focus();
@@ -2272,6 +2799,12 @@ hdrSearchBtn.addEventListener("click", () => {
   if (trashMode) {
     trashMode = false;
     post({ action: "closeTrash" });
+    syncModeVisibility();
+    renderNotes();
+  }
+  if (settingsMode) {
+    settingsMode = false;
+    post({ action: "closeSettings" });
     syncModeVisibility();
     renderNotes();
   }
@@ -2311,12 +2844,40 @@ menuCollapseBtn.addEventListener("click", () => {
   closeHdrMoreMenu();
   post({ action: "toggleCollapse" });
 });
+menuSettingsBtn.addEventListener("click", () => {
+  closeHdrMoreMenu();
+  post({ action: "toggleSettings" });
+});
+btnSettingsBack.addEventListener("click", () => {
+  settingsMode = false;
+  post({ action: "closeSettings" });
+  syncModeVisibility();
+  renderNotes();
+});
+btnBackupNow.addEventListener("click", () => post({ action: "backupNow" }));
+btnRestoreBackup.addEventListener("click", () => post({ action: "restoreBackup" }));
+btnChooseBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
+chkAutoBackup.addEventListener("change", () => {
+  post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
+});
+
+let backupToastTimer = 0;
+function showBackupToast(text, isError) {
+  clearTimeout(backupToastTimer);
+  backupToast.textContent = text;
+  backupToast.classList.toggle("error", !!isError);
+  backupToast.classList.add("show");
+  backupToastTimer = setTimeout(() => {
+    backupToast.classList.remove("show");
+  }, 3400);
+}
 
 const BATCH_SIZE = 40;
 let notes = [];
 let trash = [];
 let viewMode = "list";
 let trashMode = false;
+let settingsMode = false;
 let searchQuery = "";
 let labelCopy = "Copy";
 let labelDelete = "Delete";
@@ -2749,7 +3310,11 @@ document.addEventListener("keydown", (e) => {
 function syncModeVisibility() {
   trashBar.classList.toggle("open", trashMode);
   menuTrashBtn.classList.toggle("danger-active", trashMode);
-  if (trashMode) {
+  settingsBar.classList.toggle("open", settingsMode);
+  settingsPanel.classList.toggle("open", settingsMode);
+  menuSettingsBtn.classList.toggle("active", settingsMode);
+  notesScroll.style.display = settingsMode ? "none" : "";
+  if (trashMode || settingsMode) {
     composerBox.classList.remove("open");
     hdrAddBtn.classList.remove("active");
     searchBar.classList.remove("open");
@@ -3506,6 +4071,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     }
     return;
   }
+  if (msg.type === "backupToast") {
+    showBackupToast(msg.msg || "", !!msg.error);
+    return;
+  }
   if (msg.type !== "state") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   snTitle.textContent = msg.title || "Notes";
@@ -3554,7 +4123,25 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   btnTrashBack.textContent = msg.trashBack || "Back";
   composerImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
   snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
+  menuSettingsLbl.textContent = msg.settingsMenu || "Settings & Backup";
+  settingsTitle.textContent = msg.settingsTitle || "Backup & Restore";
+  btnSettingsBack.textContent = msg.settingsBack || "Back";
+  backupManualTitle.textContent = msg.backupManualTitle || "Manual Backup & Restore";
+  backupManualDesc.textContent = msg.backupManualDesc || "";
+  btnBackupNowLbl.textContent = msg.backupNowBtn || "Backup Now (.zip)";
+  btnRestoreBackupLbl.textContent = msg.restoreBtn || "Restore from .zip";
+  backupAutoTitle.textContent = msg.backupAutoTitle || "Auto-Backup (Google Drive / Cloud)";
+  backupAutoDesc.textContent = msg.backupAutoDesc || "";
+  chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
+  backupFolderLbl.textContent = msg.backupFolderLbl || "Backup folder:";
+  btnChooseBackupDir.textContent = msg.backupChooseBtn || "Choose folder...";
+  backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
+  chkAutoBackup.checked = !!msg.backupAuto;
+  backupFolderPath.textContent = msg.backupDir ? msg.backupDir : (msg.backupFolderEmpty || "No folder selected");
+  backupFolderPath.title = msg.backupDir || "";
+  backupLastVal.textContent = msg.backupLastTime ? msg.backupLastTime : (msg.backupNever || "Never");
   trashMode = !!msg.trashMode;
+  settingsMode = !!msg.settingsMode;
   syncModeVisibility();
 
   const incomingData = msg.data || { notes: [], trash: [] };
