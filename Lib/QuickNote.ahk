@@ -748,6 +748,7 @@ PushStickyNoteState() {
         . ',"trashClearAll":"' . EscapeJsonStr(L("SN_TrashClearAll")) . '"'
         . ',"trashBack":"' . EscapeJsonStr(L("SN_TrashBack")) . '"'
         . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
+        . ',"ctxInsertImg":"' . EscapeJsonStr(L("SN_CtxInsertImg")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -1342,51 +1343,91 @@ mark.search-hl {
 .undo-btn:hover { opacity: 0.88; }
 .composer-thumbs, .note-thumbs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
 }
+.composer-thumbs {
+  margin: -7px -8px 2px -10px;
+  border-radius: 8px 8px 0 0;
+}
+.note-thumbs {
+  margin: -8px -28px 8px -10px;
+  border-radius: 8px 8px 0 0;
+}
+.note-card.is-trash .note-thumbs {
+  margin-right: -10px;
+}
+.note-card.img-only .note-thumbs {
+  margin-bottom: -8px;
+  border-radius: 8px;
+}
+.note-view:empty { display: none; }
 .composer-thumbs:empty, .note-thumbs:empty { display: none; }
+.keep-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+.keep-row.cols-1 { grid-template-columns: 1fr; }
+.keep-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.keep-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
 .thumb-item {
   position: relative;
-  border-radius: 7px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: rgba(128,128,128,0.08);
+  background: rgba(128,128,128,0.10);
   cursor: zoom-in;
+  width: 100%;
 }
-.composer-thumbs .thumb-item {
-  width: 58px;
-  height: 58px;
-}
-.note-thumbs .thumb-item {
-  max-width: 100%;
-  max-height: 150px;
-}
+.note-thumbs .keep-row.cols-1 .thumb-item { height: 185px; }
+.note-thumbs .keep-row.cols-2 .thumb-item { height: 120px; }
+.note-thumbs .keep-row.cols-3 .thumb-item { height: 84px; }
+.composer-thumbs .keep-row.cols-1 .thumb-item { height: 120px; }
+.composer-thumbs .keep-row.cols-2 .thumb-item { height: 88px; }
+.composer-thumbs .keep-row.cols-3 .thumb-item { height: 70px; }
 .thumb-item img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  max-height: 150px;
+  transition: transform 0.16s ease;
+}
+.thumb-item:hover img { transform: scale(1.02); }
+.note-card.has-images .card-more-btn {
+  z-index: 3;
+  background: rgba(0,0,0,0.34);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+.note-card.has-images .card-more-btn:hover,
+.note-card.has-images .card-more-btn.open {
+  background: rgba(0,0,0,0.56);
+  color: #fff;
+}
+.note-card.has-images .note-pin-badge {
+  z-index: 3;
+  background: rgba(0,0,0,0.34);
+  color: #fff;
+  border-radius: 50%;
 }
 .thumb-del {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 18px;
-  height: 18px;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: none;
-  background: rgba(0,0,0,0.65);
+  background: rgba(0,0,0,0.68);
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  z-index: 2;
 }
 .thumb-del:hover { background: #ef4444; }
 .composer-tools {
@@ -1492,8 +1533,8 @@ mark.search-hl {
       <button type="button" class="search-clear" id="searchClear">&times;</button>
     </div>
     <div class="composer" id="composerBox">
-      <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
       <div class="composer-thumbs" id="composerThumbs"></div>
+      <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
       <div class="composer-footer">
         <div class="composer-tools">
           <div class="fmt-bar" id="composerFmtBar">
@@ -1530,6 +1571,7 @@ mark.search-hl {
       <button type="button" class="sn-ctx-item" id="ctxCutBtn"><span id="ctxCutLbl">Cut</span><span class="sn-ctx-k">Ctrl+X</span></button>
       <button type="button" class="sn-ctx-item" id="ctxCopyBtn"><span id="ctxCopyLbl">Copy</span><span class="sn-ctx-k">Ctrl+C</span></button>
       <button type="button" class="sn-ctx-item" id="ctxPasteBtn"><span id="ctxPasteLbl">Paste</span><span class="sn-ctx-k">Ctrl+V</span></button>
+      <button type="button" class="sn-ctx-item" id="ctxInsertImgBtn"><span id="ctxInsertImgLbl">Insert image...</span><span class="sn-ctx-k"></span></button>
       <div class="sn-ctx-sep"></div>
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
@@ -1573,6 +1615,9 @@ const snLightboxClose = document.getElementById("snLightboxClose");
 
 const pendingImgUrls = Object.create(null);
 let composerImages = [];
+let pickingImageForEdit = false;
+let activeImageAddCb = null;
+let activeImageEditor = null;
 
 function getNoteImgSrc(fileName) {
   return pendingImgUrls[fileName] || ("https://sn-images.local/" + encodeURIComponent(fileName));
@@ -1636,34 +1681,59 @@ async function compressAndSaveImage(fileOrBlob) {
   return fileName;
 }
 
+function getKeepRowSizes(count) {
+  if (count <= 0) return [];
+  if (count <= 3) return [count];
+  if (count === 4) return [2, 2];
+  if (count === 5) return [2, 3];
+  const rows = [];
+  let rem = count;
+  while (rem > 0) {
+    if (rem === 4) { rows.push(2, 2); break; }
+    if (rem === 5) { rows.push(2, 3); break; }
+    const take = Math.min(3, rem);
+    rows.push(take);
+    rem -= take;
+  }
+  return rows;
+}
 function renderThumbs(container, images, editable, onRemove) {
   container.innerHTML = "";
   if (!Array.isArray(images) || images.length === 0) return;
-  images.forEach((fn, idx) => {
-    const item = document.createElement("div");
-    item.className = "thumb-item";
-    const img = document.createElement("img");
-    img.loading = "lazy";
-    img.src = getNoteImgSrc(fn);
-    img.alt = "";
-    img.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openLightbox(img.src);
-    });
-    item.appendChild(img);
-    if (editable) {
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "thumb-del";
-      del.innerHTML = "&times;";
-      del.addEventListener("mousedown", (e) => e.preventDefault());
-      del.addEventListener("click", (e) => {
+  const rowSizes = getKeepRowSizes(images.length);
+  let cursor = 0;
+  rowSizes.forEach(cols => {
+    const row = document.createElement("div");
+    row.className = "keep-row cols-" + cols;
+    for (let c = 0; c < cols && cursor < images.length; c++, cursor++) {
+      const idx = cursor;
+      const fn = images[idx];
+      const item = document.createElement("div");
+      item.className = "thumb-item";
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.src = getNoteImgSrc(fn);
+      img.alt = "";
+      img.addEventListener("click", (e) => {
         e.stopPropagation();
-        onRemove && onRemove(idx);
+        openLightbox(img.src);
       });
-      item.appendChild(del);
+      item.appendChild(img);
+      if (editable) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "thumb-del";
+        del.innerHTML = "&times;";
+        del.addEventListener("mousedown", (e) => e.preventDefault());
+        del.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onRemove && onRemove(idx);
+        });
+        item.appendChild(del);
+      }
+      row.appendChild(item);
     }
-    container.appendChild(item);
+    container.appendChild(row);
   });
 }
 
@@ -1981,14 +2051,37 @@ async function addComposerImageFile(file) {
     refreshComposerThumbs();
   }
 }
-composerImgBtn.addEventListener("click", () => composerImgInput.click());
+composerImgBtn.addEventListener("click", () => {
+  activeImageAddCb = addComposerImageFile;
+  activeImageEditor = composerInput;
+  composerImgInput.click();
+});
+const finishImagePicker = () => {
+  pickingImageForEdit = false;
+  if (activeImageEditor && activeImageEditor.isConnected) {
+    activeImageEditor.focus();
+  }
+  activeImageAddCb = null;
+  activeImageEditor = null;
+};
 composerImgInput.addEventListener("change", async () => {
   const files = Array.from(composerImgInput.files || []);
   composerImgInput.value = "";
+  const cb = activeImageAddCb || addComposerImageFile;
   for (const f of files) {
-    await addComposerImageFile(f);
+    await cb(f);
+  }
+  finishImagePicker();
+});
+composerImgInput.addEventListener("cancel", finishImagePicker);
+window.addEventListener("focus", () => {
+  if (pickingImageForEdit) {
+    setTimeout(() => {
+      if (pickingImageForEdit) finishImagePicker();
+    }, 250);
   }
 });
+composerInput._onImageAdd = addComposerImageFile;
 wireFmtBar(composerFmtBar, composerInput);
 setupRichEditor(composerInput, composerFmtBar, addComposerImageFile);
 
@@ -1997,10 +2090,12 @@ const snCtxFmt = document.getElementById("snCtxFmt");
 const ctxCutBtn = document.getElementById("ctxCutBtn");
 const ctxCopyBtn = document.getElementById("ctxCopyBtn");
 const ctxPasteBtn = document.getElementById("ctxPasteBtn");
+const ctxInsertImgBtn = document.getElementById("ctxInsertImgBtn");
 const ctxSelAllBtn = document.getElementById("ctxSelAllBtn");
 const ctxCutLbl = document.getElementById("ctxCutLbl");
 const ctxCopyLbl = document.getElementById("ctxCopyLbl");
 const ctxPasteLbl = document.getElementById("ctxPasteLbl");
+const ctxInsertImgLbl = document.getElementById("ctxInsertImgLbl");
 const ctxSelAllLbl = document.getElementById("ctxSelAllLbl");
 
 function closeEditorCtxMenu() {
@@ -2011,6 +2106,7 @@ function openEditorCtxMenu(x, y, editorEl, hasSel, hasVal) {
   ctxCutLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.cut) || "Cut";
   ctxCopyLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.copy) || "Copy";
   ctxPasteLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.paste) || "Paste";
+  ctxInsertImgLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.insertImg) || "Insert image...";
   ctxSelAllLbl.textContent = (typeof ctxLabels !== "undefined" && ctxLabels.selectAll) || "Select all";
   ctxCutBtn.disabled = !hasSel;
   ctxCopyBtn.disabled = (!hasSel && !hasVal);
@@ -2055,6 +2151,14 @@ ctxCopyBtn.addEventListener("click", () => {
 ctxPasteBtn.addEventListener("click", () => {
   closeEditorCtxMenu();
   post({ action: "requestPaste" });
+});
+ctxInsertImgBtn.addEventListener("click", () => {
+  const targetEd = pendingCtxEl;
+  activeImageEditor = targetEd;
+  activeImageAddCb = (targetEd && targetEd._onImageAdd) ? targetEd._onImageAdd : addComposerImageFile;
+  pickingImageForEdit = true;
+  closeEditorCtxMenu();
+  composerImgInput.click();
 });
 ctxSelAllBtn.addEventListener("click", () => {
   if (pendingCtxEl) {
@@ -2390,19 +2494,29 @@ function createNoteCardElement(note, origIdx) {
 
   const thumbsEl = document.createElement("div");
   thumbsEl.className = "note-thumbs";
+  const syncCardImgClasses = () => {
+    const hasImgs = Array.isArray(note.images) && note.images.length > 0;
+    const hasTxt = (note.text || "").trim() !== "";
+    const isEditing = !!card.querySelector(".note-editor");
+    card.classList.toggle("has-images", hasImgs);
+    card.classList.toggle("img-only", hasImgs && !hasTxt && !isEditing);
+  };
   const refreshCardThumbs = (editable) => {
     renderThumbs(thumbsEl, note.images || [], editable, (idx) => {
       if (!Array.isArray(note.images)) return;
       note.images.splice(idx, 1);
       if (note.images.length === 0) delete note.images;
+      syncCardImgClasses();
       refreshCardThumbs(true);
       scheduleSave();
       layoutCardMasonry();
     });
+    syncCardImgClasses();
   };
   refreshCardThumbs(false);
 
   if (trashMode) {
+    card.classList.add("is-trash");
     card.style.cursor = "default";
     card.style.paddingRight = "10px";
     const acts = document.createElement("div");
@@ -2434,8 +2548,8 @@ function createNoteCardElement(note, origIdx) {
 
     acts.appendChild(btnRes);
     acts.appendChild(btnPerm);
-    card.appendChild(viewEl);
     card.appendChild(thumbsEl);
+    card.appendChild(viewEl);
     card.appendChild(acts);
     return card;
   }
@@ -2443,6 +2557,7 @@ function createNoteCardElement(note, origIdx) {
   const enterEdit = () => {
     if (card.querySelector(".note-editor")) return;
     const beforeSnap = snapshotState();
+    card.classList.remove("img-only");
     viewEl.style.display = "none";
     refreshCardThumbs(true);
     const editor = document.createElement("div");
@@ -2453,7 +2568,7 @@ function createNoteCardElement(note, origIdx) {
       ? sanitizeRichHtml(note.html)
       : plainTextToEditHtml(note.text || "");
     card.insertBefore(editor, viewEl);
-    setupRichEditor(editor, null, async (file) => {
+    const onCardImageAdd = async (file) => {
       if (Array.isArray(note.images) && note.images.length >= 6) return;
       const fn = await compressAndSaveImage(file);
       if (fn) {
@@ -2463,7 +2578,9 @@ function createNoteCardElement(note, origIdx) {
         scheduleSave();
         layoutCardMasonry();
       }
-    });
+    };
+    editor._onImageAdd = onCardImageAdd;
+    setupRichEditor(editor, null, onCardImageAdd);
     editor.focus();
     const sel = window.getSelection();
     if (sel) {
@@ -2507,7 +2624,7 @@ function createNoteCardElement(note, origIdx) {
       layoutCardMasonry();
     };
     editor.addEventListener("blur", () => {
-      if (snCtxMenu.classList.contains("open")) return;
+      if (snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
       finishEdit();
     });
     editor.addEventListener("keydown", (e) => {
@@ -2607,8 +2724,8 @@ function createNoteCardElement(note, origIdx) {
     openMenuEl = menu;
   });
 
-  card.appendChild(viewEl);
   card.appendChild(thumbsEl);
+  card.appendChild(viewEl);
   card.appendChild(moreBtn);
   return card;
 }
@@ -2829,6 +2946,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     cut: msg.ctxCut || "Cut",
     copy: msg.ctxCopy || "Copy",
     paste: msg.ctxPaste || "Paste",
+    insertImg: msg.ctxInsertImg || "Insert image...",
     selectAll: msg.ctxSelectAll || "Select all",
     edit: msg.ctxEdit || "Edit note"
   };

@@ -632,6 +632,7 @@ InitLanguage() {
     v["SN_TrashClearAll"]       := "Dọn sạch"
     v["SN_TrashBack"]           := "Quay lại"
     v["SN_AddImageTip"]         := "Thêm ảnh (hoặc dán Ctrl+V)"
+    v["SN_CtxInsertImg"]        := "Chèn ảnh..."
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1271,6 +1272,7 @@ InitLanguage() {
     e["SN_TrashClearAll"]       := "Empty trash"
     e["SN_TrashBack"]           := "Back"
     e["SN_AddImageTip"]         := "Add image (or paste Ctrl+V)"
+    e["SN_CtxInsertImg"]        := "Insert image..."
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"
