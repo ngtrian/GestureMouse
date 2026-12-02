@@ -927,6 +927,12 @@ SN_ExtractRawJsonStr(json, key, startPos := 1, &nextPos := 0) {
     if !RegExMatch(json, '"' . key . '"\s*:\s*"', &km, startPos)
         return ""
     i := km.Pos + km.Len
+    nextQ := InStr(json, '"', , i)
+    nextBs := InStr(json, "\", , i)
+    if (nextQ && (!nextBs || nextQ < nextBs)) {
+        nextPos := nextQ + 1
+        return SubStr(json, i, nextQ - i)
+    }
     len := StrLen(json)
     esc := false
     rawStart := i

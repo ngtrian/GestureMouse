@@ -47,6 +47,7 @@ SN_SaveImageFromDataUrl(fileName, dataUrl) {
 }
 
 SN_CopyImageFromDataUrl(dataUrl) {
+    global SN_Hwnd
     static gdipToken := 0
     if (!SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen))
         return false
@@ -69,7 +70,16 @@ SN_CopyImageFromDataUrl(dataUrl) {
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
     if (hr2 != 0 || !hBitmap)
         return false
-    if (!DllCall("OpenClipboard", "Ptr", 0)) {
+    clipHwnd := (IsSet(SN_Hwnd) && SN_Hwnd) ? SN_Hwnd : 0
+    opened := false
+    Loop 4 {
+        if (DllCall("OpenClipboard", "Ptr", clipHwnd)) {
+            opened := true
+            break
+        }
+        Sleep(15)
+    }
+    if (!opened) {
         DllCall("DeleteObject", "Ptr", hBitmap)
         return false
     }
