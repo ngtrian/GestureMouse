@@ -1065,4 +1065,12 @@ CleanupQuickTextTransform(*) {
         try SN_Gui.Destroy()
         SN_Gui := ""
     }
+    if (IsSet(SN_IconBig) && SN_IconBig) {
+        try DllCall("DestroyIcon", "Ptr", SN_IconBig)
+        SN_IconBig := 0
+    }
+    if (IsSet(SN_IconSmall) && SN_IconSmall) {
+        try DllCall("DestroyIcon", "Ptr", SN_IconSmall)
+        SN_IconSmall := 0
+    }
 }

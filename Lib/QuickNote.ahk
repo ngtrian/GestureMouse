@@ -2,6 +2,127 @@
 ; QuickNote.ahk - Ghi chú nổi (WebView2 Sticky Note)
 ; ========================================================
 global SN_PickingFile := false
+global SN_IconBig := 0
+global SN_IconSmall := 0
+
+SN_SetWindowAppId(hwnd, appId) {
+    if (!hwnd || appId = "")
+        return false
+    iidStore := Buffer(16, 0)
+    if (DllCall("Ole32\CLSIDFromString", "WStr", "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}", "Ptr", iidStore.Ptr, "Int") < 0)
+        return false
+    pStore := 0
+    hr := DllCall("Shell32\SHGetPropertyStoreForWindow", "Ptr", hwnd, "Ptr", iidStore.Ptr, "Ptr*", &pStore, "Int")
+    if (hr < 0 || !pStore)
+        return false
+    pkey := Buffer(20, 0)
+    DllCall("Ole32\CLSIDFromString", "WStr", "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", "Ptr", pkey.Ptr, "Int")
+    NumPut("UInt", 5, pkey, 16) ; PKEY_AppUserModel_ID
+    propVar := Buffer(24, 0)
+    NumPut("UShort", 31, propVar, 0) ; VT_LPWSTR
+    NumPut("Ptr", StrPtr(appId), propVar, 8)
+    ok := false
+    try {
+        hrSet := ComCall(6, pStore, "Ptr", pkey.Ptr, "Ptr", propVar.Ptr, "Int") ; SetValue
+        if (hrSet >= 0) {
+            ComCall(7, pStore, "Int") ; Commit
+            ok := true
+        }
+    }
+    ObjRelease(pStore)
+    return ok
+}
+
+SN_CreateStickyNoteIcon(size := 32) {
+    static gdipToken := 0
+    if (!gdipToken) {
+        si := Buffer(24, 0)
+        NumPut("UInt", 1, si, 0)
+        if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
+            return 0
+    }
+    pBitmap := 0
+    if (DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", size, "Int", size, "Int", 0, "UInt", 0x26200A, "Ptr", 0, "Ptr*", &pBitmap) != 0 || !pBitmap)
+        return 0
+    pGraphics := 0
+    if (DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics) != 0 || !pGraphics) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return 0
+    }
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4) ; HighQuality
+
+    pad := size * 0.08
+    w := size - pad * 2
+    r := size * 0.16
+    fold := size * 0.24
+
+    ; Thân tờ ghi chú màu vàng hổ phách (#FBBF24)
+    pPath := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+    x1 := pad, y1 := pad, x2 := pad + w, y2 := pad + w
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x1, "Float", y1, "Float", r * 2, "Float", r * 2, "Float", 180, "Float", 90)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x2 - r * 2, "Float", y1, "Float", r * 2, "Float", r * 2, "Float", 270, "Float", 90)
+    DllCall("gdiplus\GdipAddPathLine", "Ptr", pPath, "Float", x2, "Float", y1 + r, "Float", x2, "Float", y2 - fold)
+    DllCall("gdiplus\GdipAddPathLine", "Ptr", pPath, "Float", x2, "Float", y2 - fold, "Float", x2 - fold, "Float", y2)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x1, "Float", y2 - r * 2, "Float", r * 2, "Float", r * 2, "Float", 90, "Float", 90)
+    DllCall("gdiplus\GdipClosePathFigure", "Ptr", pPath)
+
+    pBrushBody := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFFBBF24, "Ptr*", &pBrushBody)
+    DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrushBody, "Ptr", pPath)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushBody)
+
+    pPenBorder := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0xFFD97706, "Float", Max(1.0, size * 0.045), "Int", 2, "Ptr*", &pPenBorder)
+    DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPenBorder, "Ptr", pPath)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pPenBorder)
+    DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+
+    ; Góc gập sáng màu (#FEF3C7)
+    pFoldPath := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pFoldPath)
+    DllCall("gdiplus\GdipAddPathLine", "Ptr", pFoldPath, "Float", x2 - fold, "Float", y2, "Float", x2 - fold, "Float", y2 - fold)
+    DllCall("gdiplus\GdipAddPathLine", "Ptr", pFoldPath, "Float", x2 - fold, "Float", y2 - fold, "Float", x2, "Float", y2 - fold)
+    DllCall("gdiplus\GdipClosePathFigure", "Ptr", pFoldPath)
+    pBrushFold := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFFEF3C7, "Ptr*", &pBrushFold)
+    DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrushFold, "Ptr", pFoldPath)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushFold)
+    DllCall("gdiplus\GdipDeletePath", "Ptr", pFoldPath)
+
+    ; 3 dòng chữ tối màu (#78350F)
+    pPenLine := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0xCC78350F, "Float", Max(1.2, size * 0.07), "Int", 2, "Ptr*", &pPenLine)
+    DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPenLine, "Int", 2) ; RoundCap
+    DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPenLine, "Int", 2)
+    lx1 := x1 + w * 0.20
+    lx2 := x2 - w * 0.20
+    lx3 := x2 - w * 0.34
+    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.30, "Float", lx2, "Float", y1 + w * 0.30)
+    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.50, "Float", lx2, "Float", y1 + w * 0.50)
+    DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPenLine, "Float", lx1, "Float", y1 + w * 0.70, "Float", lx3, "Float", y1 + w * 0.70)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pPenLine)
+
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    hIcon := 0
+    DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBitmap, "Ptr*", &hIcon)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    return hIcon
+}
+
+SN_ApplyStickyNoteIcon(hwnd) {
+    global SN_IconBig, SN_IconSmall
+    if (!hwnd)
+        return
+    if (!SN_IconBig)
+        SN_IconBig := SN_CreateStickyNoteIcon(48)
+    if (!SN_IconSmall)
+        SN_IconSmall := SN_CreateStickyNoteIcon(16)
+    if (SN_IconBig)
+        SendMessage(0x0080, 1, SN_IconBig, , "ahk_id " . hwnd) ; WM_SETICON ICON_BIG
+    if (SN_IconSmall)
+        SendMessage(0x0080, 0, SN_IconSmall, , "ahk_id " . hwnd) ; WM_SETICON ICON_SMALL
+}
 
 ; ========================================================
 ; GHI CHÚ NỔI HIỆN ĐẠI (WEBVIEW2 STICKY NOTE)
@@ -655,6 +776,8 @@ ShowStickyNote(noActivate := false) {
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
+    SN_SetWindowAppId(SN_Hwnd, "GestureMouse.QuickNote")
+    SN_ApplyStickyNoteIcon(SN_Hwnd)
     SN_ApplyTaskbarWindowMode(false)
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
