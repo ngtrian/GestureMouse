@@ -418,86 +418,106 @@ SaveStickyNoteDataJson(jsonObjStr, markDirty := true) {
     }
 }
 
-SN_FindGoogleDriveRoot() {
+SN_CleanDriveEmailFromLabel(lbl) {
+    if (lbl = "")
+        return ""
+    if (RegExMatch(lbl, "([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})", &m))
+        return m[1]
+    cleaned := RegExReplace(lbl, "i)\s*-\s*(?:Google(?:\s*Drive)?|Goo\.\.\.|G)$", "")
+    cleaned := Trim(cleaned)
+    if (cleaned = "" || cleaned = "Google Drive")
+        return ""
+    return cleaned
+}
+
+SN_GetAllGoogleDriveAccounts() {
+    list := []
+    seen := Map()
     for drv in StrSplit("DEFGHIJKLMNOPQRSTUVWXYZ") {
         for sub in ["My Drive", "Drive của tôi", "Google Drive"] {
             p := drv . ":\" . sub
-            if (DirExist(p))
-                return p
-        }
-    }
-    pUser := EnvGet("UserProfile") . "\Google Drive"
-    if (DirExist(pUser))
-        return pUser
-    return ""
-}
-
-SN_FindOneDriveInfo() {
-    bestRoot := ""
-    bestEmail := ""
-    try {
-        Loop Reg, "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts", "K" {
-            subKey := "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts\" . A_LoopRegName
-            folder := ""
-            email := ""
-            try folder := RegRead(subKey, "UserFolder")
-            try email := RegRead(subKey, "UserEmail")
-            if (folder != "" && DirExist(folder)) {
-                if (bestRoot = "" || email != "") {
-                    bestRoot := folder
-                    bestEmail := email
+            if (DirExist(p)) {
+                key := StrLower(p)
+                if (!seen.Has(key)) {
+                    seen[key] := true
+                    lbl := ""
+                    try lbl := DriveGetLabel(drv . ":")
+                    email := SN_CleanDriveEmailFromLabel(lbl)
+                    list.Push({ kind: "gdrive", root: p, drive: drv . ":", email: email })
                 }
-            }
-        }
-    }
-    if (bestRoot = "") {
-        for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
-            if (envPath != "" && DirExist(envPath)) {
-                bestRoot := envPath
                 break
             }
         }
     }
-    return { root: bestRoot, email: bestEmail }
+    pUser := EnvGet("UserProfile") . "\Google Drive"
+    if (DirExist(pUser) && !seen.Has(StrLower(pUser)))
+        list.Push({ kind: "gdrive", root: pUser, drive: "", email: "" })
+    return list
 }
 
-SN_FindOneDriveRoot() {
-    return SN_FindOneDriveInfo().root
+SN_FindGoogleDriveRoot() {
+    list := SN_GetAllGoogleDriveAccounts()
+    return list.Length > 0 ? list[1].root : ""
 }
 
-SN_GetBackupAccountLabel(dirPath) {
-    if (dirPath = "")
-        return ""
-    normDir := RTrim(dirPath, "\/")
+SN_GetAllOneDriveAccounts() {
+    list := []
+    seen := Map()
     try {
         Loop Reg, "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts", "K" {
             subKey := "HKEY_CURRENT_USER\Software\Microsoft\OneDrive\Accounts\" . A_LoopRegName
             folder := ""
             email := ""
             try folder := RTrim(RegRead(subKey, "UserFolder"), "\/")
-            try email := RegRead(subKey, "UserEmail")
-            if (folder != "" && (normDir = folder || InStr(normDir, folder . "\") = 1))
-                return "OneDrive" . (email != "" ? " (" . email . ")" : "")
+            try email := Trim(RegRead(subKey, "UserEmail"))
+            if (folder != "" && DirExist(folder)) {
+                key := StrLower(folder)
+                if (!seen.Has(key)) {
+                    seen[key] := true
+                    list.Push({ kind: "onedrive", root: folder, drive: "", email: email })
+                }
+            }
         }
     }
     for envPath in [EnvGet("OneDriveConsumer"), EnvGet("OneDrive")] {
         ep := RTrim(envPath, "\/")
-        if (ep != "" && (normDir = ep || InStr(normDir, ep . "\") = 1))
-            return "OneDrive"
-    }
-    gdRoot := RTrim(SN_FindGoogleDriveRoot(), "\/")
-    if (gdRoot != "" && (normDir = gdRoot || InStr(normDir, gdRoot . "\") = 1)) {
-        if (SubStr(gdRoot, 2, 1) = ":") {
-            drv := SubStr(gdRoot, 1, 2)
-            lbl := ""
-            try lbl := DriveGetLabel(drv)
-            if (lbl != "" && lbl != "Google Drive")
-                return "Google Drive (" . drv . " - " . lbl . ")"
-            return "Google Drive (" . drv . ")"
+        if (ep != "" && DirExist(ep) && !seen.Has(StrLower(ep))) {
+            seen[StrLower(ep)] := true
+            list.Push({ kind: "onedrive", root: ep, drive: "", email: "" })
         }
-        return "Google Drive"
     }
-    return L("SN_BackupLocalAccount")
+    return list
+}
+
+SN_FindOneDriveInfo() {
+    list := SN_GetAllOneDriveAccounts()
+    if (list.Length > 0)
+        return { root: list[1].root, email: list[1].email }
+    return { root: "", email: "" }
+}
+
+SN_FindOneDriveRoot() {
+    return SN_FindOneDriveInfo().root
+}
+
+SN_GetBackupAccountInfo(dirPath) {
+    if (dirPath = "")
+        return { kind: "", provider: "", email: "", sub: "" }
+    normDir := RTrim(dirPath, "\/")
+    for _, od in SN_GetAllOneDriveAccounts() {
+        r := RTrim(od.root, "\/")
+        if (normDir = r || InStr(normDir, r . "\") = 1) {
+            return { kind: "onedrive", provider: "OneDrive", email: od.email, sub: "OneDrive" }
+        }
+    }
+    for _, gd in SN_GetAllGoogleDriveAccounts() {
+        r := RTrim(gd.root, "\/")
+        if (normDir = r || InStr(normDir, r . "\") = 1) {
+            subTxt := "Google Drive" . (gd.drive != "" ? " (" . gd.drive . ")" : "")
+            return { kind: "gdrive", provider: "Google Drive", email: gd.email, sub: subTxt }
+        }
+    }
+    return { kind: "local", provider: L("SN_BackupLocalAccount"), email: "", sub: normDir }
 }
 
 SN_DetectGoogleDriveDir() {
@@ -700,9 +720,14 @@ SN_SelectBackupDir() {
     }
 }
 
-SN_QuickSetupCloudBackup(kind) {
+SN_QuickSetupCloudBackup(kind, customRoot := "") {
     global SN_BackupDir, SN_BackupAuto, SN_BackupDirty, SN_BackupLastTime
-    root := (kind = "onedrive") ? SN_FindOneDriveRoot() : SN_FindGoogleDriveRoot()
+    root := ""
+    if (customRoot != "" && DirExist(customRoot)) {
+        root := customRoot
+    } else {
+        root := (kind = "onedrive") ? SN_FindOneDriveRoot() : SN_FindGoogleDriveRoot()
+    }
     if (root = "")
         return
     targetDir := RTrim(root, "\/") . "\GestureMouse Backup"
@@ -1370,7 +1395,7 @@ OnStickyNoteWebMessage(jsonStr) {
         case "chooseBackupDir":
             SN_SelectBackupDir()
         case "quickSetupCloud":
-            SN_QuickSetupCloudBackup(SN_ExtractRawJsonStr(jsonStr, "kind"))
+            SN_QuickSetupCloudBackup(SN_ExtractRawJsonStr(jsonStr, "kind"), SN_ExtractRawJsonStr(jsonStr, "root"))
         case "toggleAutoBackup":
             SN_ToggleAutoBackup(JsonGetBool(jsonStr, "enabled"))
         case "toggleCollapse":
@@ -1433,8 +1458,20 @@ PushStickyNoteState() {
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     dataJson := LoadStickyNoteDataJson()
-    odInfo := SN_FindOneDriveInfo()
-    bkAccount := SN_GetBackupAccountLabel(SN_BackupDir)
+    gdList := SN_GetAllGoogleDriveAccounts()
+    odList := SN_GetAllOneDriveAccounts()
+    bkInfo := SN_GetBackupAccountInfo(SN_BackupDir)
+    cloudArrJson := "["
+    firstCloud := true
+    for _, acc in gdList {
+        cloudArrJson .= (firstCloud ? "" : ",") . '{"kind":"gdrive","root":"' . EscapeJsonStr(acc.root) . '","drive":"' . EscapeJsonStr(acc.drive) . '","email":"' . EscapeJsonStr(acc.email) . '"}'
+        firstCloud := false
+    }
+    for _, acc in odList {
+        cloudArrJson .= (firstCloud ? "" : ",") . '{"kind":"onedrive","root":"' . EscapeJsonStr(acc.root) . '","drive":"","email":"' . EscapeJsonStr(acc.email) . '"}'
+        firstCloud := false
+    }
+    cloudArrJson .= "]"
     payload := '{"type":"state"'
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
@@ -1447,10 +1484,13 @@ PushStickyNoteState() {
         . ',"backupAuto":' . (SN_BackupAuto ? "true" : "false")
         . ',"backupDir":"' . EscapeJsonStr(SN_BackupDir) . '"'
         . ',"backupLastTime":"' . EscapeJsonStr(SN_BackupLastTime) . '"'
-        . ',"hasGDrive":' . (SN_FindGoogleDriveRoot() != "" ? "true" : "false")
-        . ',"hasOneDrive":' . (odInfo.root != "" ? "true" : "false")
-        . ',"oneDriveEmail":"' . EscapeJsonStr(odInfo.email) . '"'
-        . ',"backupAccount":"' . EscapeJsonStr(bkAccount) . '"'
+        . ',"hasGDrive":' . (gdList.Length > 0 ? "true" : "false")
+        . ',"hasOneDrive":' . (odList.Length > 0 ? "true" : "false")
+        . ',"cloudAccounts":' . cloudArrJson
+        . ',"backupKind":"' . EscapeJsonStr(bkInfo.kind) . '"'
+        . ',"backupProvider":"' . EscapeJsonStr(bkInfo.provider) . '"'
+        . ',"backupEmail":"' . EscapeJsonStr(bkInfo.email) . '"'
+        . ',"backupSub":"' . EscapeJsonStr(bkInfo.sub) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
@@ -2241,6 +2281,75 @@ mark.search-hl {
   white-space: nowrap;
   flex: 1;
 }
+.settings-account-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 11px;
+}
+.settings-avatar-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+.settings-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  text-transform: uppercase;
+  user-select: none;
+}
+.settings-avatar.gdrive { background: linear-gradient(135deg, #4285f4, #1a73e8); }
+.settings-avatar.onedrive { background: linear-gradient(135deg, #0078d4, #005a9e); }
+.settings-avatar.local { background: linear-gradient(135deg, #64748b, #475569); }
+.settings-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--composer-bg);
+  border: 1.5px solid var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.settings-avatar-badge svg { width: 10px; height: 10px; }
+.settings-account-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-account-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-account-sub {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .settings-meta {
   font-size: 11px;
   color: var(--muted);
@@ -2543,21 +2652,23 @@ mark.search-hl {
       <div class="settings-card">
         <div class="settings-card-title" id="backupAutoTitle">Auto-Backup (Google Drive / Cloud)</div>
         <div class="settings-card-desc" id="backupAutoDesc">Automatically compress notes to your sync folder 2 minutes after edits and on exit.</div>
-        <div class="settings-actions" id="quickCloudBox" style="display:none;">
-          <button type="button" class="settings-btn primary" id="btnQuickGDrive" style="display:none;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-            <span id="btnQuickGDriveLbl">Auto-backup to Google Drive</span>
-          </button>
-          <button type="button" class="settings-btn" id="btnQuickOneDrive" style="display:none;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-            <span id="btnQuickOneDriveLbl">Use existing OneDrive folder</span>
-          </button>
-        </div>
+        <div class="settings-actions" id="quickCloudBox" style="display:none;"></div>
         <div class="settings-row" id="autoBackupToggleRow">
           <label class="settings-toggle">
             <input type="checkbox" id="chkAutoBackup" />
             <span id="chkAutoBackupLbl">Enable auto-backup</span>
           </label>
+        </div>
+        <div class="settings-account-card" id="backupAccountCard" style="display:none;">
+          <div class="settings-avatar-wrap">
+            <div class="settings-avatar" id="backupAvatar">G</div>
+            <div class="settings-avatar-badge" id="backupAvatarBadge"></div>
+          </div>
+          <div class="settings-account-info">
+            <div class="settings-account-name" id="backupAccountName">Google Drive</div>
+            <div class="settings-account-sub" id="backupAccountSub">D:\My Drive</div>
+          </div>
+          <button type="button" class="settings-btn" id="btnChangeBackupDir">Change...</button>
         </div>
         <div class="settings-folder-box" id="backupFolderBox">
           <span class="settings-folder-text" id="backupFolderPath">No folder selected</span>
@@ -2570,10 +2681,6 @@ mark.search-hl {
             <li id="driveGuideStep2">Sign in with Google (Drive will appear as a new drive).</li>
             <li id="driveGuideStep3">Click Choose folder... above and select that Google Drive.</li>
           </ol>
-        </div>
-        <div class="settings-meta" id="backupAccountRow" style="display:none;">
-          <span id="backupAccountLbl">Destination / Account:</span>
-          <strong id="backupAccountVal"></strong>
         </div>
         <div class="settings-meta" id="backupLastRow">
           <span id="backupLastLbl">Last backup:</span>
@@ -2700,11 +2807,14 @@ const backupAutoDesc = document.getElementById("backupAutoDesc");
 const chkAutoBackup = document.getElementById("chkAutoBackup");
 const chkAutoBackupLbl = document.getElementById("chkAutoBackupLbl");
 const quickCloudBox = document.getElementById("quickCloudBox");
-const btnQuickGDrive = document.getElementById("btnQuickGDrive");
-const btnQuickGDriveLbl = document.getElementById("btnQuickGDriveLbl");
-const btnQuickOneDrive = document.getElementById("btnQuickOneDrive");
-const btnQuickOneDriveLbl = document.getElementById("btnQuickOneDriveLbl");
 const autoBackupToggleRow = document.getElementById("autoBackupToggleRow");
+const backupAccountCard = document.getElementById("backupAccountCard");
+const backupAvatar = document.getElementById("backupAvatar");
+const backupAvatarBadge = document.getElementById("backupAvatarBadge");
+const backupAccountName = document.getElementById("backupAccountName");
+const backupAccountSub = document.getElementById("backupAccountSub");
+const btnChangeBackupDir = document.getElementById("btnChangeBackupDir");
+const backupFolderBox = document.getElementById("backupFolderBox");
 const backupFolderPath = document.getElementById("backupFolderPath");
 const btnChooseBackupDir = document.getElementById("btnChooseBackupDir");
 const driveGuideBox = document.getElementById("driveGuideBox");
@@ -2713,9 +2823,6 @@ const driveGuideStep1 = document.getElementById("driveGuideStep1");
 const btnDriveDownload = document.getElementById("btnDriveDownload");
 const driveGuideStep2 = document.getElementById("driveGuideStep2");
 const driveGuideStep3 = document.getElementById("driveGuideStep3");
-const backupAccountRow = document.getElementById("backupAccountRow");
-const backupAccountLbl = document.getElementById("backupAccountLbl");
-const backupAccountVal = document.getElementById("backupAccountVal");
 const backupLastLbl = document.getElementById("backupLastLbl");
 const backupLastVal = document.getElementById("backupLastVal");
 const backupToast = document.getElementById("backupToast");
@@ -3051,8 +3158,7 @@ btnSettingsBack.addEventListener("click", () => {
 btnBackupNow.addEventListener("click", () => post({ action: "backupNow" }));
 btnRestoreBackup.addEventListener("click", () => post({ action: "restoreBackup" }));
 btnChooseBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
-btnQuickGDrive.addEventListener("click", () => post({ action: "quickSetupCloud", kind: "gdrive" }));
-btnQuickOneDrive.addEventListener("click", () => post({ action: "quickSetupCloud", kind: "onedrive" }));
+btnChangeBackupDir.addEventListener("click", () => post({ action: "chooseBackupDir" }));
 btnDriveDownload.addEventListener("click", () => post({ action: "openUrl", url: "https://www.google.com/drive/download/" }));
 chkAutoBackup.addEventListener("change", () => {
   post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
@@ -4330,27 +4436,61 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   backupAutoTitle.textContent = msg.backupAutoTitle || "Auto-Backup (Google Drive / Cloud)";
   backupAutoDesc.textContent = msg.backupAutoDesc || "";
   chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
-  btnQuickGDriveLbl.textContent = msg.backupQuickGDrive || "Auto-backup to Google Drive (1-click)";
-  btnQuickOneDriveLbl.textContent = (msg.backupQuickOneDrive || "Use existing OneDrive folder") + (msg.oneDriveEmail ? (" (" + msg.oneDriveEmail + ")") : "");
   driveGuideTitle.textContent = msg.driveGuideTitle || "Google Drive not installed?";
   driveGuideStep1.textContent = msg.driveGuideStep1 || "Download & install Google Drive for Desktop:";
   btnDriveDownload.textContent = msg.driveGuideLink || "Download";
   driveGuideStep2.textContent = msg.driveGuideStep2 || "Sign in with Google (Drive will appear as a new drive).";
   driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
-  backupAccountLbl.textContent = msg.backupAccountLbl || "Destination / Account:";
   backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
   chkAutoBackup.checked = !!msg.backupAuto;
+
   const hasDir = !!(msg.backupDir && msg.backupDir.length > 0);
   autoBackupToggleRow.style.display = hasDir ? "flex" : "none";
-  backupAccountRow.style.display = (hasDir && msg.backupAccount) ? "flex" : "none";
-  backupAccountVal.textContent = msg.backupAccount || "";
-  btnChooseBackupDir.textContent = hasDir ? (msg.backupChangeBtn || "Change...") : (msg.backupChooseBtn || "Choose folder...");
-  backupFolderPath.textContent = hasDir ? msg.backupDir : (msg.backupFolderEmpty || "No folder selected");
-  backupFolderPath.title = msg.backupDir || "";
-  const showQuick = !hasDir && (!!msg.hasGDrive || !!msg.hasOneDrive);
-  quickCloudBox.style.display = showQuick ? "flex" : "none";
-  btnQuickGDrive.style.display = (!hasDir && !!msg.hasGDrive) ? "inline-flex" : "none";
-  btnQuickOneDrive.style.display = (!hasDir && !!msg.hasOneDrive) ? "inline-flex" : "none";
+  backupAccountCard.style.display = hasDir ? "flex" : "none";
+  backupFolderBox.style.display = hasDir ? "none" : "flex";
+  btnChooseBackupDir.textContent = msg.backupChooseBtn || "Choose folder...";
+  btnChangeBackupDir.textContent = msg.backupChangeBtn || "Change...";
+  backupFolderPath.textContent = msg.backupFolderEmpty || "No folder selected";
+
+  if (hasDir) {
+    const kind = msg.backupKind || "local";
+    const email = msg.backupEmail || "";
+    const provider = msg.backupProvider || "Local folder";
+    const sub = msg.backupSub || "";
+    const displayTitle = email || provider;
+    const initial = (email ? email[0] : (kind === "gdrive" ? "G" : (kind === "onedrive" ? "O" : "F"))).toUpperCase();
+    backupAvatar.textContent = initial;
+    backupAvatar.className = "settings-avatar " + kind;
+    const badgeSvgGDrive = '<svg viewBox="0 0 24 24" fill="#4285F4"><path d="M12 2L2 19h20L12 2z"/></svg>';
+    const badgeSvgCloud = '<svg viewBox="0 0 24 24" fill="none" stroke="#0078D4" stroke-width="2.4"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
+    const badgeSvgFolder = '<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+    backupAvatarBadge.innerHTML = kind === "gdrive" ? badgeSvgGDrive : (kind === "onedrive" ? badgeSvgCloud : badgeSvgFolder);
+    backupAccountName.textContent = displayTitle;
+    backupAccountName.title = displayTitle;
+    backupAccountSub.textContent = (sub && sub !== msg.backupDir) ? (sub + " · " + msg.backupDir) : msg.backupDir;
+    backupAccountSub.title = msg.backupDir;
+  }
+
+  const clouds = Array.isArray(msg.cloudAccounts) ? msg.cloudAccounts : [];
+  quickCloudBox.innerHTML = "";
+  if (!hasDir && clouds.length > 0) {
+    quickCloudBox.style.display = "flex";
+    clouds.forEach((acc, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "settings-btn" + (idx === 0 && acc.kind === "gdrive" ? " primary" : "");
+      const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
+      let label = acc.kind === "gdrive" ? (msg.backupQuickGDrive || "Auto-backup to Google Drive") : (msg.backupQuickOneDrive || "Use existing OneDrive folder");
+      if (acc.email) label = (acc.kind === "gdrive" ? "Google Drive: " : "OneDrive: ") + acc.email;
+      else if (acc.drive) label += " (" + acc.drive + ")";
+      btn.innerHTML = icon + "<span></span>";
+      btn.querySelector("span").textContent = label;
+      btn.addEventListener("click", () => post({ action: "quickSetupCloud", kind: acc.kind, root: acc.root }));
+      quickCloudBox.appendChild(btn);
+    });
+  } else {
+    quickCloudBox.style.display = "none";
+  }
   driveGuideBox.style.display = (!hasDir && !msg.hasGDrive) ? "flex" : "none";
   backupLastVal.textContent = msg.backupLastTime ? msg.backupLastTime : (msg.backupNever || "Never");
   trashMode = !!msg.trashMode;
