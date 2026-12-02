@@ -2792,6 +2792,45 @@ mark.search-hl {
   background: rgba(34, 197, 94, 0.85);
   color: #fff;
 }
+.sn-lightbox-counter {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  user-select: none;
+  display: none;
+}
+.sn-lightbox.has-multi .sn-lightbox-counter { display: block; }
+.sn-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+.sn-lightbox.has-multi .sn-lightbox-nav { display: flex; }
+.sn-lightbox-nav:hover { background: rgba(255,255,255,0.3); }
+.sn-lightbox-nav.prev { left: 10px; }
+.sn-lightbox-nav.next { right: 10px; }
+.sn-lightbox-nav svg { width: 16px; height: 16px; }
 </style>
 </head>
 <body>
@@ -2970,11 +3009,14 @@ mark.search-hl {
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
     <div class="sn-lightbox" id="snLightbox">
+      <div class="sn-lightbox-counter" id="snLightboxCounter"></div>
       <div class="sn-lightbox-actions">
         <button type="button" class="sn-lightbox-btn" id="snLightboxCopyBtn" title="Copy image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
         <button type="button" class="sn-lightbox-btn" id="snLightboxClose">&times;</button>
       </div>
+      <button type="button" class="sn-lightbox-nav prev" id="snLightboxPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
       <img id="snLightboxImg" alt="" />
+      <button type="button" class="sn-lightbox-nav next" id="snLightboxNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
     </div>
   </div>
 </div>
@@ -3057,6 +3099,9 @@ const composerImgInput = document.getElementById("composerImgInput");
 const composerAddBtn = document.getElementById("composerAddBtn");
 const snLightbox = document.getElementById("snLightbox");
 const snLightboxImg = document.getElementById("snLightboxImg");
+const snLightboxCounter = document.getElementById("snLightboxCounter");
+const snLightboxPrev = document.getElementById("snLightboxPrev");
+const snLightboxNext = document.getElementById("snLightboxNext");
 const snLightboxCopyBtn = document.getElementById("snLightboxCopyBtn");
 const snLightboxClose = document.getElementById("snLightboxClose");
 
@@ -3067,6 +3112,8 @@ let activeImageAddCb = null;
 let activeImageEditor = null;
 let pendingCtxImg = null;
 let lightboxCopyTimer = 0;
+let lightboxImages = [];
+let lightboxIndex = 0;
 const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const CHECK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
@@ -3107,18 +3154,62 @@ function flashLightboxCopyOk() {
 function copyLightboxImage() {
   copyImageElementToClipboard(snLightboxImg);
 }
-function openLightbox(src, fn) {
+function renderLightboxImage() {
+  if (!lightboxImages.length) return;
+  const fn = lightboxImages[lightboxIndex] || "";
+  const src = getNoteImgSrc(fn);
   if (!src) return;
+  clearTimeout(lightboxCopyTimer);
   snLightboxCopyBtn.classList.remove("copied");
   snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
-  snLightboxImg.dataset.fn = fn || "";
+  snLightboxImg.dataset.fn = fn;
   snLightboxImg.src = src;
+  const multi = lightboxImages.length > 1;
+  snLightbox.classList.toggle("has-multi", multi);
+  snLightboxCounter.textContent = multi ? `${lightboxIndex + 1} / ${lightboxImages.length}` : "";
+}
+function openLightbox(imagesOrSrc, indexOrFn) {
+  if (Array.isArray(imagesOrSrc)) {
+    lightboxImages = imagesOrSrc.slice();
+    const len = lightboxImages.length;
+    if (!len) return;
+    lightboxIndex = Math.max(0, Math.min(len - 1, Number(indexOrFn) || 0));
+    renderLightboxImage();
+    snLightbox.classList.add("open");
+    return;
+  }
+  if (!imagesOrSrc) return;
+  lightboxImages = [];
+  lightboxIndex = 0;
+  snLightbox.classList.remove("has-multi");
+  snLightboxCounter.textContent = "";
+  snLightboxCopyBtn.classList.remove("copied");
+  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  snLightboxImg.dataset.fn = indexOrFn || "";
+  snLightboxImg.src = imagesOrSrc;
   snLightbox.classList.add("open");
 }
-function closeLightbox() {
-  snLightbox.classList.remove("open");
-  snLightboxImg.src = "";
+function stepLightbox(delta) {
+  const len = lightboxImages.length;
+  if (len <= 1) return;
+  lightboxIndex = (lightboxIndex + delta + len) % len;
+  renderLightboxImage();
 }
+function closeLightbox() {
+  snLightbox.classList.remove("open", "has-multi");
+  snLightboxImg.src = "";
+  lightboxImages = [];
+  lightboxIndex = 0;
+  snLightboxCounter.textContent = "";
+}
+snLightboxPrev.addEventListener("click", (e) => {
+  e.stopPropagation();
+  stepLightbox(-1);
+});
+snLightboxNext.addEventListener("click", (e) => {
+  e.stopPropagation();
+  stepLightbox(1);
+});
 snLightboxCopyBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   copyLightboxImage();
@@ -3217,7 +3308,7 @@ function renderThumbs(container, images, editable, onRemove, maxPerRow) {
       });
       img.addEventListener("click", (e) => {
         e.stopPropagation();
-        openLightbox(img.src, fn);
+        openLightbox(images, idx);
       });
       item.appendChild(img);
       if (editable) {
@@ -3846,6 +3937,14 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     e.stopPropagation();
     closeLightbox();
+  } else if (e.key === "ArrowLeft" && snLightbox.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    stepLightbox(-1);
+  } else if (e.key === "ArrowRight" && snLightbox.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    stepLightbox(1);
   } else if (mod && !e.shiftKey && k === "c" && snLightbox.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
