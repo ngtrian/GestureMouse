@@ -1914,22 +1914,30 @@ html, body {
 .search-clear:hover { background: var(--hover); color: var(--text); }
 
 .composer {
-  display: none;
+  display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   background: var(--composer-bg);
   border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 7px 8px 6px 10px;
+  padding: 5px 6px 5px 10px;
   flex-shrink: 0;
   transition: border-color 0.15s ease;
 }
-.composer.open { display: flex; }
+.composer.hidden { display: none; }
 .composer:focus-within { border-color: var(--accent); }
-.composer-input {
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
   width: 100%;
+}
+.composer-input {
+  flex: 1;
+  min-width: 0;
   min-height: 22px;
-  max-height: 150px;
+  max-height: 120px;
+  padding: 2px 0;
   overflow-y: auto;
   border: none;
   outline: none;
@@ -1949,16 +1957,14 @@ html, body {
 .composer-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  border-top: 1px solid var(--border);
-  padding-top: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .fmt-bar {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .fmt-btn {
   min-width: 22px;
@@ -2838,9 +2844,6 @@ mark.search-hl {
   <div class="sn-header" id="snHeader">
     <span class="sn-title" id="snTitle">Notes</span>
     <div class="sn-hdr-actions">
-      <button type="button" class="sn-hdr-btn" id="hdrAddBtn" title="New note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
       <button type="button" class="sn-hdr-btn" id="hdrSearchBtn" title="Search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
       </button>
@@ -2964,24 +2967,26 @@ mark.search-hl {
     </div>
     <div class="composer" id="composerBox">
       <div class="composer-thumbs" id="composerThumbs"></div>
-      <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
-      <div class="composer-footer">
-        <div class="composer-tools">
-          <div class="fmt-bar" id="composerFmtBar">
-            <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-            <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-            <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
-            <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
-            <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
+      <div class="composer-row">
+        <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
+        <div class="composer-footer">
+          <div class="composer-tools">
+            <div class="fmt-bar" id="composerFmtBar">
+              <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+              <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+              <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+              <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+              <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
+            </div>
+            <button type="button" class="composer-img-btn" id="composerImgBtn" title="Add image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </button>
+            <input type="file" id="composerImgInput" accept="image/*" multiple hidden />
           </div>
-          <button type="button" class="composer-img-btn" id="composerImgBtn" title="Add image">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
-          <input type="file" id="composerImgInput" accept="image/*" multiple hidden />
         </div>
-        <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
       </div>
     </div>
     <div class="notes-scroll" id="notesScroll">
@@ -3026,7 +3031,6 @@ const appRoot = document.getElementById("appRoot");
 const snHeader = document.getElementById("snHeader");
 const snTitle = document.getElementById("snTitle");
 const snMain = document.getElementById("snMain");
-const hdrAddBtn = document.getElementById("hdrAddBtn");
 const hdrSearchBtn = document.getElementById("hdrSearchBtn");
 const hdrPinBtn = document.getElementById("hdrPinBtn");
 const hdrViewBtn = document.getElementById("hdrViewBtn");
@@ -3390,19 +3394,9 @@ function openComposer() {
     syncModeVisibility();
     renderNotes();
   }
-  composerBox.classList.add("open");
-  hdrAddBtn.classList.add("active");
   composerInput.focus();
   updateFmtBarState(composerFmtBar, composerInput);
 }
-function closeComposer() {
-  composerBox.classList.remove("open");
-  hdrAddBtn.classList.remove("active");
-}
-hdrAddBtn.addEventListener("click", () => {
-  if (composerBox.classList.contains("open")) closeComposer();
-  else openComposer();
-});
 hdrSearchBtn.addEventListener("click", () => {
   if (trashMode) {
     trashMode = false;
@@ -3982,10 +3976,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     e.stopPropagation();
     closeSearch();
-  } else if (e.key === "Escape" && composerBox.classList.contains("open")) {
+  } else if (e.key === "Escape" && document.activeElement === composerInput) {
     e.preventDefault();
     e.stopPropagation();
-    closeComposer();
+    composerInput.blur();
   }
 });
 
@@ -3996,9 +3990,8 @@ function syncModeVisibility() {
   settingsPanel.classList.toggle("open", settingsMode);
   menuSettingsBtn.classList.toggle("active", settingsMode);
   notesScroll.style.display = settingsMode ? "none" : "";
+  composerBox.classList.toggle("hidden", trashMode || settingsMode);
   if (trashMode || settingsMode) {
-    composerBox.classList.remove("open");
-    hdrAddBtn.classList.remove("active");
     searchBar.classList.remove("open");
     hdrSearchBtn.classList.remove("active");
   }
@@ -4067,7 +4060,6 @@ function submitComposer() {
   composerInput.innerHTML = "";
   composerImages = [];
   refreshComposerThumbs();
-  closeComposer();
   saveNow();
   renderNotes();
   notesScroll.scrollTop = 0;
@@ -4772,7 +4764,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   hdrViewIcon.innerHTML = (viewMode === "card")
     ? "<line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/>"
     : "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";
-  hdrAddBtn.title = msg.addTip || "New note (Ctrl+N)";
   hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
   hdrPinBtn.title = msg.pinTip || "Pin on top";
   menuAutoHideLbl.textContent = msg.autoHideTip || "Auto-hide when clicking outside";
