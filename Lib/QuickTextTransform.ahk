@@ -961,7 +961,7 @@ QT_UrlDecode(str) {
 }
 
 
-ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false) {
+ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false, isPinned := false) {
     global QT_CtxMenuOpen
     if (!IsObject(wv))
         return
@@ -984,6 +984,7 @@ ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false) {
         if (hasSel)
             m.Add(L("SN_CtxCopy"), (*) => PostWebCtxCmd(wv, "copySel"))
         m.Add(L("SN_CtxEdit"), (*) => PostWebCtxCmd(wv, "cardEdit"))
+        m.Add(isPinned ? L("SN_CardUnpin") : L("SN_CardPin"), (*) => PostWebCtxCmd(wv, "cardPin"))
         m.Add(L("SN_CardCopy"), (*) => PostWebCtxCmd(wv, "cardCopy"))
         m.Add()
         m.Add(L("SN_CardDelete"), (*) => PostWebCtxCmd(wv, "cardDelete"))

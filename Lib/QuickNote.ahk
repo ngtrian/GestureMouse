@@ -175,8 +175,60 @@ AppendToStickyNote(txt) {
     if (SN_IsVisible && SN_WebReady && IsObject(SN_WV))
         PushStickyNoteState()
 
-    hkTxt := (StickyNoteHotkey != "" && IsSet(FormatHotkeyText)) ? FormatHotkeyText(StickyNoteHotkey) : StickyNoteHotkey
-    ShowQuickTextOsd(Format(L("QT_AddedToNoteTitle"), hkTxt))
+    ShowAddedToNoteToast()
+}
+
+ShowAddedToNoteToast() {
+    static toastGui := ""
+    static closeTimer := 0
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    bgCol := isDark ? "1E2028" : "FFFFFF"
+    fgCol := isDark ? "F1F5F9" : "0F172A"
+    btnBg := isDark ? "1D4ED8" : "DBEAFE"
+    btnFg := isDark ? "FFFFFF" : "1D4ED8"
+    brdCol := isDark ? 0x003B342E : 0x00CBD5E1
+
+    closeToast(*) {
+        if (closeTimer) {
+            SetTimer(closeTimer, 0)
+            closeTimer := 0
+        }
+        if (IsObject(toastGui)) {
+            try toastGui.Destroy()
+            toastGui := ""
+        }
+    }
+    openNotesFromToast(*) {
+        closeToast()
+        ShowStickyNote()
+    }
+
+    closeToast()
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000")
+    g.MarginX := 12
+    g.MarginY := 7
+    g.BackColor := bgCol
+    g.SetFont("s9.5 w600", "Segoe UI")
+    lbl := g.AddText("x12 y8 c" . fgCol, L("SN_NoteAddedPill"))
+    lbl.OnEvent("Click", openNotesFromToast)
+    lbl.GetPos(&lx, &ly, &lw, &lh)
+    g.SetFont("s8.5 w600", "Segoe UI")
+    btnX := lx + lw + 10
+    btnOpen := g.AddText("x" . btnX . " y5 w46 h22 Center 0x200 Background" . btnBg . " c" . btnFg, L("SN_NoteAddedOpen"))
+    btnOpen.OnEvent("Click", openNotesFromToast)
+
+    totalW := btnX + 46 + 10
+    totalH := 32
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    px := waR - totalW - 22
+    py := waT + 18
+    g.Show("NoActivate x" . px . " y" . py . " w" . totalW . " h" . totalH)
+    try WinSetRegion("0-0 w" . totalW . " h" . totalH . " r16-16", g.Hwnd)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", brdCol, "UInt", 4)
+    toastGui := g
+    closeTimer := closeToast
+    SetTimer(closeTimer, -2600)
 }
 
 ToggleStickyNote() {
@@ -377,7 +429,8 @@ OnStickyNoteWebMessage(jsonStr) {
             kind := SN_ExtractRawJsonStr(jsonStr, "kind")
             hasSel := JsonGetBool(jsonStr, "hasSel")
             hasVal := JsonGetBool(jsonStr, "hasVal")
-            ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true)
+            isPinned := JsonGetBool(jsonStr, "isPinned")
+            ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true, isPinned)
         case "autoHeight":
             ; Giữ nguyên kích thước mặc định/đã nhớ (640x700) của QuickNote
             return
@@ -412,6 +465,8 @@ PushStickyNoteState() {
         . ',"searchPlaceholder":"' . EscapeJsonStr(L("SN_SearchPlaceholder")) . '"'
         . ',"cardCopy":"' . EscapeJsonStr(L("SN_CardCopy")) . '"'
         . ',"cardDelete":"' . EscapeJsonStr(L("SN_CardDelete")) . '"'
+        . ',"cardPin":"' . EscapeJsonStr(L("SN_CardPin")) . '"'
+        . ',"cardUnpin":"' . EscapeJsonStr(L("SN_CardUnpin")) . '"'
         . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
         . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
         . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
@@ -907,6 +962,23 @@ mark.search-hl {
   border-top: 1px solid var(--border);
 }
 
+.note-card.pinned {
+  padding-right: 46px;
+}
+.note-pin-badge {
+  position: absolute;
+  top: 7px;
+  right: 28px;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.88;
+  pointer-events: none;
+}
+.note-pin-badge svg { width: 12px; height: 12px; }
 .card-more-btn {
   position: absolute;
   top: 5px;
@@ -1173,6 +1245,8 @@ let trashMode = false;
 let searchQuery = "";
 let labelCopy = "Copy";
 let labelDelete = "Delete";
+let labelPin = "Pin to top";
+let labelUnpin = "Unpin";
 let labelDeletedToast = "Moved to Trash";
 let labelUndo = "Undo";
 let labelEmptySearch = "No matching notes";
@@ -1741,7 +1815,8 @@ function buildViewContent(note, viewEl, readOnly) {
 
 function createNoteCardElement(note, origIdx) {
   const card = document.createElement("div");
-  card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4);
+  card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4) + (!trashMode && note.pinned ? " pinned" : "");
+  card._isPinned = !!note.pinned;
 
   const viewEl = document.createElement("div");
   viewEl.className = "note-view";
@@ -1861,9 +1936,25 @@ function createNoteCardElement(note, origIdx) {
     showUndoToast(removed, curIdx);
   };
 
+  const togglePinNoteObj = () => {
+    pushUndoSnapshot();
+    note.pinned = !note.pinned;
+    if (!note.pinned) delete note.pinned;
+    saveNow();
+    renderNotes();
+  };
+
   card._enterEdit = enterEdit;
+  card._togglePin = togglePinNoteObj;
   card._copyNote = () => post({ action: "copyItem", text: note.text || "" });
   card._deleteNote = deleteNoteObj;
+
+  if (note.pinned) {
+    const pinBadge = document.createElement("span");
+    pinBadge.className = "note-pin-badge";
+    pinBadge.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/></svg>";
+    card.appendChild(pinBadge);
+  }
 
   card.addEventListener("click", (e) => {
     if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
@@ -1885,6 +1976,16 @@ function createNoteCardElement(note, origIdx) {
     const menu = document.createElement("div");
     menu.className = "card-menu";
 
+    const itemPin = document.createElement("button");
+    itemPin.type = "button";
+    itemPin.className = "card-menu-item";
+    itemPin.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/></svg><span></span>";
+    itemPin.querySelector("span").textContent = note.pinned ? labelUnpin : labelPin;
+    itemPin.addEventListener("click", () => {
+      closeCardMenu();
+      togglePinNoteObj();
+    });
+
     const itemCopy = document.createElement("button");
     itemCopy.type = "button";
     itemCopy.className = "card-menu-item";
@@ -1905,6 +2006,7 @@ function createNoteCardElement(note, origIdx) {
       deleteNoteObj();
     });
 
+    menu.appendChild(itemPin);
     menu.appendChild(itemCopy);
     menu.appendChild(itemDel);
     card.appendChild(menu);
@@ -1968,7 +2070,7 @@ document.addEventListener("contextmenu", (e) => {
     pendingCtxEl = null;
     pendingCtxCard = targetCard;
     pendingCtxSel = window.getSelection()?.toString() || "";
-    post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true });
+    post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true, isPinned: !!targetCard._isPinned });
   } else {
     const selTxt = window.getSelection()?.toString() || "";
     if (!selTxt) return;
@@ -2020,7 +2122,8 @@ function renderNotes() {
 
   currentFiltered = notes
     .map((n, i) => ({ note: n, origIdx: i }))
-    .filter(({ note }) => !searchQuery || (note.text || "").toLowerCase().includes(searchQuery));
+    .filter(({ note }) => !searchQuery || (note.text || "").toLowerCase().includes(searchQuery))
+    .sort((a, b) => (b.note.pinned ? 1 : 0) - (a.note.pinned ? 1 : 0));
 
   if (currentFiltered.length === 0 && searchQuery) {
     const empty = document.createElement("div");
@@ -2092,6 +2195,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
       pendingCtxCard._enterEdit && pendingCtxCard._enterEdit();
+    } else if (msg.cmd === "cardPin" && pendingCtxCard) {
+      pendingCtxCard._togglePin && pendingCtxCard._togglePin();
     } else if (msg.cmd === "cardCopy" && pendingCtxCard) {
       pendingCtxCard._copyNote && pendingCtxCard._copyNote();
     } else if (msg.cmd === "cardDelete" && pendingCtxCard) {
@@ -2123,6 +2228,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
+  labelPin = msg.cardPin || "Pin to top";
+  labelUnpin = msg.cardUnpin || "Unpin";
   ctxLabels = {
     cut: msg.ctxCut || "Cut",
     copy: msg.ctxCopy || "Copy",

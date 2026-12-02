@@ -855,8 +855,6 @@ btnNote.addEventListener("click", () => {
   const noteTxt = (s && d) ? (s + "\n→ " + d) : (d || s);
   if (!noteTxt) return;
   post({ action: "saveToNote", textEnc: encodeURIComponent(noteTxt) });
-  lblCopy.textContent = savedNoteToast;
-  setTimeout(() => { lblCopy.textContent = ""; }, 1200);
 });
 srcBox.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
