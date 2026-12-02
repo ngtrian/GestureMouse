@@ -666,22 +666,22 @@ SN_CountNotesInJson(dataJson) {
         return 0
     count := 0
     depth := 0
-    inStr := false
+    inJsonStr := false
     esc := false
     len := StrLen(dataJson)
     i := bracketPos
     while (i <= len) {
         ch := SubStr(dataJson, i, 1)
-        if (inStr) {
+        if (inJsonStr) {
             if (esc)
                 esc := false
             else if (ch = "\")
                 esc := true
             else if (ch = '"')
-                inStr := false
+                inJsonStr := false
         } else {
             if (ch = '"')
-                inStr := true
+                inJsonStr := true
             else if (ch = "{") {
                 if (depth = 1)
                     count += 1
