@@ -1266,11 +1266,25 @@ SetAutoStartEnabled(enable) {
 ; HELPER ĐỌC JSON ĐƠN GIẢN CHO WEBVIEW BRIDGE
 ; ========================================================
 JsonGetStr(json, key) {
-    if RegExMatch(json, '"' . key . '"\s*:\s*"((?:[^"\\]|\\.)*)"', &m) {
-        s := m[1]
-        s := StrReplace(s, '\"', '"')
-        s := StrReplace(s, "\\", "\")
-        return s
+    if !RegExMatch(json, '"' . key . '"\s*:\s*"', &km)
+        return ""
+    i := km.Pos + km.Len
+    len := StrLen(json)
+    esc := false
+    rawStart := i
+    while (i <= len) {
+        ch := SubStr(json, i, 1)
+        if (esc) {
+            esc := false
+        } else if (ch = "\") {
+            esc := true
+        } else if (ch = '"') {
+            s := SubStr(json, rawStart, i - rawStart)
+            s := StrReplace(s, '\"', '"')
+            s := StrReplace(s, "\\", "\")
+            return s
+        }
+        i += 1
     }
     return ""
 }

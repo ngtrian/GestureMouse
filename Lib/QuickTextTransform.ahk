@@ -922,9 +922,26 @@ SN_DecodeJsonString(rawEscaped) {
     return out
 }
 
-SN_ExtractRawJsonStr(json, key) {
-    if RegExMatch(json, '"' . key . '"\s*:\s*"((?:[^"\\]|\\.)*)"', &m)
-        return SN_DecodeJsonString(m[1])
+SN_ExtractRawJsonStr(json, key, startPos := 1, &nextPos := 0) {
+    nextPos := 0
+    if !RegExMatch(json, '"' . key . '"\s*:\s*"', &km, startPos)
+        return ""
+    i := km.Pos + km.Len
+    len := StrLen(json)
+    esc := false
+    rawStart := i
+    while (i <= len) {
+        ch := SubStr(json, i, 1)
+        if (esc) {
+            esc := false
+        } else if (ch = "\") {
+            esc := true
+        } else if (ch = '"') {
+            nextPos := i + 1
+            return SN_DecodeJsonString(SubStr(json, rawStart, i - rawStart))
+        }
+        i += 1
+    }
     return ""
 }
 

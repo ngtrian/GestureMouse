@@ -139,12 +139,14 @@ LoadStickyNoteText() {
         return ""
     out := ""
     pos := 1
-    while (pos := RegExMatch(notesArr, '"text"\s*:\s*"((?:[^"\\]|\\.)*)"', &m, pos)) {
-        t := SN_DecodeJsonString(m[1])
+    while (pos <= StrLen(notesArr)) {
+        t := SN_ExtractRawJsonStr(notesArr, "text", pos, &nextPos)
+        if (!nextPos)
+            break
         t := StrReplace(t, "`n", "`r`n")
         if (t != "")
             out .= (out != "" ? "`r`n──────────`r`n" : "") . t
-        pos += StrLen(m[0])
+        pos := nextPos
     }
     return out
 }
