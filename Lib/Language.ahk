@@ -671,6 +671,9 @@ InitLanguage() {
     v["SN_BackupAccountLbl"]    := "Đích / Tài khoản:"
     v["SN_BackupLocalAccount"]  := "Thư mục cục bộ"
     v["SN_BackupOtherFolder"]   := "Chọn thư mục khác..."
+    v["SN_BackupOpenFolder"]    := "Mở thư mục"
+    v["SN_BackupNotesUnit"]     := "ghi chú"
+    v["SN_BackupImagesUnit"]    := "ảnh"
 
     ; Eye Care Reminder
     v["Set_GroupEyeCare"]       := "Nhắc nghỉ mắt (20-20-20)"
@@ -1349,6 +1352,9 @@ InitLanguage() {
     e["SN_BackupAccountLbl"]    := "Destination / Account:"
     e["SN_BackupLocalAccount"]  := "Local folder"
     e["SN_BackupOtherFolder"]   := "Choose another folder..."
+    e["SN_BackupOpenFolder"]    := "Open folder"
+    e["SN_BackupNotesUnit"]     := "notes"
+    e["SN_BackupImagesUnit"]    := "images"
 
     ; Eye Care Reminder
     e["Set_GroupEyeCare"]       := "Eye-Care Break Reminder (20-20-20)"

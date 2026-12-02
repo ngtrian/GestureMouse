@@ -53,6 +53,10 @@ global SN_SettingsOpen := false
 global SN_BackupAuto := false
 global SN_BackupDir := ""
 global SN_BackupLastTime := ""
+global SN_BackupLastFile := ""
+global SN_BackupLastSize := ""
+global SN_BackupLastNotes := 0
+global SN_BackupLastImages := 0
 global SN_BackupDirty := false
 global SN_Collapsed := false
 global SN_LastX := -1
@@ -68,7 +72,7 @@ InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
     global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_AutoHide, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
-    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime
+    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
@@ -152,6 +156,18 @@ InitQuickTextTransform() {
         if (vBlt != "")
             SN_BackupLastTime := vBlt
     }
+    try {
+        vBlf := RegRead(regKey, "SN_BackupLastFile")
+        if (vBlf != "")
+            SN_BackupLastFile := vBlf
+    }
+    try {
+        vBls := RegRead(regKey, "SN_BackupLastSize")
+        if (vBls != "")
+            SN_BackupLastSize := vBls
+    }
+    try SN_BackupLastNotes := Integer(RegRead(regKey, "SN_BackupLastNotes"))
+    try SN_BackupLastImages := Integer(RegRead(regKey, "SN_BackupLastImages"))
 
     ApplyQuickTextHotkeys()
     OnExit(CleanupQuickTextTransform)
@@ -182,7 +198,7 @@ SaveQuickTextSettings() {
 
 SaveStickyNoteWinState() {
     global SN_Pinned, SN_AutoHide, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
-    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime
+    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(SN_Pinned ? 1 : 0, "REG_DWORD", regKey, "SN_Pinned")
     try RegWrite(SN_AutoHide ? 1 : 0, "REG_DWORD", regKey, "SN_AutoHide")
@@ -194,11 +210,15 @@ SaveStickyNoteWinState() {
 }
 
 SaveStickyNoteBackupPrefs() {
-    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime
+    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(SN_BackupAuto ? 1 : 0, "REG_DWORD", regKey, "SN_BackupAuto")
     try RegWrite(SN_BackupDir, "REG_SZ", regKey, "SN_BackupDir")
     try RegWrite(SN_BackupLastTime, "REG_SZ", regKey, "SN_BackupLastTime")
+    try RegWrite(SN_BackupLastFile, "REG_SZ", regKey, "SN_BackupLastFile")
+    try RegWrite(SN_BackupLastSize, "REG_SZ", regKey, "SN_BackupLastSize")
+    try RegWrite(SN_BackupLastNotes, "REG_DWORD", regKey, "SN_BackupLastNotes")
+    try RegWrite(SN_BackupLastImages, "REG_DWORD", regKey, "SN_BackupLastImages")
 }
 
 ApplyQuickTextHotkeys() {

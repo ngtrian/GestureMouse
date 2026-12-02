@@ -649,8 +649,89 @@ SN_MarkBackupDirty() {
         SetTimer(SN_RunAutoBackupTimer, -120000)
 }
 
+SN_FormatFileSize(bytes) {
+    if (bytes < 1024)
+        return bytes . " B"
+    if (bytes < 1048576)
+        return Format("{:.1f} KB", bytes / 1024.0)
+    return Format("{:.2f} MB", bytes / 1048576.0)
+}
+
+SN_CountJsonArrayItems(arrStr) {
+    count := 0
+    depth := 0
+    inStr := false
+    esc := false
+    len := StrLen(arrStr)
+    i := 1
+    while (i <= len) {
+        ch := SubStr(arrStr, i, 1)
+        if (inStr) {
+            if (esc)
+                esc := false
+            else if (ch = "\")
+                esc := true
+            else if (ch = '"')
+                inStr := false
+        } else {
+            if (ch = '"')
+                inStr := true
+            else if (ch = "{") {
+                if (depth = 1)
+                    count += 1
+                depth += 1
+            } else if (ch = "[") {
+                depth += 1
+            } else if (ch = "}" || ch = "]") {
+                depth -= 1
+            }
+        }
+        i += 1
+    }
+    return count
+}
+
+SN_RecordBackupMetadata(zipPath) {
+    global SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
+    SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
+    SN_BackupLastFile := zipPath
+    sz := 0
+    try sz := FileGetSize(zipPath)
+    SN_BackupLastSize := SN_FormatFileSize(sz)
+    dataJson := LoadStickyNoteDataJson()
+    notesArr := SN_ExtractNotesArrayFromData(dataJson)
+    SN_BackupLastNotes := SN_CountJsonArrayItems(notesArr)
+    imgCount := 0
+    imgDir := GetStickyNoteImagesDir()
+    if (DirExist(imgDir)) {
+        Loop Files, imgDir . "\*.*" {
+            if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
+                imgCount += 1
+        }
+    }
+    SN_BackupLastImages := imgCount
+    SaveStickyNoteBackupPrefs()
+}
+
+SN_OpenLastBackupFolder() {
+    global SN_BackupLastFile, SN_BackupDir
+    if (SN_BackupLastFile != "" && FileExist(SN_BackupLastFile)) {
+        try Run('explorer.exe /select,"' . SN_BackupLastFile . '"')
+        return
+    }
+    if (SN_BackupLastFile != "") {
+        SplitPath(SN_BackupLastFile, , &parentDir)
+        if (parentDir != "" && DirExist(parentDir)) {
+            try Run('explorer.exe "' . parentDir . '"')
+            return
+        }
+    }
+    if (SN_BackupDir != "" && DirExist(SN_BackupDir))
+        try Run('explorer.exe "' . SN_BackupDir . '"')
+}
+
 SN_RunAutoBackupTimer() {
-    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_WebReady, SN_WV
+    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir, SN_WebReady, SN_WV
     if (!SN_BackupAuto || SN_BackupDir = "" || !SN_BackupDirty)
         return
     if (!DirExist(SN_BackupDir)) {
@@ -661,8 +742,7 @@ SN_RunAutoBackupTimer() {
     destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
     if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
         SN_BackupDirty := false
-        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
-        SaveStickyNoteBackupPrefs()
+        SN_RecordBackupMetadata(destZip)
         if (SN_WebReady && IsObject(SN_WV))
             PushStickyNoteState()
     }
@@ -694,8 +774,7 @@ SN_BackupNow() {
         out .= ".zip"
     if (SN_RunZipCreate(GetStickyNoteDataDir(), out)) {
         SN_BackupDirty := false
-        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
-        SaveStickyNoteBackupPrefs()
+        SN_RecordBackupMetadata(out)
         PushStickyNoteState()
         SN_PostBackupToast(L("SN_BackupOkToast"), false)
     } else {
@@ -745,8 +824,7 @@ SN_QuickSetupCloudBackup(kind, customRoot := "") {
     destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
     if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
         SN_BackupDirty := false
-        SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
-        SaveStickyNoteBackupPrefs()
+        SN_RecordBackupMetadata(destZip)
         PushStickyNoteState()
         SN_PostBackupToast(L("SN_BackupOkToast"), false)
     } else {
@@ -777,10 +855,13 @@ SN_ToggleAutoBackup(enable) {
 }
 
 SN_RestoreBackup() {
-    global SN_PickingFile, SN_BackupDir, SN_BackupDirty, SN_Hwnd
+    global SN_PickingFile, SN_BackupDir, SN_BackupLastFile, SN_BackupDirty, SN_Hwnd
     SN_PickingFile := true
-    startDir := (SN_BackupDir != "" && DirExist(SN_BackupDir)) ? SN_BackupDir : SN_DetectGoogleDriveDir()
-    zipPath := FileSelect(3, startDir, L("SN_RestorePickTitle"), "ZIP Archive (*.zip)")
+    if (SN_BackupLastFile != "" && FileExist(SN_BackupLastFile))
+        startTarget := SN_BackupLastFile
+    else
+        startTarget := (SN_BackupDir != "" && DirExist(SN_BackupDir)) ? SN_BackupDir : SN_DetectGoogleDriveDir()
+    zipPath := FileSelect(3, startTarget, L("SN_RestorePickTitle"), "ZIP Archive (*.zip)")
     SN_PickingFile := false
     if (zipPath = "")
         return
@@ -1396,6 +1477,8 @@ OnStickyNoteWebMessage(jsonStr) {
             SN_SelectBackupDir()
         case "quickSetupCloud":
             SN_QuickSetupCloudBackup(SN_ExtractRawJsonStr(jsonStr, "kind"), SN_ExtractRawJsonStr(jsonStr, "root"))
+        case "openLastBackupFolder":
+            SN_OpenLastBackupFolder()
         case "toggleAutoBackup":
             SN_ToggleAutoBackup(JsonGetBool(jsonStr, "enabled"))
         case "toggleCollapse":
@@ -1453,7 +1536,7 @@ OnStickyNoteWebMessage(jsonStr) {
 
 PushStickyNoteState() {
     global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_Collapsed
-    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime
+    global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -1484,6 +1567,10 @@ PushStickyNoteState() {
         . ',"backupAuto":' . (SN_BackupAuto ? "true" : "false")
         . ',"backupDir":"' . EscapeJsonStr(SN_BackupDir) . '"'
         . ',"backupLastTime":"' . EscapeJsonStr(SN_BackupLastTime) . '"'
+        . ',"backupLastFile":"' . EscapeJsonStr(SN_BackupLastFile) . '"'
+        . ',"backupLastSize":"' . EscapeJsonStr(SN_BackupLastSize) . '"'
+        . ',"backupLastNotes":' . SN_BackupLastNotes
+        . ',"backupLastImages":' . SN_BackupLastImages
         . ',"hasGDrive":' . (gdList.Length > 0 ? "true" : "false")
         . ',"hasOneDrive":' . (odList.Length > 0 ? "true" : "false")
         . ',"cloudAccounts":' . cloudArrJson
@@ -1547,6 +1634,9 @@ PushStickyNoteState() {
         . ',"driveGuideStep3":"' . EscapeJsonStr(L("SN_DriveGuideStep3")) . '"'
         . ',"backupAccountLbl":"' . EscapeJsonStr(L("SN_BackupAccountLbl")) . '"'
         . ',"backupOtherFolder":"' . EscapeJsonStr(L("SN_BackupOtherFolder")) . '"'
+        . ',"backupOpenFolder":"' . EscapeJsonStr(L("SN_BackupOpenFolder")) . '"'
+        . ',"backupNotesUnit":"' . EscapeJsonStr(L("SN_BackupNotesUnit")) . '"'
+        . ',"backupImagesUnit":"' . EscapeJsonStr(L("SN_BackupImagesUnit")) . '"'
         . ',"data":' . dataJson
         . '}'
     try SN_WV.PostWebMessageAsJson(payload)
@@ -2372,6 +2462,52 @@ mark.search-hl {
   align-items: center;
   gap: 6px;
 }
+.settings-last-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-last-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.settings-last-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-last-file svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--accent); }
+.settings-last-path {
+  font-size: 10.5px;
+  color: var(--muted);
+  word-break: break-all;
+  line-height: 1.35;
+}
+.settings-last-stats {
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.88;
+  margin-top: 1px;
+}
+.settings-btn.mini {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
 .settings-guide {
   background: var(--bg);
   border: 1px dashed var(--border);
@@ -2697,9 +2833,21 @@ mark.search-hl {
             <li id="driveGuideStep3">Click Choose folder... above and select that Google Drive.</li>
           </ol>
         </div>
-        <div class="settings-meta" id="backupLastRow">
-          <span id="backupLastLbl">Last backup:</span>
-          <strong id="backupLastVal">Never</strong>
+        <div class="settings-last-box" id="backupLastBox" style="display:none;">
+          <div class="settings-last-hdr">
+            <span id="backupLastLbl">Last backup:</span>
+            <button type="button" class="settings-btn mini" id="btnOpenBackupFolder">Open folder</button>
+          </div>
+          <div class="settings-last-file">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span id="backupLastFileName">GestureMouse_Notes_Backup.zip</span>
+          </div>
+          <div class="settings-last-path" id="backupLastFilePath"></div>
+          <div class="settings-last-stats" id="backupLastStats"></div>
+        </div>
+        <div class="settings-meta" id="backupLastEmptyRow">
+          <span id="backupLastEmptyLbl">Last backup:</span>
+          <strong id="backupLastEmptyVal">Never</strong>
         </div>
       </div>
       <div class="settings-card">
@@ -2838,8 +2986,15 @@ const driveGuideStep1 = document.getElementById("driveGuideStep1");
 const btnDriveDownload = document.getElementById("btnDriveDownload");
 const driveGuideStep2 = document.getElementById("driveGuideStep2");
 const driveGuideStep3 = document.getElementById("driveGuideStep3");
+const backupLastBox = document.getElementById("backupLastBox");
 const backupLastLbl = document.getElementById("backupLastLbl");
-const backupLastVal = document.getElementById("backupLastVal");
+const btnOpenBackupFolder = document.getElementById("btnOpenBackupFolder");
+const backupLastFileName = document.getElementById("backupLastFileName");
+const backupLastFilePath = document.getElementById("backupLastFilePath");
+const backupLastStats = document.getElementById("backupLastStats");
+const backupLastEmptyRow = document.getElementById("backupLastEmptyRow");
+const backupLastEmptyLbl = document.getElementById("backupLastEmptyLbl");
+const backupLastEmptyVal = document.getElementById("backupLastEmptyVal");
 const backupToast = document.getElementById("backupToast");
 const trashBar = document.getElementById("trashBar");
 const trashTitle = document.getElementById("trashTitle");
@@ -3238,6 +3393,7 @@ document.addEventListener("click", (e) => {
   }
 });
 btnDriveDownload.addEventListener("click", () => post({ action: "openUrl", url: "https://www.google.com/drive/download/" }));
+btnOpenBackupFolder.addEventListener("click", () => post({ action: "openLastBackupFolder" }));
 chkAutoBackup.addEventListener("change", () => {
   post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
 });
@@ -4567,7 +4723,32 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     quickCloudBox.style.display = "none";
   }
   driveGuideBox.style.display = (!hasDir && !msg.hasGDrive) ? "flex" : "none";
-  backupLastVal.textContent = msg.backupLastTime ? msg.backupLastTime : (msg.backupNever || "Never");
+  const lastFile = msg.backupLastFile || "";
+  const lastTime = msg.backupLastTime || "";
+  btnOpenBackupFolder.textContent = msg.backupOpenFolder || "Open folder";
+  backupLastEmptyLbl.textContent = msg.backupLastLbl || "Last backup:";
+  backupLastEmptyVal.textContent = msg.backupNever || "Never";
+  if (lastTime || lastFile) {
+    backupLastBox.style.display = "flex";
+    backupLastEmptyRow.style.display = "none";
+    const baseName = lastFile ? lastFile.split(/[\\/]/).pop() : "GestureMouse_Notes_Backup.zip";
+    backupLastFileName.textContent = baseName;
+    backupLastFileName.title = baseName;
+    backupLastFilePath.textContent = lastFile || "";
+    backupLastFilePath.style.display = lastFile ? "block" : "none";
+    const parts = [];
+    if (lastTime) parts.push(lastTime);
+    if (msg.backupLastSize) parts.push(msg.backupLastSize);
+    const nNotes = Number(msg.backupLastNotes || 0);
+    const nImgs = Number(msg.backupLastImages || 0);
+    parts.push(nNotes + " " + (msg.backupNotesUnit || "notes"));
+    parts.push(nImgs + " " + (msg.backupImagesUnit || "images"));
+    backupLastStats.textContent = parts.join(" · ");
+    btnOpenBackupFolder.style.display = lastFile ? "inline-flex" : "none";
+  } else {
+    backupLastBox.style.display = "none";
+    backupLastEmptyRow.style.display = "flex";
+  }
   trashMode = !!msg.trashMode;
   settingsMode = !!msg.settingsMode;
   syncModeVisibility();
