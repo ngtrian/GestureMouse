@@ -118,7 +118,7 @@ InitQuickTextTransform() {
     }
     try SN_LastX := Integer(RegRead(regKey, "SN_X"))
     try SN_LastY := Integer(RegRead(regKey, "SN_Y"))
-    SN_LastWidth := (SN_ViewMode = "card") ? 480 : 350
+    SN_LastWidth := (SN_ViewMode = "card") ? 500 : 360
     SN_LastExpandedH := (SN_ViewMode = "card") ? 280 : 180
 
     ApplyQuickTextHotkeys()
@@ -938,10 +938,10 @@ TR_CalcInitialSize(srcText) {
     len := StrLen(t)
     hasNewline := InStr(t, "`n") > 0
     if (len <= 40 && !hasNewline)
-        return { w: 340, h: 155 }
+        return { w: 380, h: 165 }
     if (len <= 180 && !hasNewline)
-        return { w: 420, h: 210 }
-    return { w: 480, h: 280 }
+        return { w: 440, h: 215 }
+    return { w: 500, h: 285 }
 }
 
 ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false) {
@@ -1135,7 +1135,7 @@ OnTranslateWebMessage(jsonStr) {
         case "autoHeight":
             if (TR_UserResized || !TR_Hwnd)
                 return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 155), 145, 380)
+            targetH := Round(Clamp(JsonGetInt(jsonStr, "height", 165), 150, 380) * (A_ScreenDPI / 96.0))
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
                 cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
@@ -1411,7 +1411,9 @@ html, body {
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 .lang-sel {
   border: 1px solid var(--border);
@@ -1424,7 +1426,9 @@ html, body {
   border-radius: 7px;
   cursor: pointer;
   outline: none;
-  max-width: 112px;
+  max-width: 96px;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .lang-sel option {
   background: var(--bg);
@@ -1485,7 +1489,7 @@ html, body {
   flex: 1;
 }
 .box {
-  padding: 8px 30px 8px 10px;
+  padding: 8px 34px 8px 10px;
   font-size: 12px;
   line-height: 1.45;
   overflow-y: auto;
@@ -1493,6 +1497,9 @@ html, body {
   white-space: pre-wrap;
   height: 100%;
 }
+.box::-webkit-scrollbar { width: 5px; }
+.box::-webkit-scrollbar-track { background: transparent; }
+.box::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
 .src-box {
   width: 100%;
   border: none;
@@ -1543,7 +1550,7 @@ html, body {
 .box-speak-btn {
   position: absolute;
   top: 5px;
-  right: 5px;
+  right: 8px;
   width: 22px;
   height: 22px;
   border: none;
@@ -1607,9 +1614,8 @@ html, body {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span id="lblCopy"></span>
       </button>
-      <button type="button" class="icon-btn" id="btnWeb">
+      <button type="button" class="icon-btn" id="btnWeb" title="Open web">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        <span id="lblWeb">Web</span>
       </button>
       <button type="button" class="icon-btn" id="btnMore" title="Options">
         <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -1647,7 +1653,6 @@ const btnSpeakDst = document.getElementById("btnSpeakDst");
 const btnCopy = document.getElementById("btnCopy");
 const lblCopy = document.getElementById("lblCopy");
 const btnWeb = document.getElementById("btnWeb");
-const lblWeb = document.getElementById("lblWeb");
 const btnMore = document.getElementById("btnMore");
 const btnClose = document.getElementById("btnClose");
 const srcBox = document.getElementById("srcBox");
@@ -1904,7 +1909,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   chkAutoSave.style.visibility = msg.autoSaveLang ? "visible" : "hidden";
   lblSaveNow.textContent = msg.saveNowLabel || "Save current target";
   savedToastLabel = msg.savedToastLabel || "Saved";
-  lblWeb.textContent = msg.openWebLabel || "Web";
+  btnWeb.title = msg.openWebLabel || "Open web";
   copiedLabel = msg.copiedLabel || "Copied";
   ctxLabels = {
     cut: msg.ctxCut || "Cut",
@@ -2215,14 +2220,15 @@ ToggleStickyNoteView(*) {
     global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen, SN_AutoSizing
     SN_TrashOpen := false
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
-    targetW := (SN_ViewMode = "card") ? 480 : 350
+    targetW := (SN_ViewMode = "card") ? 500 : 360
     if (SN_Hwnd) {
         rc := Buffer(16, 0)
         if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
             ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
             SN_LastWidth := targetW
+            physW := Round(targetW * (A_ScreenDPI / 96.0))
             SN_AutoSizing := true
-            DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", targetW, "Int", ch, "UInt", 0x0016)
+            DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", physW, "Int", ch, "UInt", 0x0016)
             SN_AutoSizing := false
         }
     }
@@ -2311,7 +2317,7 @@ OnStickyNoteWebMessage(jsonStr) {
                 return
             minH := (SN_ViewMode = "card") ? 200 : 130
             maxH := (SN_ViewMode = "card") ? 440 : 420
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 180), minH, maxH)
+            targetH := Round(Clamp(JsonGetInt(jsonStr, "height", 180), minH, maxH) * (A_ScreenDPI / 96.0))
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
                 cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
@@ -2508,18 +2514,17 @@ html, body {
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 .sn-hdr-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex-shrink: 0;
 }
 .sn-hdr-btn {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -2687,7 +2692,7 @@ html, body {
 }
 .notes-wrap.card {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
   grid-auto-rows: 4px;
   row-gap: 4px;
   column-gap: 8px;
