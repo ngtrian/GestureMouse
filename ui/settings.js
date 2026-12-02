@@ -648,10 +648,6 @@ function applyState(data) {
   renderHotkeyPills("lblQuickTextHk", st.quickTextHotkey, "");
   renderHotkeyPills("lblStickyNoteHk", st.stickyNoteHotkey, "");
   renderQuickTextButtons(st.quickTextButtons ?? "upper,lower,title,sentence,noaccent,clean,search,translate,note,context");
-  const selQtSearch = document.getElementById("selQtSearchEngine");
-  if (selQtSearch) selQtSearch.value = st.quickTextSearchEngine || "google";
-  const selQtTrans = document.getElementById("selQtTranslateEngine");
-  if (selQtTrans) selQtTrans.value = st.quickTextTranslateEngine || "google";
 
   document.getElementById("chkEyeCareEnabled").checked = !!st.eyeCareEnabled;
   document.getElementById("numEyeWorkMins").value = st.eyeCareWorkMinutes ?? 20;
@@ -1001,20 +997,18 @@ document.getElementById("chkQuickTextEnabled").addEventListener("change", (e) =>
 document.getElementById("btnPickQuickText").addEventListener("click", () => startInlineHotkey("quickText"));
 document.getElementById("btnPickStickyNote").addEventListener("click", () => startInlineHotkey("stickyNote"));
 document.getElementById("btnOpenStickyNote").addEventListener("click", () => post({ action: "openStickyNote" }));
-document.getElementById("selQtSearchEngine").addEventListener("change", (e) => sendChange({ action: "setQuickTextSearchEngine", value: e.target.value }));
-document.getElementById("selQtTranslateEngine").addEventListener("change", (e) => sendChange({ action: "setQuickTextTranslateEngine", value: e.target.value }));
 
 const QT_BUTTON_DEFS = [
-  { id: "upper",     i18n: "QT_BtnUpper",     fallback: "UPPER" },
-  { id: "lower",     i18n: "QT_BtnLower",     fallback: "lower" },
-  { id: "title",     i18n: "QT_BtnTitle",     fallback: "Title" },
-  { id: "sentence",  i18n: "QT_BtnSentence",  fallback: "Sentence" },
-  { id: "noaccent",  i18n: "QT_BtnNoAccent",  fallback: "No Accent" },
-  { id: "clean",     i18n: "QT_BtnClean",     fallback: "Clean" },
-  { id: "search",    i18n: "QT_BtnSearch",    fallback: "Search" },
-  { id: "translate", i18n: "QT_BtnTranslate", fallback: "Translate" },
-  { id: "context",   i18n: "QT_BtnContext",   fallback: "Open URL/Path" },
-  { id: "note",      i18n: "QT_BtnNote",      fallback: "+ Note" }
+  { id: "context",   i18n: "QT_BtnContext",   fallback: "Context",   accent: true,  glyph: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>` },
+  { id: "upper",     i18n: "QT_BtnUpper",     fallback: "UPPER",     accent: false, glyph: `<span style="font-weight:700;font-size:12px;">AA</span>` },
+  { id: "lower",     i18n: "QT_BtnLower",     fallback: "lower",     accent: false, glyph: `<span style="font-weight:700;font-size:12px;">aa</span>` },
+  { id: "title",     i18n: "QT_BtnTitle",     fallback: "Title",     accent: false, glyph: `<span style="font-weight:700;font-size:12px;">Aa</span>` },
+  { id: "sentence",  i18n: "QT_BtnSentence",  fallback: "Sentence",  accent: false, glyph: `<span style="font-weight:700;font-size:12px;">A.</span>` },
+  { id: "noaccent",  i18n: "QT_BtnNoAccent",  fallback: "No Accent", accent: false, glyph: `<span style="font-weight:700;font-size:11px;">Â→A</span>` },
+  { id: "clean",     i18n: "QT_BtnClean",     fallback: "Clean",     accent: false, glyph: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>` },
+  { id: "search",    i18n: "QT_BtnSearch",    fallback: "Google",    accent: false, glyph: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>` },
+  { id: "translate", i18n: "QT_BtnTranslate", fallback: "Translate", accent: false, glyph: `<span style="font-weight:700;font-size:11.5px;">文A</span>` },
+  { id: "note",      i18n: "QT_BtnNote",      fallback: "+ Note",    accent: true,  glyph: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="13" height="17" rx="2"/><line x1="8" y1="8" x2="13" y2="8"/><line x1="8" y1="12" x2="12" y2="12"/><line x1="19" y1="15" x2="19" y2="21"/><line x1="16" y1="18" x2="22" y2="18"/></svg>` }
 ];
 
 function renderQuickTextButtons(csv) {
@@ -1024,11 +1018,29 @@ function renderQuickTextButtons(csv) {
   wrap.innerHTML = "";
   QT_BUTTON_DEFS.forEach(def => {
     const isOn = activeSet.has(def.id);
+    const lbl = (strings && strings[def.i18n]) ? strings[def.i18n] : def.fallback;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn btn-sm" + (isOn ? " btn-primary" : "");
-    btn.textContent = (strings && strings[def.i18n]) ? strings[def.i18n] : def.fallback;
-    btn.style.opacity = isOn ? "1" : "0.55";
+    btn.title = lbl;
+    btn.style.cssText = [
+      "min-width:52px",
+      "padding:6px 7px",
+      "border-radius:8px",
+      "display:inline-flex",
+      "flex-direction:column",
+      "align-items:center",
+      "justify-content:center",
+      "gap:3px",
+      "cursor:pointer",
+      "font-family:inherit",
+      "transition:all 0.14s ease",
+      isOn
+        ? (def.accent
+            ? "background:rgba(56,189,248,0.22);border:1px solid rgba(56,189,248,0.55);color:#7dd3fc;opacity:1;"
+            : "background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);color:#f8fafc;opacity:1;")
+        : "background:rgba(255,255,255,0.03);border:1px dashed rgba(255,255,255,0.16);color:#94a3b8;opacity:0.4;"
+    ].join(";");
+    btn.innerHTML = `<span style="height:16px;display:inline-flex;align-items:center;justify-content:center;">${def.glyph}</span><span style="font-size:10px;line-height:1.1;white-space:nowrap;">${lbl}</span>`;
     btn.addEventListener("click", () => {
       if (activeSet.has(def.id)) {
         if (activeSet.size <= 1) return;

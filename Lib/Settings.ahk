@@ -202,7 +202,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global PopupBlockerEnabled, PopupPickHotkey, LockCenterHotkey
     global PastePlainEnabled, SysMuteEnabled, BrightnessHotkeyEnabled, VolumeControlEnabled
     global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons, QuickTextSearchEngine, QuickTextTranslateEngine
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons
     global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
@@ -327,8 +327,6 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"quickTextHotkey":"' . EscapeJsonStr(quickTextTxt) . '",'
             . '"stickyNoteHotkey":"' . EscapeJsonStr(stickyNoteTxt) . '",'
             . '"quickTextButtons":"' . EscapeJsonStr(QuickTextButtons) . '",'
-            . '"quickTextSearchEngine":"' . EscapeJsonStr(QuickTextSearchEngine) . '",'
-            . '"quickTextTranslateEngine":"' . EscapeJsonStr(QuickTextTranslateEngine) . '",'
             . '"eyeCareEnabled":' . (EyeCareEnabled ? "true" : "false") . ','
             . '"eyeCareWorkMinutes":' . Integer(EyeCareWorkMinutes) . ','
             . '"eyeCareBreakSeconds":' . Integer(EyeCareBreakSeconds) . ','
@@ -669,14 +667,6 @@ OnSettingsWebMessage(jsonStr) {
 
         case "setQuickTextButtons":
             global QuickTextButtons := JsonGetStr(jsonStr, "value")
-            SaveQuickTextSettings()
-
-        case "setQuickTextSearchEngine":
-            global QuickTextSearchEngine := JsonGetStr(jsonStr, "value")
-            SaveQuickTextSettings()
-
-        case "setQuickTextTranslateEngine":
-            global QuickTextTranslateEngine := JsonGetStr(jsonStr, "value")
             SaveQuickTextSettings()
 
         case "setEyeCareEnabled":

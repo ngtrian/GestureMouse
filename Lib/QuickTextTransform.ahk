@@ -5,8 +5,6 @@ global QuickTextEnabled := 1
 global QuickTextHotkey := "^!q"
 global StickyNoteHotkey := "^!n"
 global QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
-global QuickTextSearchEngine := "google"
-global QuickTextTranslateEngine := "google"
 
 global QT_BarGui := ""
 global QT_BarHwnd := 0
@@ -22,12 +20,22 @@ global QT_CapturedText := ""
 global QT_SavedClip := ""
 global QT_TargetHwnd := 0
 
+global TR_Gui := ""
+global TR_Hwnd := 0
+global TR_WV := ""
+global TR_WebReady := false
+global TR_IsVisible := false
+global TR_SourceText := ""
+global TR_TargetLang := "vi"
+global TR_IsDark := false
+
 global SN_Gui := ""
 global SN_Hwnd := 0
 global SN_HeaderBgCtrl := ""
 global SN_TitleCtrl := ""
 global SN_PinBtn := ""
 global SN_ViewBtn := ""
+global SN_TrashBtn := ""
 global SN_CopyBtn := ""
 global SN_CollapseBtn := ""
 global SN_CloseBtn := ""
@@ -37,6 +45,7 @@ global SN_WebReady := false
 global SN_IsVisible := false
 global SN_Pinned := false
 global SN_ViewMode := "list"
+global SN_TrashOpen := false
 global SN_Collapsed := false
 global SN_LastX := -1
 global SN_LastY := -1
@@ -46,15 +55,13 @@ global SN_IsDark := false
 
 InitQuickTextTransform() {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
-    global QuickTextButtons, QuickTextSearchEngine, QuickTextTranslateEngine
+    global QuickTextButtons
     global SN_Pinned, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
 
     QuickTextEnabled := 1
     QuickTextHotkey := "^!q"
     StickyNoteHotkey := "^!n"
     QuickTextButtons := "upper,lower,title,sentence,noaccent,clean,search,translate,note,context"
-    QuickTextSearchEngine := "google"
-    QuickTextTranslateEngine := "google"
 
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try {
@@ -68,16 +75,6 @@ InitQuickTextTransform() {
         vBtns := RegRead(regKey, "QuickTextButtons")
         if (vBtns != "")
             QuickTextButtons := vBtns
-    }
-    try {
-        vSe := RegRead(regKey, "QuickTextSearchEngine")
-        if (vSe = "google" || vSe = "bing")
-            QuickTextSearchEngine := vSe
-    }
-    try {
-        vTe := RegRead(regKey, "QuickTextTranslateEngine")
-        if (vTe = "google" || vTe = "deepl")
-            QuickTextTranslateEngine := vTe
     }
     try SN_Pinned := RegRead(regKey, "SN_Pinned") ? true : false
     try {
@@ -106,15 +103,12 @@ InitQuickTextTransform() {
 }
 
 SaveQuickTextSettings() {
-    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey
-    global QuickTextButtons, QuickTextSearchEngine, QuickTextTranslateEngine
+    global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTextButtons
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(QuickTextEnabled ? 1 : 0, "REG_DWORD", regKey, "QuickTextEnabled")
     try RegWrite(QuickTextHotkey, "REG_SZ", regKey, "QuickTextHotkey")
     try RegWrite(StickyNoteHotkey, "REG_SZ", regKey, "StickyNoteHotkey")
     try RegWrite(QuickTextButtons, "REG_SZ", regKey, "QuickTextButtons")
-    try RegWrite(QuickTextSearchEngine, "REG_SZ", regKey, "QuickTextSearchEngine")
-    try RegWrite(QuickTextTranslateEngine, "REG_SZ", regKey, "QuickTextTranslateEngine")
 }
 
 SaveStickyNoteWinState() {
@@ -228,6 +222,10 @@ QT_DetectContext(txt) {
         return "url"
     if RegExMatch(t, '^(?:[A-Za-z]:\\|\\\\)[^\r\n<>:"/|?*]+$') && (FileExist(t) || DirExist(t))
         return "path"
+    if RegExMatch(t, "^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+        return "email"
+    if RegExMatch(t, "^\+?\d[\d\s().\-]{7,18}\d$")
+        return "phone"
     return ""
 }
 
@@ -252,6 +250,10 @@ ShowQuickTextBar() {
         items.Push({ id: "openUrl", icon: "link", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipOpenUrl") })
     else if (ctx = "path" && QT_IsButtonEnabled("context"))
         items.Push({ id: "openPath", icon: "folder", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipOpenPath") })
+    else if (ctx = "email" && QT_IsButtonEnabled("context"))
+        items.Push({ id: "copyEmail", icon: "", label: "@", w: Round(40 * scale), accent: true, tip: L("QT_TipCopyEmail") })
+    else if (ctx = "phone" && QT_IsButtonEnabled("context"))
+        items.Push({ id: "copyPhone", icon: "phone", label: "", w: Round(40 * scale), accent: true, tip: L("QT_TipCopyPhone") })
 
     if (QT_IsButtonEnabled("upper"))
         items.Push({ id: "upper", icon: "", label: "AA", w: Round(38 * scale), accent: false, tip: L("QT_TipUpper") })
@@ -398,6 +400,8 @@ RenderQuickTextBarBitmap(scale) {
             DrawQTLinkVectorIcon(pGraphics, icX, icY, scale, lblCol)
         } else if (b.icon = "folder") {
             DrawQTFolderVectorIcon(pGraphics, icX, icY, scale, lblCol)
+        } else if (b.icon = "phone") {
+            DrawQTPhoneVectorIcon(pGraphics, icX, icY, scale, lblCol)
         } else {
             DrawQTCenteredText(pGraphics, b.label, b.x, b.y + 5.0 * scale, b.w - 4.0 * scale, b.h - 6.0 * scale, 10.8 * scale, 1, lblCol)
         }
@@ -498,6 +502,22 @@ DrawQTFolderVectorIcon(pGraphics, cx, cy, scale, color) {
             DllCall("gdiplus\GdipDeletePath", "Ptr", pRect)
         }
         DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", x + 1.5 * scale, "Float", y - 2.0 * scale, "Float", x + 6.0 * scale, "Float", y - 2.0 * scale)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    }
+}
+
+DrawQTPhoneVectorIcon(pGraphics, cx, cy, scale, color) {
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", color, "Float", 1.5 * scale, "Int", 2, "Ptr*", &pPen)
+    if (pPen) {
+        w := 9.0 * scale, h := 14.0 * scale
+        x := cx - w / 2.0, y := cy - h / 2.0
+        pRect := CreateMicRoundedRectPath(x, y, w, h, 2.0 * scale)
+        if (pRect) {
+            DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pPen, "Ptr", pRect)
+            DllCall("gdiplus\GdipDeletePath", "Ptr", pRect)
+        }
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - 1.5 * scale, "Float", y + h - 2.5 * scale, "Float", cx + 1.5 * scale, "Float", y + h - 2.5 * scale)
         DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
     }
 }
@@ -667,7 +687,6 @@ CloseQuickTextBar(*) {
 
 ExecuteQuickTextAction(idx) {
     global QT_CapturedText, QT_SavedClip, QT_TargetHwnd, QT_BtnRects
-    global QuickTextSearchEngine, QuickTextTranslateEngine
 
     if (idx < 1 || idx > QT_BtnRects.Length)
         return
@@ -705,20 +724,23 @@ ExecuteQuickTextAction(idx) {
         }
         return
     }
+    if (actionId = "copyEmail") {
+        A_Clipboard := Trim(txt, " `t`r`n")
+        ShowQuickTextOsd(L("QT_CopiedEmail"))
+        return
+    }
+    if (actionId = "copyPhone") {
+        A_Clipboard := RegExReplace(Trim(txt, " `t`r`n"), "[^\d+]", "")
+        ShowQuickTextOsd(L("QT_CopiedPhone"))
+        return
+    }
     if (actionId = "search") {
         q := QT_UrlEncode(Trim(txt, " `t`r`n"))
-        url := (QuickTextSearchEngine = "bing")
-            ? ("https://www.bing.com/search?q=" . q)
-            : ("https://www.google.com/search?q=" . q)
-        try Run(url)
+        try Run("https://www.google.com/search?q=" . q)
         return
     }
     if (actionId = "translate") {
-        q := QT_UrlEncode(Trim(txt, " `t`r`n"))
-        url := (QuickTextTranslateEngine = "deepl")
-            ? ("https://www.deepl.com/translator#auto/vi/" . q)
-            : ("https://translate.google.com/?sl=auto&tl=vi&text=" . q . "&op=translate")
-        try Run(url)
+        ShowQuickTranslatePopup(Trim(txt, " `t`r`n"))
         return
     }
 
@@ -835,6 +857,434 @@ ShowQuickTextOsd(msgText) {
 }
 
 ; ========================================================
+; POPUP DỊCH NHANH MINI (WEBVIEW2 + GOOGLE TRANSLATE)
+; ========================================================
+ShowQuickTranslatePopup(srcText) {
+    global TR_Gui, TR_Hwnd, TR_WV, TR_WebReady, TR_IsVisible, TR_SourceText, TR_TargetLang, TR_IsDark
+
+    TR_SourceText := srcText
+    hasViDiacritics := RegExMatch(srcText, "[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]")
+    TR_TargetLang := hasViDiacritics ? "en" : "vi"
+
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    TR_IsDark := isDark
+    bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
+
+    w := 370
+    h := 230
+    pt := Buffer(8, 0)
+    DllCall("GetCursorPos", "Ptr", pt.Ptr)
+    mx := NumGet(pt, 0, "Int")
+    my := NumGet(pt, 4, "Int")
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
+    py := my + 18
+    if (py + h > waB - 10)
+        py := Max(waT + 10, my - h - 18)
+
+    if (IsObject(TR_Gui) && TR_Hwnd && DllCall("IsWindow", "Ptr", TR_Hwnd)) {
+        TR_Gui.BackColor := isDark ? "1E2028" : "FFFFFF"
+        try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
+        if (IsObject(TR_WV))
+            TR_WV.SetVisible(true)
+        TR_Gui.Show("x" . px . " y" . py . " w" . w . " h" . h)
+        WinActivate("ahk_id " . TR_Hwnd)
+        TR_IsVisible := true
+        SetTimer(CheckTranslatePopupFocus, 90)
+        if (TR_WebReady)
+            RunQuickTranslateAndPush()
+        return
+    }
+
+    TR_WebReady := false
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow", L("QT_TransTitle"))
+    g.MarginX := 0
+    g.MarginY := 0
+    g.BackColor := isDark ? "1E2028" : "FFFFFF"
+    g.OnEvent("Close", (*) => HideQuickTranslatePopup())
+    g.OnEvent("Escape", (*) => HideQuickTranslatePopup())
+    TR_Gui := g
+    TR_Hwnd := g.Hwnd
+
+    host := g.AddText("x0 y0 w" . w . " h" . h . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
+    g.Show("x" . px . " y" . py . " w" . w . " h" . h)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", TR_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
+
+    TR_IsVisible := true
+    try {
+        TR_WV := WebView2Host(host, "", OnTranslateWebReady, bgArgb)
+        TR_WV.OnMessage := OnTranslateWebMessage
+    }
+    SetTimer(CheckTranslatePopupFocus, 90)
+}
+
+OnTranslateWebReady(wv) {
+    wv.NavigateToString(GetTranslatePopupHtml())
+}
+
+OnTranslateWebMessage(jsonStr) {
+    global TR_WebReady, TR_TargetLang, TR_SourceText
+    action := JsonGetStr(jsonStr, "action")
+    switch action {
+        case "ready":
+            TR_WebReady := true
+            RunQuickTranslateAndPush()
+        case "swapLang":
+            TR_TargetLang := (TR_TargetLang = "vi") ? "en" : "vi"
+            RunQuickTranslateAndPush()
+        case "copyTrans":
+            txt := JsonGetStr(jsonStr, "text")
+            txt := StrReplace(txt, '\"', '"')
+            txt := StrReplace(txt, "\\", "\")
+            txt := SN_UnescapeJsonStr(txt)
+            if (txt != "")
+                A_Clipboard := txt
+        case "openWeb":
+            q := QT_UrlEncode(TR_SourceText)
+            try Run("https://translate.google.com/?sl=auto&tl=" . TR_TargetLang . "&text=" . q . "&op=translate")
+            HideQuickTranslatePopup()
+        case "close":
+            HideQuickTranslatePopup()
+    }
+}
+
+RunQuickTranslateAndPush() {
+    global TR_WV, TR_WebReady, TR_SourceText, TR_TargetLang, TR_IsDark
+    if (!TR_WebReady || !IsObject(TR_WV))
+        return
+
+    loadingPayload := '{"type":"trans"'
+        . ',"dark":' . (TR_IsDark ? "true" : "false")
+        . ',"title":"' . EscapeJsonStr(L("QT_TransTitle")) . '"'
+        . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
+        . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
+        . ',"translated":"' . EscapeJsonStr(L("QT_TransLoading")) . '"'
+        . ',"loading":true'
+        . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
+        . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
+        . '}'
+    TR_WV.PostWebMessageAsJson(loadingPayload)
+
+    res := FetchGoogleTranslate(TR_SourceText, TR_TargetLang)
+    resPayload := '{"type":"trans"'
+        . ',"dark":' . (TR_IsDark ? "true" : "false")
+        . ',"title":"' . EscapeJsonStr(L("QT_TransTitle")) . '"'
+        . ',"tl":"' . EscapeJsonStr(TR_TargetLang) . '"'
+        . ',"source":"' . EscapeJsonStr(TR_SourceText) . '"'
+        . ',"translated":"' . EscapeJsonStr(res.ok ? res.text : L("QT_TransError")) . '"'
+        . ',"loading":false'
+        . ',"error":' . (res.ok ? "false" : "true")
+        . ',"openWebLabel":"' . EscapeJsonStr(L("QT_TransOpenWeb")) . '"'
+        . ',"copiedLabel":"' . EscapeJsonStr(L("QT_TransCopied")) . '"'
+        . '}'
+    TR_WV.PostWebMessageAsJson(resPayload)
+}
+
+FetchGoogleTranslate(srcText, targetLang) {
+    url := "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" . targetLang . "&dt=t&q=" . QT_UrlEncode(srcText)
+    try {
+        req := ComObject("WinHttp.WinHttpRequest.5.1")
+        req.Open("GET", url, false)
+        req.SetTimeouts(4000, 4000, 4000, 6000)
+        req.SetRequestHeader("User-Agent", "Mozilla/5.0")
+        req.Send()
+        if (req.Status != 200)
+            return { ok: false, text: "" }
+
+        stream := ComObject("ADODB.Stream")
+        stream.Type := 1
+        stream.Open()
+        stream.Write(req.ResponseBody)
+        stream.Position := 0
+        stream.Type := 2
+        stream.Charset := "utf-8"
+        rawJson := stream.ReadText()
+        stream.Close()
+
+        parsed := QT_ParseTranslateResponse(rawJson)
+        if (parsed != "")
+            return { ok: true, text: parsed }
+    }
+    return { ok: false, text: "" }
+}
+
+QT_ParseTranslateResponse(rawJson) {
+    out := ""
+    depth := 0
+    inStr := false
+    esc := false
+    gotFirstInPair := false
+    curSeg := ""
+    readingFirst := false
+    len := StrLen(rawJson)
+    i := 1
+    while (i <= len) {
+        ch := SubStr(rawJson, i, 1)
+        if (inStr) {
+            if (esc) {
+                switch ch {
+                    case "n": curSeg .= "`n"
+                    case "r": curSeg .= "`r"
+                    case "t": curSeg .= "`t"
+                    case '"': curSeg .= '"'
+                    case "\": curSeg .= "\"
+                    case "/": curSeg .= "/"
+                    case "u":
+                        hex := SubStr(rawJson, i + 1, 4)
+                        if (StrLen(hex) = 4 && RegExMatch(hex, "i)^[0-9a-f]{4}$")) {
+                            curSeg .= Chr(Integer("0x" . hex))
+                            i += 4
+                        }
+                    default: curSeg .= ch
+                }
+                esc := false
+            } else if (ch = "\") {
+                esc := true
+            } else if (ch = '"') {
+                inStr := false
+                if (readingFirst) {
+                    out .= curSeg
+                    readingFirst := false
+                    gotFirstInPair := true
+                }
+            } else if (readingFirst) {
+                curSeg .= ch
+            }
+        } else {
+            if (ch = "[") {
+                depth += 1
+                if (depth = 3)
+                    gotFirstInPair := false
+            } else if (ch = "]") {
+                if (depth = 2)
+                    break
+                depth -= 1
+            } else if (ch = '"') {
+                inStr := true
+                if (depth = 3 && !gotFirstInPair) {
+                    readingFirst := true
+                    curSeg := ""
+                }
+            }
+        }
+        i += 1
+    }
+    return out
+}
+
+CheckTranslatePopupFocus() {
+    global TR_IsVisible, TR_Hwnd
+    if (!TR_IsVisible || !TR_Hwnd) {
+        SetTimer(CheckTranslatePopupFocus, 0)
+        return
+    }
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (fg != TR_Hwnd && !DllCall("IsChild", "Ptr", TR_Hwnd, "Ptr", fg))
+        HideQuickTranslatePopup()
+}
+
+HideQuickTranslatePopup(*) {
+    global TR_Gui, TR_WV, TR_IsVisible
+    SetTimer(CheckTranslatePopupFocus, 0)
+    if (IsObject(TR_WV))
+        TR_WV.SetVisible(false)
+    if (IsObject(TR_Gui))
+        TR_Gui.Hide()
+    TR_IsVisible := false
+}
+
+GetTranslatePopupHtml() {
+    return '
+(
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+:root {
+  --bg: #ffffff;
+  --card: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #2563eb;
+  --accent-bg: rgba(37, 99, 235, 0.10);
+  --hover: rgba(15, 23, 42, 0.08);
+  --danger: #ef4444;
+}
+[data-theme="dark"] {
+  --bg: #1e2028;
+  --card: #252834;
+  --border: #333846;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.14);
+  --hover: rgba(255, 255, 255, 0.09);
+  --danger: #f87171;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+}
+.wrap {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 8px;
+}
+.hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.hdr-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lang-btn {
+  border: 1px solid var(--border);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lang-btn:hover { opacity: 0.88; }
+.hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn svg { width: 13px; height: 13px; }
+.box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-y: auto;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.src-box {
+  max-height: 58px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.dst-box {
+  flex: 1;
+  min-height: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.dst-box.loading { color: var(--muted); font-style: italic; }
+.dst-box.error { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="hdr-left">
+      <span id="lblTitle">Translate</span>
+      <button type="button" class="lang-btn" id="btnLang">AUTO → VI</button>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" class="icon-btn" id="btnCopy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span id="lblCopy"></span>
+      </button>
+      <button type="button" class="icon-btn" id="btnWeb">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        <span id="lblWeb">Web</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnClose">&times;</button>
+    </div>
+  </div>
+  <div class="box src-box" id="srcBox"></div>
+  <div class="box dst-box" id="dstBox"></div>
+</div>
+<script>
+const post = (obj) => window.chrome?.webview?.postMessage(obj);
+const lblTitle = document.getElementById("lblTitle");
+const btnLang = document.getElementById("btnLang");
+const btnCopy = document.getElementById("btnCopy");
+const lblCopy = document.getElementById("lblCopy");
+const btnWeb = document.getElementById("btnWeb");
+const lblWeb = document.getElementById("lblWeb");
+const btnClose = document.getElementById("btnClose");
+const srcBox = document.getElementById("srcBox");
+const dstBox = document.getElementById("dstBox");
+
+let curTranslated = "";
+let copiedLabel = "Copied";
+
+btnLang.addEventListener("click", () => post({ action: "swapLang" }));
+btnWeb.addEventListener("click", () => post({ action: "openWeb" }));
+btnClose.addEventListener("click", () => post({ action: "close" }));
+btnCopy.addEventListener("click", () => {
+  if (!curTranslated) return;
+  post({ action: "copyTrans", text: curTranslated });
+  lblCopy.textContent = copiedLabel;
+  setTimeout(() => { lblCopy.textContent = ""; }, 1200);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") post({ action: "close" });
+});
+
+window.chrome?.webview?.addEventListener("message", (e) => {
+  let msg = e.data;
+  if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
+  if (!msg || msg.type !== "trans") return;
+  document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
+  lblTitle.textContent = msg.title || "Translate";
+  btnLang.textContent = "AUTO → " + (msg.tl || "vi").toUpperCase();
+  lblWeb.textContent = msg.openWebLabel || "Web";
+  copiedLabel = msg.copiedLabel || "Copied";
+  srcBox.textContent = msg.source || "";
+  dstBox.textContent = msg.translated || "";
+  dstBox.className = "box dst-box" + (msg.loading ? " loading" : (msg.error ? " error" : ""));
+  curTranslated = (!msg.loading && !msg.error) ? (msg.translated || "") : "";
+});
+
+post({ action: "ready" });
+</script>
+</body>
+</html>
+)'
+}
+
+; ========================================================
 ; GHI CHÚ NỔI HIỆN ĐẠI (WEBVIEW2 STICKY NOTE)
 ; ========================================================
 GetStickyNoteDataDir() {
@@ -860,13 +1310,18 @@ SN_UnescapeJsonStr(s) {
     return s
 }
 
-LoadStickyNoteJson() {
+LoadStickyNoteDataJson() {
     jsonPath := GetStickyNoteJsonPath()
     if (FileExist(jsonPath)) {
         try {
             raw := Trim(FileRead(jsonPath, "UTF-8"), " `t`r`n")
-            if (SubStr(raw, 1, 1) = "[")
+            if (SubStr(raw, 1, 1) = "{")
                 return raw
+            if (SubStr(raw, 1, 1) = "[") {
+                migrated := '{"notes":' . raw . ',"trash":[]}'
+                SaveStickyNoteDataJson(migrated)
+                return migrated
+            }
         }
     }
     ; Tự động migrate từ stickynote.txt cũ nếu có
@@ -890,29 +1345,39 @@ LoadStickyNoteJson() {
                 idx += 1
             }
             arrJson .= "]"
-            SaveStickyNoteJson(arrJson)
-            return arrJson
+            migrated := '{"notes":' . arrJson . ',"trash":[]}'
+            SaveStickyNoteDataJson(migrated)
+            return migrated
         }
     }
-    return "[]"
+    return '{"notes":[],"trash":[]}'
 }
 
-SaveStickyNoteJson(jsonArrStr) {
+SaveStickyNoteDataJson(jsonObjStr) {
     fp := GetStickyNoteJsonPath()
     try {
         if (FileExist(fp))
             FileDelete(fp)
-        FileAppend(jsonArrStr, fp, "UTF-8")
+        FileAppend(jsonObjStr, fp, "UTF-8")
     }
 }
 
+SN_ExtractNotesArrayFromData(dataJson) {
+    if RegExMatch(dataJson, 's)"notes"\s*:\s*(\[.*?\])\s*,\s*"trash"\s*:', &m)
+        return m[1]
+    if RegExMatch(dataJson, 's)"notes"\s*:\s*(\[.*\])', &m)
+        return m[1]
+    return "[]"
+}
+
 LoadStickyNoteText() {
-    raw := LoadStickyNoteJson()
-    if (raw = "[]")
+    dataJson := LoadStickyNoteDataJson()
+    notesArr := SN_ExtractNotesArrayFromData(dataJson)
+    if (notesArr = "[]")
         return ""
     out := ""
     pos := 1
-    while (pos := RegExMatch(raw, '"text"\s*:\s*"((?:[^"\\]|\\.)*)"', &m, pos)) {
+    while (pos := RegExMatch(notesArr, '"text"\s*:\s*"((?:[^"\\]|\\.)*)"', &m, pos)) {
         t := m[1]
         t := StrReplace(t, '\"', '"')
         t := StrReplace(t, "\\", "\")
@@ -930,16 +1395,22 @@ AppendToStickyNote(txt) {
     if (trimmed = "")
         return
 
-    raw := Trim(LoadStickyNoteJson(), " `t`r`n")
+    dataJson := Trim(LoadStickyNoteDataJson(), " `t`r`n")
+    notesArr := SN_ExtractNotesArrayFromData(dataJson)
+    trashArr := "[]"
+    if RegExMatch(dataJson, 's)"trash"\s*:\s*(\[.*\])\s*\}$', &tm)
+        trashArr := tm[1]
+
     colorIdx := 0
-    if RegExMatch(raw, '"color"\s*:\s*(\d+)', &cm)
+    if RegExMatch(notesArr, '"color"\s*:\s*(\d+)', &cm)
         colorIdx := Mod(Integer(cm[1]) + 1, 4)
     newItem := '{"id":"n' . A_TickCount . '","text":"' . EscapeJsonStr(trimmed) . '","color":' . colorIdx . '}'
-    if (raw = "" || raw = "[]")
-        updated := "[" . newItem . "]"
+    if (notesArr = "" || notesArr = "[]")
+        updatedNotes := "[" . newItem . "]"
     else
-        updated := "[" . newItem . "," . SubStr(raw, 2)
-    SaveStickyNoteJson(updated)
+        updatedNotes := "[" . newItem . "," . SubStr(notesArr, 2)
+
+    SaveStickyNoteDataJson('{"notes":' . updatedNotes . ',"trash":' . trashArr . '}')
 
     if (SN_IsVisible && SN_WebReady && IsObject(SN_WV))
         PushStickyNoteState()
@@ -959,8 +1430,8 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(noActivate := false) {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn
-    global SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_ViewMode, SN_Collapsed
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn
+    global SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible, SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
     global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -987,7 +1458,8 @@ ShowStickyNote(noActivate := false) {
 
     SN_WebReady := false
     SN_Collapsed := false
-    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize280x34", L("SN_Title"))
+    SN_TrashOpen := false
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize300x34", L("SN_Title"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
@@ -998,19 +1470,21 @@ ShowStickyNote(noActivate := false) {
     txtColor := isDark ? "F1F5F9" : "0F172A"
     mutedColor := isDark ? "94A3B8" : "64748B"
 
-    initW := Max(280, SN_LastWidth)
-    initH := Max(140, SN_LastExpandedH)
+    initW := Max(300, SN_LastWidth)
+    initH := Max(160, SN_LastExpandedH)
     hdrH := 34
 
-    ; Thanh tiêu đề native AHK (5 nút bên phải = 140px)
+    ; Thanh tiêu đề native AHK (6 nút bên phải = 168px)
     g.SetFont("s9.5 w600 c" . txtColor, "Segoe UI")
-    SN_TitleCtrl := g.AddText("x0 y0 w" . (initW - 140) . " h" . hdrH . " Left +0x0200 Background" . hdrColor, "   " . L("SN_ShortTitle"))
+    SN_TitleCtrl := g.AddText("x0 y0 w" . (initW - 168) . " h" . hdrH . " Left +0x0200 Background" . hdrColor, "   " . L("SN_ShortTitle"))
 
     g.SetFont("s9.5 c" . mutedColor, "Segoe MDL2 Assets")
-    SN_PinBtn := g.AddText("x" . (initW - 140) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE718))
+    SN_PinBtn := g.AddText("x" . (initW - 168) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE718))
     SN_PinBtn.OnEvent("Click", ToggleStickyNotePin)
-    SN_ViewBtn := g.AddText("x" . (initW - 112) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, (SN_ViewMode = "card") ? Chr(0xE8FD) : Chr(0xF0E2))
+    SN_ViewBtn := g.AddText("x" . (initW - 140) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, (SN_ViewMode = "card") ? Chr(0xE8FD) : Chr(0xF0E2))
     SN_ViewBtn.OnEvent("Click", ToggleStickyNoteView)
+    SN_TrashBtn := g.AddText("x" . (initW - 112) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE74D))
+    SN_TrashBtn.OnEvent("Click", ToggleStickyNoteTrash)
     SN_CopyBtn := g.AddText("x" . (initW - 84) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE8C8))
     SN_CopyBtn.OnEvent("Click", CopyAllStickyNotes)
     SN_CollapseBtn := g.AddText("x" . (initW - 56) . " y0 w28 h34 Center +0x0200 Background" . hdrColor, Chr(0xE70E))
@@ -1041,6 +1515,7 @@ ShowStickyNote(noActivate := false) {
     SN_IsVisible := true
     UpdateStickyNotePinVisual()
     UpdateStickyNoteViewVisual()
+    UpdateStickyNoteTrashVisual()
     OnMessage(0x0084, OnSNHitTest)
     OnMessage(0x00A3, OnSNHeaderDblClick)
     try {
@@ -1086,8 +1561,8 @@ OnSNHitTest(wParam, lParam, msg, hwnd) {
     ; Giữ nguyên vùng viền resize 6px
     if (lx < 6 || lx > w - 6 || ly < 6 || ly > h - 6)
         return
-    ; Vùng header (trừ 5 nút bên phải = 140px) -> HTCAPTION (2)
-    if (ly <= 34 && lx < w - 140)
+    ; Vùng header (trừ 6 nút bên phải = 168px) -> HTCAPTION (2)
+    if (ly <= 34 && lx < w - 168)
         return 2
 }
 
@@ -1100,7 +1575,7 @@ OnSNHeaderDblClick(wParam, lParam, msg, hwnd) {
 }
 
 UpdateStickyNoteNativeTheme() {
-    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_ViewBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_IsDark
+    global SN_Gui, SN_Hwnd, SN_HeaderBgCtrl, SN_TitleCtrl, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_IsDark
     if (!IsObject(SN_Gui) || !SN_Hwnd)
         return
     isDark := SN_IsDark
@@ -1112,6 +1587,7 @@ UpdateStickyNoteNativeTheme() {
     SN_Gui.BackColor := bodyColor
     try SN_TitleCtrl.Opt("Background" . hdrColor . " c" . txtColor)
     try SN_ViewBtn.Opt("Background" . hdrColor . " c" . mutedColor)
+    try SN_TrashBtn.Opt("Background" . hdrColor . " c" . mutedColor)
     try SN_CopyBtn.Opt("Background" . hdrColor . " c" . mutedColor)
     try SN_CollapseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
     try SN_CloseBtn.Opt("Background" . hdrColor . " c" . mutedColor)
@@ -1119,6 +1595,7 @@ UpdateStickyNoteNativeTheme() {
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
     UpdateStickyNotePinVisual()
     UpdateStickyNoteViewVisual()
+    UpdateStickyNoteTrashVisual()
 }
 
 UpdateStickyNotePinVisual() {
@@ -1152,6 +1629,20 @@ UpdateStickyNoteViewVisual() {
     }
 }
 
+UpdateStickyNoteTrashVisual() {
+    global SN_TrashBtn, SN_TrashOpen, SN_IsDark
+    if (!IsObject(SN_TrashBtn))
+        return
+    hdrColor := SN_IsDark ? "252832" : "F1F5F9"
+    mutedColor := SN_IsDark ? "94A3B8" : "64748B"
+    tBg := SN_TrashOpen ? (SN_IsDark ? "451A1A" : "FEE2E2") : hdrColor
+    tCol := SN_TrashOpen ? (SN_IsDark ? "F87171" : "DC2626") : mutedColor
+    try {
+        SN_TrashBtn.Opt("Background" . tBg . " c" . tCol)
+        SN_TrashBtn.Redraw()
+    }
+}
+
 ToggleStickyNotePin(*) {
     global SN_Gui, SN_Pinned
     SN_Pinned := !SN_Pinned
@@ -1163,7 +1654,9 @@ ToggleStickyNotePin(*) {
 }
 
 ToggleStickyNoteView(*) {
-    global SN_ViewMode, SN_Hwnd, SN_LastWidth
+    global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen
+    SN_TrashOpen := false
+    UpdateStickyNoteTrashVisual()
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
     UpdateStickyNoteViewVisual()
     if (SN_ViewMode = "card" && SN_LastWidth < 440 && SN_Hwnd) {
@@ -1176,6 +1669,13 @@ ToggleStickyNoteView(*) {
     }
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
+    PushStickyNoteState()
+}
+
+ToggleStickyNoteTrash(*) {
+    global SN_TrashOpen
+    SN_TrashOpen := !SN_TrashOpen
+    UpdateStickyNoteTrashVisual()
     PushStickyNoteState()
 }
 
@@ -1212,8 +1712,8 @@ ToggleStickyNoteCollapse(*) {
         cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
         ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
         if (SN_Collapsed)
-            SN_LastExpandedH := Max(140, ch)
-        newH := SN_Collapsed ? 34 : Max(140, SN_LastExpandedH)
+            SN_LastExpandedH := Max(160, ch)
+        newH := SN_Collapsed ? 34 : Max(160, SN_LastExpandedH)
         if (IsObject(SN_BodyHost))
             SN_BodyHost.Visible := !SN_Collapsed
         if (IsObject(SN_WV))
@@ -1229,23 +1729,28 @@ OnStickyNoteWebReady(wv) {
 }
 
 OnStickyNoteWebMessage(jsonStr) {
-    global SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_WebReady
+    global SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_WebReady, SN_TrashOpen
 
     action := JsonGetStr(jsonStr, "action")
     switch action {
         case "ready":
             SN_WebReady := true
             PushStickyNoteState()
-        case "saveNotes":
-            nj := JsonGetStr(jsonStr, "notesJson")
-            nj := StrReplace(nj, '\"', '"')
-            nj := StrReplace(nj, "\\", "\")
-            nj := SN_UnescapeJsonStr(nj)
-            nj := Trim(nj, " `t`r`n")
-            if (SubStr(nj, 1, 1) = "[")
-                SaveStickyNoteJson(nj)
+        case "saveData":
+            dj := JsonGetStr(jsonStr, "dataJson")
+            dj := StrReplace(dj, '\"', '"')
+            dj := StrReplace(dj, "\\", "\")
+            dj := SN_UnescapeJsonStr(dj)
+            dj := Trim(dj, " `t`r`n")
+            if (SubStr(dj, 1, 1) = "{")
+                SaveStickyNoteDataJson(dj)
+        case "closeTrash":
+            SN_TrashOpen := false
+            UpdateStickyNoteTrashVisual()
         case "copyItem":
             txt := JsonGetStr(jsonStr, "text")
+            txt := StrReplace(txt, '\"', '"')
+            txt := StrReplace(txt, "\\", "\")
             txt := SN_UnescapeJsonStr(txt)
             if (txt != "")
                 A_Clipboard := txt
@@ -1256,7 +1761,7 @@ OnStickyNoteWebMessage(jsonStr) {
         case "autoHeight":
             if (SN_Collapsed || !SN_Hwnd)
                 return
-            targetH := Clamp(JsonGetInt(jsonStr, "height", 220), 140, 480)
+            targetH := Clamp(JsonGetInt(jsonStr, "height", 220), 160, 480)
             SN_LastExpandedH := targetH
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
@@ -1269,14 +1774,15 @@ OnStickyNoteWebMessage(jsonStr) {
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_ViewMode
+    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
-    notesJson := LoadStickyNoteJson()
+    dataJson := LoadStickyNoteDataJson()
     payload := '{"type":"state"'
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
+        . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
         . ',"placeholder":"' . EscapeJsonStr(L("SN_Placeholder")) . '"'
         . ',"searchPlaceholder":"' . EscapeJsonStr(L("SN_SearchPlaceholder")) . '"'
         . ',"cardCopy":"' . EscapeJsonStr(L("SN_CardCopy")) . '"'
@@ -1284,28 +1790,38 @@ PushStickyNoteState() {
         . ',"deletedToast":"' . EscapeJsonStr(L("SN_DeletedToast")) . '"'
         . ',"undoLabel":"' . EscapeJsonStr(L("SN_Undo")) . '"'
         . ',"emptySearch":"' . EscapeJsonStr(L("SN_EmptySearch")) . '"'
-        . ',"notes":' . notesJson
+        . ',"trashTitle":"' . EscapeJsonStr(L("SN_TrashTitle")) . '"'
+        . ',"trashEmpty":"' . EscapeJsonStr(L("SN_TrashEmpty")) . '"'
+        . ',"trashRestore":"' . EscapeJsonStr(L("SN_TrashRestore")) . '"'
+        . ',"trashDeletePerm":"' . EscapeJsonStr(L("SN_TrashDeletePerm")) . '"'
+        . ',"trashClearAll":"' . EscapeJsonStr(L("SN_TrashClearAll")) . '"'
+        . ',"trashBack":"' . EscapeJsonStr(L("SN_TrashBack")) . '"'
+        . ',"data":' . dataJson
         . '}'
     SN_WV.PostWebMessageAsJson(payload)
 }
 
 OnStickyNoteSize(guiObj, minMax, width, height) {
-    global SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
+    global SN_TitleCtrl, SN_PinBtn, SN_ViewBtn, SN_TrashBtn, SN_CopyBtn, SN_CollapseBtn, SN_CloseBtn, SN_BodyHost, SN_WV, SN_LastWidth, SN_Collapsed
     if (minMax = -1)
         return
     if (width > 100)
         SN_LastWidth := width
     if (IsObject(SN_TitleCtrl)) {
-        SN_TitleCtrl.Move(0, 0, Max(1, width - 140), 34)
+        SN_TitleCtrl.Move(0, 0, Max(1, width - 168), 34)
         SN_TitleCtrl.Redraw()
     }
     if (IsObject(SN_PinBtn)) {
-        SN_PinBtn.Move(width - 140, 0, 28, 34)
+        SN_PinBtn.Move(width - 168, 0, 28, 34)
         SN_PinBtn.Redraw()
     }
     if (IsObject(SN_ViewBtn)) {
-        SN_ViewBtn.Move(width - 112, 0, 28, 34)
+        SN_ViewBtn.Move(width - 140, 0, 28, 34)
         SN_ViewBtn.Redraw()
+    }
+    if (IsObject(SN_TrashBtn)) {
+        SN_TrashBtn.Move(width - 112, 0, 28, 34)
+        SN_TrashBtn.Redraw()
     }
     if (IsObject(SN_CopyBtn)) {
         SN_CopyBtn.Move(width - 84, 0, 28, 34)
@@ -1354,11 +1870,20 @@ HideStickyNote(*) {
 }
 
 CleanupQuickTextTransform(*) {
-    global SN_Gui, SN_WV
+    global SN_Gui, SN_WV, TR_Gui, TR_WV
     CloseQuickTextBar()
     SetTimer(CheckStickyNoteFocus, 0)
+    SetTimer(CheckTranslatePopupFocus, 0)
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
+    if (IsObject(TR_WV)) {
+        try TR_WV.Dispose()
+        TR_WV := ""
+    }
+    if (IsObject(TR_Gui)) {
+        try TR_Gui.Destroy()
+        TR_Gui := ""
+    }
     if (IsObject(SN_WV)) {
         try SN_WV.Dispose()
         SN_WV := ""
@@ -1477,9 +2002,54 @@ html, body {
   font-family: inherit;
   font-size: 12px;
   line-height: 1.45;
-  max-height: 92px;
-  overflow-y: auto;
+  overflow: hidden;
 }
+.trash-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--composer-bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.trash-bar.open { display: flex; }
+.trash-bar-actions { display: flex; align-items: center; gap: 6px; }
+.trash-pill-btn {
+  border: none;
+  background: var(--hover);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.trash-pill-btn:hover { opacity: 0.85; }
+.trash-pill-btn.danger { background: var(--danger-bg); color: var(--danger); }
+.trash-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.trash-card-btn {
+  border: none;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.trash-card-btn.danger { background: var(--danger-bg); color: var(--danger); }
+.trash-card-btn:hover { opacity: 0.86; }
 .composer-input::placeholder { color: var(--muted); opacity: 0.72; }
 .composer-add-btn {
   width: 24px;
@@ -1687,12 +2257,19 @@ html, body {
 </head>
 <body>
 <div class="app">
+  <div class="trash-bar" id="trashBar">
+    <span id="trashTitle">Trash</span>
+    <div class="trash-bar-actions">
+      <button type="button" class="trash-pill-btn danger" id="btnTrashClear">Empty</button>
+      <button type="button" class="trash-pill-btn" id="btnTrashBack">Back</button>
+    </div>
+  </div>
   <div class="search-bar" id="searchBar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     <input type="text" class="search-input" id="searchInput" />
     <button type="button" class="search-clear" id="searchClear">&times;</button>
   </div>
-  <div class="composer">
+  <div class="composer" id="composerBox">
     <textarea class="composer-input" id="composerInput" rows="1" spellcheck="false"></textarea>
     <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1708,9 +2285,14 @@ html, body {
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
+const trashBar = document.getElementById("trashBar");
+const trashTitle = document.getElementById("trashTitle");
+const btnTrashClear = document.getElementById("btnTrashClear");
+const btnTrashBack = document.getElementById("btnTrashBack");
 const searchBar = document.getElementById("searchBar");
 const searchInput = document.getElementById("searchInput");
 const searchClear = document.getElementById("searchClear");
+const composerBox = document.getElementById("composerBox");
 const composerInput = document.getElementById("composerInput");
 const composerAddBtn = document.getElementById("composerAddBtn");
 const notesScroll = document.getElementById("notesScroll");
@@ -1719,19 +2301,27 @@ const undoToast = document.getElementById("undoToast");
 const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
 
+const BATCH_SIZE = 40;
 let notes = [];
+let trash = [];
 let viewMode = "list";
+let trashMode = false;
 let searchQuery = "";
 let labelCopy = "Copy";
 let labelDelete = "Delete";
-let labelDeletedToast = "Note deleted";
+let labelDeletedToast = "Moved to Trash";
 let labelUndo = "Undo";
 let labelEmptySearch = "No matching notes";
+let labelTrashEmpty = "Trash is empty";
+let labelTrashRestore = "Restore";
+let labelTrashDeletePerm = "Delete permanently";
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
 let lastDeleted = null;
 let lastSerialized = "";
+let currentFiltered = [];
+let renderedCount = 0;
 
 function closeCardMenu() {
   if (openMenuEl) {
@@ -1747,17 +2337,74 @@ document.addEventListener("click", (e) => {
   }
 });
 
+function insertChecklistInTextarea(ta) {
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  const lineStart = ta.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+  const beforeLine = ta.value.slice(0, lineStart);
+  const afterLine = ta.value.slice(lineStart);
+  if (/^\s*(?:-\s*)?\[[ xX]\]\s/.test(afterLine)) return;
+  ta.value = beforeLine + "- [ ] " + afterLine;
+  const newPos = start + 6;
+  ta.selectionStart = ta.selectionEnd = newPos;
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
     e.preventDefault();
+    if (trashMode) {
+      trashMode = false;
+      post({ action: "closeTrash" });
+      syncModeVisibility();
+      renderNotes();
+    }
     searchBar.classList.add("open");
     searchInput.focus();
     searchInput.select();
+  } else if (mod && !e.shiftKey && e.key.toLowerCase() === "n") {
+    e.preventDefault();
+    if (trashMode) {
+      trashMode = false;
+      post({ action: "closeTrash" });
+      syncModeVisibility();
+      renderNotes();
+    }
+    composerInput.focus();
+  } else if (mod && e.shiftKey && e.key.toLowerCase() === "c") {
+    const ae = document.activeElement;
+    if (ae && ae.tagName === "TEXTAREA") {
+      e.preventDefault();
+      insertChecklistInTextarea(ae);
+    }
   } else if (e.key === "Escape" && searchBar.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
     closeSearch();
   }
+});
+
+function syncModeVisibility() {
+  trashBar.classList.toggle("open", trashMode);
+  composerBox.style.display = trashMode ? "none" : "flex";
+  if (trashMode) {
+    searchBar.classList.remove("open");
+  }
+}
+
+btnTrashBack.addEventListener("click", () => {
+  trashMode = false;
+  post({ action: "closeTrash" });
+  syncModeVisibility();
+  renderNotes();
+});
+
+btnTrashClear.addEventListener("click", () => {
+  if (trash.length === 0) return;
+  trash = [];
+  saveNow();
+  renderNotes();
 });
 
 function closeSearch() {
@@ -1804,9 +2451,12 @@ function submitComposer() {
 function saveNow() {
   clearTimeout(saveTimer);
   const cleanNotes = notes.filter(n => (n.text || "").trim() !== "");
-  const jsonStr = JSON.stringify(cleanNotes);
+  const cleanTrash = trash.filter(n => (n.text || "").trim() !== "").slice(0, 50);
+  notes = cleanNotes;
+  trash = cleanTrash;
+  const jsonStr = JSON.stringify({ notes: cleanNotes, trash: cleanTrash });
   lastSerialized = jsonStr;
-  post({ action: "saveNotes", notesJson: jsonStr });
+  post({ action: "saveData", dataJson: jsonStr });
 }
 
 function scheduleSave() {
@@ -1828,6 +2478,8 @@ function showUndoToast(noteObj, origIdx) {
 
 undoBtn.addEventListener("click", () => {
   if (!lastDeleted) return;
+  const tIdx = trash.findIndex(t => t.id === lastDeleted.note.id);
+  if (tIdx !== -1) trash.splice(tIdx, 1);
   const idx = Math.min(lastDeleted.index, notes.length);
   notes.splice(idx, 0, lastDeleted.note);
   lastDeleted = null;
@@ -1862,7 +2514,7 @@ function appendTextWithLinks(parent, text) {
   }
 }
 
-function buildViewContent(note, viewEl) {
+function buildViewContent(note, viewEl, readOnly) {
   viewEl.innerHTML = "";
   const lines = (note.text || "").replace(/\r\n/g, "\n").split("\n");
   lines.forEach((line, lineIdx) => {
@@ -1874,13 +2526,16 @@ function buildViewContent(note, viewEl) {
       cb.type = "checkbox";
       cb.className = "note-check";
       cb.checked = chkMatch[2].toLowerCase() === "x";
-      cb.addEventListener("click", (e) => e.stopPropagation());
-      cb.addEventListener("change", () => {
-        lines[lineIdx] = chkMatch[1] + "[" + (cb.checked ? "x" : " ") + "]" + chkMatch[3];
-        note.text = lines.join("\n");
-        txtSpan.classList.toggle("done", cb.checked);
-        saveNow();
-      });
+      cb.disabled = !!readOnly;
+      if (!readOnly) {
+        cb.addEventListener("click", (e) => e.stopPropagation());
+        cb.addEventListener("change", () => {
+          lines[lineIdx] = chkMatch[1] + "[" + (cb.checked ? "x" : " ") + "]" + chkMatch[3];
+          note.text = lines.join("\n");
+          txtSpan.classList.toggle("done", cb.checked);
+          saveNow();
+        });
+      }
       const txtSpan = document.createElement("span");
       txtSpan.className = "note-check-text" + (cb.checked ? " done" : "");
       appendTextWithLinks(txtSpan, chkMatch[3].replace(/^\s+/, ""));
@@ -1900,125 +2555,198 @@ function buildViewContent(note, viewEl) {
   });
 }
 
+function createNoteCardElement(note, origIdx) {
+  const card = document.createElement("div");
+  card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4);
+
+  const viewEl = document.createElement("div");
+  viewEl.className = "note-view";
+  buildViewContent(note, viewEl, trashMode);
+
+  if (trashMode) {
+    card.style.cursor = "default";
+    card.style.paddingRight = "10px";
+    const acts = document.createElement("div");
+    acts.className = "trash-card-actions";
+
+    const btnRes = document.createElement("button");
+    btnRes.type = "button";
+    btnRes.className = "trash-card-btn";
+    btnRes.textContent = labelTrashRestore;
+    btnRes.addEventListener("click", () => {
+      const item = trash.splice(origIdx, 1)[0];
+      notes.unshift(item);
+      saveNow();
+      renderNotes();
+    });
+
+    const btnPerm = document.createElement("button");
+    btnPerm.type = "button";
+    btnPerm.className = "trash-card-btn danger";
+    btnPerm.textContent = labelTrashDeletePerm;
+    btnPerm.addEventListener("click", () => {
+      trash.splice(origIdx, 1);
+      saveNow();
+      renderNotes();
+    });
+
+    acts.appendChild(btnRes);
+    acts.appendChild(btnPerm);
+    card.appendChild(viewEl);
+    card.appendChild(acts);
+    return card;
+  }
+
+  const enterEdit = () => {
+    if (card.querySelector(".note-input")) return;
+    viewEl.style.display = "none";
+    const ta = document.createElement("textarea");
+    ta.className = "note-input";
+    ta.rows = 1;
+    ta.spellcheck = false;
+    ta.value = note.text || "";
+    card.insertBefore(ta, viewEl);
+    resizeTextarea(ta);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+
+    ta.addEventListener("input", () => {
+      note.text = ta.value;
+      resizeTextarea(ta);
+      scheduleSave();
+    });
+    const finishEdit = () => {
+      if (!ta.parentNode) return;
+      note.text = ta.value;
+      ta.remove();
+      if (note.text.trim() === "") {
+        const curIdx = notes.indexOf(note);
+        if (curIdx !== -1) notes.splice(curIdx, 1);
+        saveNow();
+        renderNotes();
+        return;
+      }
+      buildViewContent(note, viewEl, false);
+      viewEl.style.display = "";
+      saveNow();
+    };
+    ta.addEventListener("blur", finishEdit);
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        ta.blur();
+      }
+    });
+  };
+
+  card.addEventListener("click", (e) => {
+    if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
+      return;
+    enterEdit();
+  });
+
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.className = "card-more-btn";
+  moreBtn.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19\" cy=\"12\" r=\"2\"/></svg>";
+  moreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const wasOpen = moreBtn.classList.contains("open");
+    closeCardMenu();
+    if (wasOpen) return;
+    moreBtn.classList.add("open");
+
+    const menu = document.createElement("div");
+    menu.className = "card-menu";
+
+    const itemCopy = document.createElement("button");
+    itemCopy.type = "button";
+    itemCopy.className = "card-menu-item";
+    itemCopy.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/></svg><span></span>";
+    itemCopy.querySelector("span").textContent = labelCopy;
+    itemCopy.addEventListener("click", () => {
+      post({ action: "copyItem", text: note.text || "" });
+      closeCardMenu();
+    });
+
+    const itemDel = document.createElement("button");
+    itemDel.type = "button";
+    itemDel.className = "card-menu-item danger";
+    itemDel.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polyline points=\"3 6 5 6 21 6\"/><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"/><path d=\"M10 11v6\"/><path d=\"M14 11v6\"/></svg><span></span>";
+    itemDel.querySelector("span").textContent = labelDelete;
+    itemDel.addEventListener("click", () => {
+      closeCardMenu();
+      const curIdx = notes.indexOf(note);
+      if (curIdx === -1) return;
+      const removed = notes.splice(curIdx, 1)[0];
+      trash.unshift(removed);
+      if (trash.length > 50) trash.length = 50;
+      saveNow();
+      renderNotes();
+      showUndoToast(removed, curIdx);
+    });
+
+    menu.appendChild(itemCopy);
+    menu.appendChild(itemDel);
+    card.appendChild(menu);
+    openMenuEl = menu;
+  });
+
+  card.appendChild(viewEl);
+  card.appendChild(moreBtn);
+  return card;
+}
+
+function renderNextBatch() {
+  if (renderedCount >= currentFiltered.length) return;
+  const end = Math.min(renderedCount + BATCH_SIZE, currentFiltered.length);
+  const frag = document.createDocumentFragment();
+  for (let i = renderedCount; i < end; i++) {
+    const { note, origIdx } = currentFiltered[i];
+    frag.appendChild(createNoteCardElement(note, origIdx));
+  }
+  notesWrap.appendChild(frag);
+  renderedCount = end;
+}
+
+notesScroll.addEventListener("scroll", () => {
+  if (renderedCount >= currentFiltered.length) return;
+  if (notesScroll.scrollTop + notesScroll.clientHeight >= notesScroll.scrollHeight - 120) {
+    renderNextBatch();
+  }
+});
+
 function renderNotes() {
   closeCardMenu();
-  notesWrap.className = "notes-wrap " + (viewMode === "card" ? "card" : "list");
+  notesWrap.className = "notes-wrap " + (!trashMode && viewMode === "card" ? "card" : "list");
   notesWrap.innerHTML = "";
+  renderedCount = 0;
 
-  const filtered = notes
+  if (trashMode) {
+    currentFiltered = trash.map((n, i) => ({ note: n, origIdx: i }));
+    if (currentFiltered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = labelTrashEmpty;
+      notesWrap.appendChild(empty);
+      return;
+    }
+    renderNextBatch();
+    return;
+  }
+
+  currentFiltered = notes
     .map((n, i) => ({ note: n, origIdx: i }))
     .filter(({ note }) => !searchQuery || (note.text || "").toLowerCase().includes(searchQuery));
 
-  if (filtered.length === 0 && searchQuery) {
+  if (currentFiltered.length === 0 && searchQuery) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
     empty.textContent = labelEmptySearch;
     notesWrap.appendChild(empty);
     return;
   }
-
-  filtered.forEach(({ note, origIdx }) => {
-    const card = document.createElement("div");
-    card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4);
-
-    const viewEl = document.createElement("div");
-    viewEl.className = "note-view";
-    buildViewContent(note, viewEl);
-
-    const enterEdit = () => {
-      if (card.querySelector(".note-input")) return;
-      viewEl.style.display = "none";
-      const ta = document.createElement("textarea");
-      ta.className = "note-input";
-      ta.rows = 1;
-      ta.spellcheck = false;
-      ta.value = note.text || "";
-      card.insertBefore(ta, viewEl);
-      resizeTextarea(ta);
-      ta.focus();
-      ta.selectionStart = ta.selectionEnd = ta.value.length;
-
-      ta.addEventListener("input", () => {
-        note.text = ta.value;
-        resizeTextarea(ta);
-        scheduleSave();
-      });
-      const finishEdit = () => {
-        if (!ta.parentNode) return;
-        note.text = ta.value;
-        ta.remove();
-        if (note.text.trim() === "") {
-          notes.splice(origIdx, 1);
-          saveNow();
-          renderNotes();
-          return;
-        }
-        buildViewContent(note, viewEl);
-        viewEl.style.display = "";
-        saveNow();
-      };
-      ta.addEventListener("blur", finishEdit);
-      ta.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          ta.blur();
-        }
-      });
-    };
-
-    card.addEventListener("click", (e) => {
-      if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
-        return;
-      enterEdit();
-    });
-
-    const moreBtn = document.createElement("button");
-    moreBtn.type = "button";
-    moreBtn.className = "card-more-btn";
-    moreBtn.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19\" cy=\"12\" r=\"2\"/></svg>";
-    moreBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const wasOpen = moreBtn.classList.contains("open");
-      closeCardMenu();
-      if (wasOpen) return;
-      moreBtn.classList.add("open");
-
-      const menu = document.createElement("div");
-      menu.className = "card-menu";
-
-      const itemCopy = document.createElement("button");
-      itemCopy.type = "button";
-      itemCopy.className = "card-menu-item";
-      itemCopy.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/></svg><span></span>";
-      itemCopy.querySelector("span").textContent = labelCopy;
-      itemCopy.addEventListener("click", () => {
-        post({ action: "copyItem", text: note.text || "" });
-        closeCardMenu();
-      });
-
-      const itemDel = document.createElement("button");
-      itemDel.type = "button";
-      itemDel.className = "card-menu-item danger";
-      itemDel.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polyline points=\"3 6 5 6 21 6\"/><path d=\"M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6\"/><path d=\"M10 11v6\"/><path d=\"M14 11v6\"/></svg><span></span>";
-      itemDel.querySelector("span").textContent = labelDelete;
-      itemDel.addEventListener("click", () => {
-        closeCardMenu();
-        const removed = notes.splice(origIdx, 1)[0];
-        saveNow();
-        renderNotes();
-        showUndoToast(removed, origIdx);
-      });
-
-      menu.appendChild(itemCopy);
-      menu.appendChild(itemDel);
-      card.appendChild(menu);
-      openMenuEl = menu;
-    });
-
-    card.appendChild(viewEl);
-    card.appendChild(moreBtn);
-    notesWrap.appendChild(card);
-  });
+  renderNextBatch();
 }
 
 window.chrome?.webview?.addEventListener("message", (e) => {
@@ -2030,16 +2758,27 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
-  labelDeletedToast = msg.deletedToast || "Note deleted";
+  labelDeletedToast = msg.deletedToast || "Moved to Trash";
   labelUndo = msg.undoLabel || "Undo";
   labelEmptySearch = msg.emptySearch || "No matching notes";
+  trashTitle.textContent = msg.trashTitle || "Trash";
+  labelTrashEmpty = msg.trashEmpty || "Trash is empty";
+  labelTrashRestore = msg.trashRestore || "Restore";
+  labelTrashDeletePerm = msg.trashDeletePerm || "Delete permanently";
+  btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
+  btnTrashBack.textContent = msg.trashBack || "Back";
   viewMode = (msg.viewMode === "card") ? "card" : "list";
+  trashMode = !!msg.trashMode;
+  syncModeVisibility();
 
-  const incomingArr = Array.isArray(msg.notes) ? msg.notes : [];
-  const incomingJson = JSON.stringify(incomingArr);
+  const incomingData = msg.data || { notes: [], trash: [] };
+  const incomingNotes = Array.isArray(incomingData.notes) ? incomingData.notes : [];
+  const incomingTrash = Array.isArray(incomingData.trash) ? incomingData.trash : [];
+  const incomingJson = JSON.stringify({ notes: incomingNotes, trash: incomingTrash });
   if (incomingJson !== lastSerialized) {
     lastSerialized = incomingJson;
-    notes = incomingArr;
+    notes = incomingNotes;
+    trash = incomingTrash;
   }
   renderNotes();
   resizeTextarea(composerInput);
