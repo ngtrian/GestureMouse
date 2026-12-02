@@ -93,6 +93,38 @@ SN_CopyImageFromDataUrl(dataUrl) {
     return true
 }
 
+SN_ReadImageAsDataUrl(fileName) {
+    if (!RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(webp|png|jpe?g)$", &m))
+        return ""
+    fp := GetStickyNoteImagesDir() . "\" . fileName
+    if (!FileExist(fp))
+        return ""
+    try {
+        f := FileOpen(fp, "r")
+        len := f.Length
+        if (len <= 0) {
+            f.Close()
+            return ""
+        }
+        buf := Buffer(len, 0)
+        f.RawRead(buf, len)
+        f.Close()
+    } catch {
+        return ""
+    }
+    cch := 0
+    if (!DllCall("Crypt32\CryptBinaryToStringW", "Ptr", buf.Ptr, "UInt", len, "UInt", 0x40000001, "Ptr", 0, "UInt*", &cch) || cch <= 0)
+        return ""
+    outBuf := Buffer(cch * 2, 0)
+    if (!DllCall("Crypt32\CryptBinaryToStringW", "Ptr", buf.Ptr, "UInt", len, "UInt", 0x40000001, "Ptr", outBuf.Ptr, "UInt*", &cch))
+        return ""
+    b64 := StrGet(outBuf, "UTF-16")
+    ext := StrLower(m[1])
+    if (ext = "jpg")
+        ext := "jpeg"
+    return "data:image/" . ext . ";base64," . b64
+}
+
 SN_SendImageDataUrlForCopy(fileName) {
     global SN_WV
     if (!IsObject(SN_WV) || !RegExMatch(fileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
@@ -770,6 +802,11 @@ OnStickyNoteWebMessage(jsonStr) {
             du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
             if (du != "")
                 SN_CopyImageFromDataUrl(du)
+        case "readImageForCopy":
+            fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
+            du := (fn != "") ? SN_ReadImageAsDataUrl(fn) : ""
+            if (du != "" && IsObject(SN_WV))
+                try SN_WV.PostWebMessageAsJson('{"type":"copyImageData","dataUrl":"' . EscapeJsonStr(du) . '"}')
         case "copyImageFile":
             fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
             if (fn != "")
@@ -1776,7 +1813,7 @@ function copyImageElementToClipboard(imgEl) {
   } catch {
     const fn = imgEl.dataset?.fn || "";
     if (fn) {
-      post({ action: "copyImageFile", fileName: fn });
+      post({ action: "readImageForCopy", fileName: fn });
       return true;
     }
     return false;
@@ -3072,6 +3109,21 @@ window.chrome?.webview?.addEventListener("message", (e) => {
         c.height = tmpImg.naturalHeight;
         c.getContext("2d").drawImage(tmpImg, 0, 0);
         post({ action: "copyImage", dataUrl: c.toDataURL("image/png") });
+      } catch {}
+    };
+    tmpImg.src = msg.dataUrl;
+    return;
+  }
+  if (msg.type === "copyImageData" && msg.dataUrl) {
+    const tmpImg = new Image();
+    tmpImg.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = tmpImg.naturalWidth;
+        canvas.height = tmpImg.naturalHeight;
+        canvas.getContext("2d").drawImage(tmpImg, 0, 0);
+        const pngUrl = canvas.toDataURL("image/png");
+        post({ action: "copyImage", dataUrl: pngUrl });
       } catch {}
     };
     tmpImg.src = msg.dataUrl;
