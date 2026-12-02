@@ -50,8 +50,8 @@ global SN_TrashOpen := false
 global SN_Collapsed := false
 global SN_LastX := -1
 global SN_LastY := -1
-global SN_LastWidth := 350
-global SN_LastExpandedH := 180
+global SN_LastWidth := 640
+global SN_LastExpandedH := 700
 global SN_UserResized := false
 global SN_AutoSizing := false
 global SN_IsDark := false
@@ -118,8 +118,18 @@ InitQuickTextTransform() {
     }
     try SN_LastX := Integer(RegRead(regKey, "SN_X"))
     try SN_LastY := Integer(RegRead(regKey, "SN_Y"))
-    SN_LastWidth := (SN_ViewMode = "card") ? 500 : 360
-    SN_LastExpandedH := (SN_ViewMode = "card") ? 280 : 180
+    SN_LastWidth := 640
+    SN_LastExpandedH := 700
+    try {
+        vSnW := Integer(RegRead(regKey, "SN_W"))
+        if (vSnW >= 420 && vSnW <= 2400)
+            SN_LastWidth := vSnW
+    }
+    try {
+        vSnH := Integer(RegRead(regKey, "SN_H"))
+        if (vSnH >= 320 && vSnH <= 2000)
+            SN_LastExpandedH := vSnH
+    }
 
     ApplyQuickTextHotkeys()
     OnExit(CleanupQuickTextTransform)
@@ -938,10 +948,10 @@ TR_CalcInitialSize(srcText) {
     len := StrLen(t)
     hasNewline := InStr(t, "`n") > 0
     if (len <= 40 && !hasNewline)
-        return { w: 380, h: 165 }
+        return { w: 560, h: 320 }
     if (len <= 180 && !hasNewline)
-        return { w: 440, h: 215 }
-    return { w: 500, h: 285 }
+        return { w: 620, h: 360 }
+    return { w: 680, h: 400 }
 }
 
 ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false) {
@@ -1007,13 +1017,13 @@ ShowQuickTranslatePopup(srcText) {
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
     sz := TR_CalcInitialSize(srcText)
-    w := sz.w
-    h := sz.h
     pt := Buffer(8, 0)
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
     mx := NumGet(pt, 0, "Int")
     my := NumGet(pt, 4, "Int")
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    w := Min(sz.w, Max(520, waR - waL - 20))
+    h := Min(sz.h, Max(300, waB - waT - 20))
     px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
     py := my + 18
     if (py + h > waB - 10)
@@ -1035,7 +1045,7 @@ ShowQuickTranslatePopup(srcText) {
     }
 
     TR_WebReady := false
-    g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow +MinSize300x180", L("QT_TransTitle"))
+    g := Gui("+AlwaysOnTop -Caption +Resize +ToolWindow +MinSize520x300", L("QT_TransTitle"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
@@ -1135,7 +1145,7 @@ OnTranslateWebMessage(jsonStr) {
         case "autoHeight":
             if (TR_UserResized || !TR_Hwnd)
                 return
-            targetH := Round(Clamp(JsonGetInt(jsonStr, "height", 165), 150, 380) * (A_ScreenDPI / 96.0))
+            targetH := Round(Clamp(JsonGetInt(jsonStr, "height", 320), 320, 520) * (A_ScreenDPI / 96.0))
             rc := Buffer(16, 0)
             if (DllCall("GetWindowRect", "Ptr", TR_Hwnd, "Ptr", rc.Ptr)) {
                 cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
@@ -1712,7 +1722,7 @@ function fitPopupHeight() {
   resizeSrcBox();
   const srcH = srcBox.parentElement.offsetHeight || 48;
   const dstH = Math.max(44, dstBox.scrollHeight + 4);
-  const desired = Math.max(145, Math.min(420, 44 + srcH + dstH + 22));
+  const desired = Math.max(320, Math.min(520, 44 + srcH + dstH + 22));
   post({ action: "autoHeight", height: desired });
 }
 
@@ -1869,8 +1879,11 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     const el = pendingCtxEl;
     const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
     el.focus();
-    el.setRangeText(msg.text || "", s, end, "end");
-    el.dispatchEvent(new Event("input"));
+    el.setSelectionRange(s, end);
+    if (!document.execCommand("insertText", false, msg.text || "")) {
+      el.setRangeText(msg.text || "", s, end, "end");
+      el.dispatchEvent(new Event("input"));
+    }
     return;
   }
   if (msg.type === "ctxCmd") {
@@ -1878,8 +1891,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
       if (end > s) {
         post({ action: "copyTrans", text: pendingCtxEl.value.slice(s, end) });
-        pendingCtxEl.setRangeText("", s, end, "start");
-        pendingCtxEl.dispatchEvent(new Event("input"));
+        pendingCtxEl.focus();
+        pendingCtxEl.setSelectionRange(s, end);
+        if (!document.execCommand("delete")) {
+          pendingCtxEl.setRangeText("", s, end, "start");
+          pendingCtxEl.dispatchEvent(new Event("input"));
+        }
       }
     } else if (msg.cmd === "copy" && pendingCtxEl) {
       const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
@@ -2048,10 +2065,12 @@ LoadStickyNoteDataJson() {
 
 SaveStickyNoteDataJson(jsonObjStr) {
     fp := GetStickyNoteJsonPath()
+    tmpFp := fp . ".tmp"
     try {
-        if (FileExist(fp))
-            FileDelete(fp)
-        FileAppend(jsonObjStr, fp, "UTF-8")
+        if (FileExist(tmpFp))
+            FileDelete(tmpFp)
+        FileAppend(jsonObjStr, tmpFp, "UTF-8")
+        FileMove(tmpFp, fp, 1)
     }
 }
 
@@ -2151,15 +2170,16 @@ ShowStickyNote(noActivate := false) {
     SN_WebReady := false
     SN_Collapsed := false
     SN_TrashOpen := false
-    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize300x42", L("SN_Title"))
+    g := Gui((SN_Pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +ToolWindow +MinSize420x42", L("SN_Title"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
     SN_Gui := g
     SN_Hwnd := g.Hwnd
 
-    initW := Max(300, SN_LastWidth)
-    initH := Max(160, SN_LastExpandedH)
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    initW := Min(Max(420, SN_LastWidth), Max(420, waR - waL - 40))
+    initH := Min(Max(320, SN_LastExpandedH), Max(320, waB - waT - 40))
 
     ; Host duy nhất cho WebView2 (chừa viền 3px để kéo resize góc/cạnh mượt và không chớp header)
     SN_BodyHost := g.AddText("x3 y3 w" . (initW - 6) . " h" . (initH - 6) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
@@ -2168,7 +2188,6 @@ ShowStickyNote(noActivate := false) {
     g.OnEvent("Close", (*) => HideStickyNote())
     g.OnEvent("Escape", (*) => HideStickyNote())
 
-    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     if (SN_LastX >= waL && SN_LastX <= waR - 80 && SN_LastY >= waT && SN_LastY <= waB - 60) {
         px := SN_LastX
         py := SN_LastY
@@ -2197,12 +2216,15 @@ CaptureStickyNoteGeometry() {
     if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
         wl := NumGet(rc, 0, "Int"), wt := NumGet(rc, 4, "Int")
         wr := NumGet(rc, 8, "Int"), wb := NumGet(rc, 12, "Int")
+        dpiScale := A_ScreenDPI / 96.0
+        logW := Round((wr - wl) / dpiScale)
+        logH := Round((wb - wt) / dpiScale)
         SN_LastX := wl
         SN_LastY := wt
-        if (wr - wl >= 260)
-            SN_LastWidth := wr - wl
-        if (!SN_Collapsed && (wb - wt >= 120))
-            SN_LastExpandedH := wb - wt
+        if (logW >= 420)
+            SN_LastWidth := logW
+        if (!SN_Collapsed && logH >= 320)
+            SN_LastExpandedH := logH
     }
 }
 
@@ -2217,21 +2239,9 @@ ToggleStickyNotePin(*) {
 }
 
 ToggleStickyNoteView(*) {
-    global SN_ViewMode, SN_Hwnd, SN_LastWidth, SN_TrashOpen, SN_AutoSizing
+    global SN_ViewMode, SN_TrashOpen
     SN_TrashOpen := false
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
-    targetW := (SN_ViewMode = "card") ? 500 : 360
-    if (SN_Hwnd) {
-        rc := Buffer(16, 0)
-        if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
-            ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
-            SN_LastWidth := targetW
-            physW := Round(targetW * (A_ScreenDPI / 96.0))
-            SN_AutoSizing := true
-            DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", physW, "Int", ch, "UInt", 0x0016)
-            SN_AutoSizing := false
-        }
-    }
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
     PushStickyNoteState()
@@ -2250,18 +2260,21 @@ CopyAllStickyNotes(*) {
 }
 
 ToggleStickyNoteCollapse(*) {
-    global SN_Gui, SN_Hwnd, SN_Collapsed, SN_LastExpandedH
+    global SN_Gui, SN_Hwnd, SN_Collapsed, SN_LastExpandedH, SN_AutoSizing
     if (!IsObject(SN_Gui) || !SN_Hwnd)
         return
     SN_Collapsed := !SN_Collapsed
     rc := Buffer(16, 0)
     if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
+        dpiScale := A_ScreenDPI / 96.0
         cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
         ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
         if (SN_Collapsed)
-            SN_LastExpandedH := Max(160, ch)
-        newH := SN_Collapsed ? 42 : Max(160, SN_LastExpandedH)
+            SN_LastExpandedH := Max(320, Round(ch / dpiScale))
+        newH := Round((SN_Collapsed ? 42 : Max(320, SN_LastExpandedH)) * dpiScale)
+        SN_AutoSizing := true
         DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
+        SN_AutoSizing := false
     }
     PushStickyNoteState()
 }
@@ -2313,21 +2326,8 @@ OnStickyNoteWebMessage(jsonStr) {
             hasVal := JsonGetBool(jsonStr, "hasVal")
             ShowWebCtxMenu(SN_WV, kind, hasSel, hasVal, true)
         case "autoHeight":
-            if (SN_Collapsed || SN_UserResized || !SN_Hwnd)
-                return
-            minH := (SN_ViewMode = "card") ? 200 : 130
-            maxH := (SN_ViewMode = "card") ? 440 : 420
-            targetH := Round(Clamp(JsonGetInt(jsonStr, "height", 180), minH, maxH) * (A_ScreenDPI / 96.0))
-            rc := Buffer(16, 0)
-            if (DllCall("GetWindowRect", "Ptr", SN_Hwnd, "Ptr", rc.Ptr)) {
-                cw := NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")
-                ch := NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")
-                if (Abs(ch - targetH) > 4) {
-                    SN_AutoSizing := true
-                    DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", targetH, "UInt", 0x0016)
-                    SN_AutoSizing := false
-                }
-            }
+            ; Giữ nguyên kích thước mặc định/đã nhớ (640x700) của QuickNote
+            return
         case "openUrl":
             u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (u != "")
@@ -2384,9 +2384,9 @@ OnStickyNoteSize(guiObj, minMax, width, height) {
         return
     if (!SN_AutoSizing && !SN_Collapsed)
         SN_UserResized := true
-    if (width >= 260)
+    if (width >= 420)
         SN_LastWidth := width
-    if (!SN_Collapsed && height >= 115)
+    if (!SN_Collapsed && height >= 320)
         SN_LastExpandedH := height
     if (IsObject(SN_BodyHost)) {
         SN_BodyHost.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
@@ -2587,29 +2587,71 @@ html, body {
 
 .composer {
   display: none;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 6px;
   background: var(--composer-bg);
   border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 7px 8px 7px 10px;
+  padding: 7px 8px 6px 10px;
   flex-shrink: 0;
   transition: border-color 0.15s ease;
 }
 .composer.open { display: flex; }
 .composer:focus-within { border-color: var(--accent); }
 .composer-input {
-  flex: 1;
+  width: 100%;
+  min-height: 22px;
+  max-height: 150px;
+  overflow-y: auto;
   border: none;
   outline: none;
-  resize: none;
   background: transparent;
   color: var(--text);
   font-family: inherit;
   font-size: 12px;
   line-height: 1.45;
-  overflow: hidden;
+  word-break: break-word;
 }
+.composer-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+}
+.fmt-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.fmt-btn {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.fmt-btn:hover { background: var(--hover); color: var(--text); }
+.fmt-btn.active { background: var(--accent-bg); color: var(--accent); }
+.fmt-btn svg { width: 13px; height: 13px; }
 .trash-bar {
   display: none;
   align-items: center;
@@ -2776,18 +2818,31 @@ mark.search-hl {
 }
 .note-link:hover { opacity: 0.82; }
 
-.note-input {
+.note-view ul, .note-view ol,
+.note-editor ul, .note-editor ol,
+.composer-input ul, .composer-input ol {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+.note-view li, .note-editor li, .composer-input li {
+  margin: 1px 0;
+}
+.note-editor {
   width: 100%;
+  min-height: 22px;
   border: none;
   outline: none;
-  resize: none;
   background: transparent;
   color: var(--text);
   font-family: inherit;
   font-size: 12px;
   line-height: 1.48;
-  overflow: hidden;
-  display: block;
+  word-break: break-word;
+}
+.note-card-fmt {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
 }
 
 .card-more-btn {
@@ -2928,10 +2983,19 @@ mark.search-hl {
       <button type="button" class="search-clear" id="searchClear">&times;</button>
     </div>
     <div class="composer" id="composerBox">
-      <textarea class="composer-input" id="composerInput" rows="1" spellcheck="false"></textarea>
-      <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
+      <div class="composer-input" id="composerInput" contenteditable="true" spellcheck="false" data-placeholder=""></div>
+      <div class="composer-footer">
+        <div class="fmt-bar" id="composerFmtBar">
+          <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+          <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+          <button type="button" class="fmt-btn" data-cmd="checklist" title="Checklist (Ctrl+Shift+C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
+        </div>
+        <button type="button" class="composer-add-btn" id="composerAddBtn" title="Enter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
     </div>
     <div class="notes-scroll" id="notesScroll">
       <div class="notes-wrap list" id="notesWrap"></div>
@@ -2992,14 +3056,12 @@ function openComposer() {
   }
   composerBox.classList.add("open");
   hdrAddBtn.classList.add("active");
-  resizeTextarea(composerInput);
   composerInput.focus();
-  fitQuickNoteHeight();
+  updateFmtBarState(composerFmtBar, composerInput);
 }
 function closeComposer() {
   composerBox.classList.remove("open");
   hdrAddBtn.classList.remove("active");
-  fitQuickNoteHeight();
 }
 hdrAddBtn.addEventListener("click", () => {
   if (composerBox.classList.contains("open")) closeComposer();
@@ -3048,10 +3110,189 @@ let pendingCtxSel = "";
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
+const composerFmtBar = document.getElementById("composerFmtBar");
+let undoStack = [];
+let redoStack = [];
 let lastDeleted = null;
 let lastSerialized = "";
 let currentFiltered = [];
 let renderedCount = 0;
+
+function snapshotState() {
+  return JSON.stringify({ notes, trash });
+}
+function pushUndoSnapshot(snap) {
+  const s = snap || snapshotState();
+  if (undoStack.length === 0 || undoStack[undoStack.length - 1] !== s) {
+    undoStack.push(s);
+    if (undoStack.length > 40) undoStack.shift();
+  }
+  redoStack = [];
+}
+function applySnapshot(jsonStr) {
+  try {
+    const parsed = JSON.parse(jsonStr);
+    notes = Array.isArray(parsed.notes) ? parsed.notes : [];
+    trash = Array.isArray(parsed.trash) ? parsed.trash : [];
+    clearTimeout(undoTimer);
+    undoToast.classList.remove("show");
+    lastDeleted = null;
+    saveNow();
+    renderNotes();
+  } catch {}
+}
+function performAppUndo() {
+  if (undoStack.length === 0) return false;
+  redoStack.push(snapshotState());
+  const prev = undoStack.pop();
+  applySnapshot(prev);
+  return true;
+}
+function performAppRedo() {
+  if (redoStack.length === 0) return false;
+  undoStack.push(snapshotState());
+  const nxt = redoStack.pop();
+  applySnapshot(nxt);
+  return true;
+}
+
+const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A"]);
+function sanitizeNode(node) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return document.createTextNode(node.nodeValue || "");
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  const tag = node.tagName.toUpperCase();
+  if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") return null;
+  if (!SAFE_TAGS.has(tag)) {
+    const frag = document.createDocumentFragment();
+    Array.from(node.childNodes).forEach(c => {
+      const sc = sanitizeNode(c);
+      if (sc) frag.appendChild(sc);
+    });
+    return frag;
+  }
+  const el = document.createElement(tag.toLowerCase());
+  if (tag === "A") {
+    const href = node.getAttribute("href") || "";
+    if (/^https?:\/\//i.test(href)) {
+      el.setAttribute("href", href);
+    }
+  }
+  Array.from(node.childNodes).forEach(c => {
+    const sc = sanitizeNode(c);
+    if (sc) el.appendChild(sc);
+  });
+  return el;
+}
+function sanitizeRichHtml(rawHtml) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = rawHtml || "";
+  const out = document.createElement("div");
+  Array.from(tmp.childNodes).forEach(c => {
+    const sc = sanitizeNode(c);
+    if (sc) out.appendChild(sc);
+  });
+  return out.innerHTML;
+}
+function hasRichFormatting(html) {
+  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
+}
+function htmlToPlainText(html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = sanitizeRichHtml(html);
+  tmp.querySelectorAll("li").forEach(li => {
+    li.insertBefore(document.createTextNode("• "), li.firstChild);
+  });
+  tmp.style.position = "fixed";
+  tmp.style.left = "-99999px";
+  tmp.style.whiteSpace = "pre-wrap";
+  document.body.appendChild(tmp);
+  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  tmp.remove();
+  return txt;
+}
+function plainTextToEditHtml(text) {
+  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+  return lines.map(l => {
+    const esc = l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return esc === "" ? "<br>" : esc;
+  }).join("<br>");
+}
+function applyFormat(cmd, editorEl, barEl) {
+  if (!editorEl) return;
+  editorEl.focus();
+  if (cmd === "checklist") {
+    insertChecklistInEditor(editorEl);
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+  updateFmtBarState(barEl, editorEl);
+}
+function updateFmtBarState(barEl, editorEl) {
+  if (!barEl) return;
+  barEl.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
+    const cmd = btn.getAttribute("data-cmd");
+    if (cmd === "checklist") return;
+    let active = false;
+    try { active = !!document.queryCommandState(cmd); } catch {}
+    btn.classList.toggle("active", active);
+  });
+}
+function createFmtBar(editorEl) {
+  const bar = document.createElement("div");
+  bar.className = "fmt-bar note-card-fmt";
+  bar.innerHTML = `
+    <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+    <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+    <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+    <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+    <button type="button" class="fmt-btn" data-cmd="checklist" title="Checklist (Ctrl+Shift+C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
+  `;
+  wireFmtBar(bar, editorEl);
+  return bar;
+}
+function wireFmtBar(barEl, editorEl) {
+  if (!barEl) return;
+  barEl.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".fmt-btn")) e.preventDefault();
+  });
+  barEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".fmt-btn[data-cmd]");
+    if (!btn) return;
+    e.stopPropagation();
+    applyFormat(btn.getAttribute("data-cmd"), editorEl, barEl);
+  });
+}
+function setupRichEditor(editorEl, barEl) {
+  editorEl.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const txt = e.clipboardData?.getData("text/plain") || "";
+    document.execCommand("insertText", false, txt);
+  });
+  const syncBar = () => updateFmtBarState(barEl, editorEl);
+  editorEl.addEventListener("keyup", syncBar);
+  editorEl.addEventListener("mouseup", syncBar);
+  editorEl.addEventListener("focus", syncBar);
+  editorEl.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && k === "b") {
+      e.preventDefault(); applyFormat("bold", editorEl, barEl);
+    } else if (mod && !e.shiftKey && k === "i") {
+      e.preventDefault(); applyFormat("italic", editorEl, barEl);
+    } else if (mod && !e.shiftKey && k === "u") {
+      e.preventDefault(); applyFormat("underline", editorEl, barEl);
+    } else if (mod && e.shiftKey && k === "l") {
+      e.preventDefault(); applyFormat("insertUnorderedList", editorEl, barEl);
+    } else if (mod && e.shiftKey && k === "c") {
+      e.preventDefault(); applyFormat("checklist", editorEl, barEl);
+    }
+  });
+}
+wireFmtBar(composerFmtBar, composerInput);
+setupRichEditor(composerInput, composerFmtBar);
 
 function closeCardMenu() {
   if (openMenuEl) {
@@ -3067,22 +3308,36 @@ document.addEventListener("click", (e) => {
   }
 });
 
-function insertChecklistInTextarea(ta) {
-  const start = ta.selectionStart ?? ta.value.length;
-  const end = ta.selectionEnd ?? ta.value.length;
-  const lineStart = ta.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-  const beforeLine = ta.value.slice(0, lineStart);
-  const afterLine = ta.value.slice(lineStart);
-  if (/^\s*(?:-\s*)?\[[ xX]\]\s/.test(afterLine)) return;
-  ta.value = beforeLine + "- [ ] " + afterLine;
-  const newPos = start + 6;
-  ta.selectionStart = ta.selectionEnd = newPos;
-  ta.dispatchEvent(new Event("input", { bubbles: true }));
+function insertChecklistInEditor(el) {
+  el.focus();
+  if (el.tagName === "TEXTAREA") {
+    const s = el.selectionStart ?? el.value.length;
+    el.setSelectionRange(s, s);
+    document.execCommand("insertText", false, "- [ ] ");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  document.execCommand("insertText", false, "- [ ] ");
+  el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
+  const ae = document.activeElement;
+  const isEditing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT" || ae.isContentEditable);
+  const k = e.key.toLowerCase();
+
+  if (mod && !e.shiftKey && k === "z" && !isEditing) {
+    if (performAppUndo()) {
+      e.preventDefault();
+      return;
+    }
+  } else if (mod && (k === "y" || (e.shiftKey && k === "z")) && !isEditing) {
+    if (performAppRedo()) {
+      e.preventDefault();
+      return;
+    }
+  } else if (mod && !e.shiftKey && k === "f") {
     e.preventDefault();
     if (trashMode) {
       trashMode = false;
@@ -3094,15 +3349,13 @@ document.addEventListener("keydown", (e) => {
     hdrSearchBtn.classList.add("active");
     searchInput.focus();
     searchInput.select();
-    fitQuickNoteHeight();
-  } else if (mod && !e.shiftKey && e.key.toLowerCase() === "n") {
+  } else if (mod && !e.shiftKey && k === "n") {
     e.preventDefault();
     openComposer();
-  } else if (mod && e.shiftKey && e.key.toLowerCase() === "c") {
-    const ae = document.activeElement;
-    if (ae && ae.tagName === "TEXTAREA") {
+  } else if (mod && e.shiftKey && k === "c") {
+    if (ae && (ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
       e.preventDefault();
-      insertChecklistInTextarea(ae);
+      insertChecklistInEditor(ae);
     }
   } else if (e.key === "Escape" && searchBar.classList.contains("open")) {
     e.preventDefault();
@@ -3135,6 +3388,7 @@ btnTrashBack.addEventListener("click", () => {
 
 btnTrashClear.addEventListener("click", () => {
   if (trash.length === 0) return;
+  pushUndoSnapshot();
   trash = [];
   saveNow();
   renderNotes();
@@ -3148,7 +3402,6 @@ function closeSearch() {
     searchQuery = "";
     renderNotes();
   }
-  fitQuickNoteHeight();
 }
 
 searchInput.addEventListener("input", () => {
@@ -3158,16 +3411,17 @@ searchInput.addEventListener("input", () => {
 searchClear.addEventListener("click", closeSearch);
 
 function resizeTextarea(ta) {
+  if (!ta || ta.tagName !== "TEXTAREA") return;
   ta.style.height = "1px";
   ta.style.height = ta.scrollHeight + "px";
 }
 
-composerInput.addEventListener("input", () => {
-  resizeTextarea(composerInput);
-  fitQuickNoteHeight();
-});
 composerInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  const inList = document.queryCommandState("insertUnorderedList") || document.queryCommandState("insertOrderedList");
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    submitComposer();
+  } else if (e.key === "Enter" && !e.shiftKey && !inList) {
     e.preventDefault();
     submitComposer();
   }
@@ -3175,12 +3429,15 @@ composerInput.addEventListener("keydown", (e) => {
 composerAddBtn.addEventListener("click", submitComposer);
 
 function submitComposer() {
-  const val = composerInput.value.trim();
+  const cleanHtml = sanitizeRichHtml(composerInput.innerHTML);
+  const val = htmlToPlainText(cleanHtml);
   if (!val) return;
+  pushUndoSnapshot();
   const nextColor = notes.length > 0 ? ((Number(notes[0].color || 0) + 1) % 4) : 0;
-  notes.unshift({ id: "n" + Date.now(), text: val, color: nextColor });
-  composerInput.value = "";
-  resizeTextarea(composerInput);
+  const noteObj = { id: "n" + Date.now(), text: val, color: nextColor };
+  if (hasRichFormatting(cleanHtml)) noteObj.html = cleanHtml;
+  notes.unshift(noteObj);
+  composerInput.innerHTML = "";
   closeComposer();
   saveNow();
   renderNotes();
@@ -3277,8 +3534,42 @@ function appendTextWithLinks(parent, text) {
   }
 }
 
+function linkifyAndHighlightElement(rootEl) {
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+  const textNodes = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    if (!n.parentElement || n.parentElement.closest("a")) continue;
+    textNodes.push(n);
+  }
+  textNodes.forEach(tn => {
+    const val = tn.nodeValue || "";
+    if (!val) return;
+    if (/(https?:\/\/[^\s<>"'\)]+)/i.test(val) || (searchQuery && val.toLowerCase().includes(searchQuery))) {
+      const frag = document.createDocumentFragment();
+      appendTextWithLinks(frag, val);
+      tn.parentNode.replaceChild(frag, tn);
+    }
+  });
+}
+
 function buildViewContent(note, viewEl, readOnly) {
   viewEl.innerHTML = "";
+  if (note.html && hasRichFormatting(note.html)) {
+    viewEl.innerHTML = sanitizeRichHtml(note.html);
+    viewEl.querySelectorAll("a").forEach(a => {
+      a.className = "note-link";
+      const href = a.getAttribute("href") || a.textContent || "";
+      a.href = "#";
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (href) post({ action: "openUrl", url: href });
+      });
+    });
+    linkifyAndHighlightElement(viewEl);
+    return;
+  }
   const lines = (note.text || "").replace(/\r\n/g, "\n").split("\n");
   lines.forEach((line, lineIdx) => {
     const chkMatch = line.match(/^(\s*(?:-\s*)?)\[([ xX])\](.*)$/);
@@ -3337,6 +3628,7 @@ function createNoteCardElement(note, origIdx) {
     btnRes.className = "trash-card-btn";
     btnRes.textContent = labelTrashRestore;
     btnRes.addEventListener("click", () => {
+      pushUndoSnapshot();
       const item = trash.splice(origIdx, 1)[0];
       notes.unshift(item);
       saveNow();
@@ -3348,6 +3640,7 @@ function createNoteCardElement(note, origIdx) {
     btnPerm.className = "trash-card-btn danger";
     btnPerm.textContent = labelTrashDeletePerm;
     btnPerm.addEventListener("click", () => {
+      pushUndoSnapshot();
       trash.splice(origIdx, 1);
       saveNow();
       renderNotes();
@@ -3361,43 +3654,70 @@ function createNoteCardElement(note, origIdx) {
   }
 
   const enterEdit = () => {
-    if (card.querySelector(".note-input")) return;
+    if (card.querySelector(".note-editor")) return;
+    const beforeSnap = snapshotState();
     viewEl.style.display = "none";
-    const ta = document.createElement("textarea");
-    ta.className = "note-input";
-    ta.rows = 1;
-    ta.spellcheck = false;
-    ta.value = note.text || "";
-    card.insertBefore(ta, viewEl);
-    resizeTextarea(ta);
-    ta.focus();
-    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    const editor = document.createElement("div");
+    editor.className = "note-editor";
+    editor.contentEditable = "true";
+    editor.spellcheck = false;
+    editor.innerHTML = (note.html && hasRichFormatting(note.html))
+      ? sanitizeRichHtml(note.html)
+      : plainTextToEditHtml(note.text || "");
+    const fmtBar = createFmtBar(editor);
+    card.insertBefore(editor, viewEl);
+    card.insertBefore(fmtBar, viewEl);
+    setupRichEditor(editor, fmtBar);
+    editor.focus();
+    const sel = window.getSelection();
+    if (sel) {
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
 
-    ta.addEventListener("input", () => {
-      note.text = ta.value;
-      resizeTextarea(ta);
+    editor.addEventListener("input", () => {
+      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+      note.text = htmlToPlainText(cleanHtml);
+      if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+      else delete note.html;
       scheduleSave();
+      layoutCardMasonry();
     });
     const finishEdit = () => {
-      if (!ta.parentNode) return;
-      note.text = ta.value;
-      ta.remove();
+      if (!editor.parentNode) return;
+      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+      note.text = htmlToPlainText(cleanHtml);
+      if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+      else delete note.html;
+      editor.remove();
+      fmtBar.remove();
       if (note.text.trim() === "") {
+        pushUndoSnapshot(beforeSnap);
         const curIdx = notes.indexOf(note);
         if (curIdx !== -1) notes.splice(curIdx, 1);
         saveNow();
         renderNotes();
         return;
       }
+      if (snapshotState() !== beforeSnap) {
+        pushUndoSnapshot(beforeSnap);
+      }
       buildViewContent(note, viewEl, false);
       viewEl.style.display = "";
       saveNow();
+      layoutCardMasonry();
     };
-    ta.addEventListener("blur", finishEdit);
-    ta.addEventListener("keydown", (e) => {
+    editor.addEventListener("blur", (e) => {
+      if (e.relatedTarget && fmtBar.contains(e.relatedTarget)) return;
+      finishEdit();
+    });
+    editor.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        ta.blur();
+        editor.blur();
       }
     });
   };
@@ -3405,6 +3725,7 @@ function createNoteCardElement(note, origIdx) {
   const deleteNoteObj = () => {
     const curIdx = notes.indexOf(note);
     if (curIdx === -1) return;
+    pushUndoSnapshot();
     const removed = notes.splice(curIdx, 1)[0];
     trash.unshift(removed);
     if (trash.length > 50) trash.length = 50;
@@ -3499,15 +3820,22 @@ document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closeCardMenu();
 
-  const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : null;
+  const ceEl = e.target.closest("[contenteditable='true']");
+  const targetInput = (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") ? e.target : ceEl;
   const targetCard = e.target.closest(".note-card");
 
   if (targetInput) {
     pendingCtxEl = targetInput;
     pendingCtxCard = null;
     pendingCtxSel = "";
-    const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
-    post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: targetInput.value.length > 0 });
+    if (targetInput.isContentEditable) {
+      const selStr = window.getSelection()?.toString() || "";
+      const hasVal = (targetInput.innerText || "").trim().length > 0;
+      post({ action: "showCtxMenu", kind: "input", hasSel: selStr.length > 0, hasVal: hasVal });
+    } else {
+      const s = targetInput.selectionStart ?? 0, end = targetInput.selectionEnd ?? 0;
+      post({ action: "showCtxMenu", kind: "input", hasSel: end > s, hasVal: targetInput.value.length > 0 });
+    }
   } else if (targetCard && !trashMode) {
     pendingCtxEl = null;
     pendingCtxCard = targetCard;
@@ -3583,26 +3911,55 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (!msg) return;
   if (msg.type === "pasteText" && pendingCtxEl) {
     const el = pendingCtxEl;
-    const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
     el.focus();
-    el.setRangeText(msg.text || "", s, end, "end");
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    if (el.isContentEditable) {
+      document.execCommand("insertText", false, msg.text || "");
+    } else {
+      const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
+      el.setSelectionRange(s, end);
+      if (!document.execCommand("insertText", false, msg.text || "")) {
+        el.setRangeText(msg.text || "", s, end, "end");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
     return;
   }
   if (msg.type === "ctxCmd") {
     if (msg.cmd === "cut" && pendingCtxEl) {
-      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
-      if (end > s) {
-        post({ action: "copyItem", text: pendingCtxEl.value.slice(s, end) });
-        pendingCtxEl.setRangeText("", s, end, "start");
-        pendingCtxEl.dispatchEvent(new Event("input", { bubbles: true }));
+      if (pendingCtxEl.isContentEditable) {
+        const selStr = window.getSelection()?.toString() || "";
+        if (selStr) {
+          post({ action: "copyItem", text: selStr });
+          pendingCtxEl.focus();
+          document.execCommand("delete");
+        }
+      } else {
+        const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+        if (end > s) {
+          post({ action: "copyItem", text: pendingCtxEl.value.slice(s, end) });
+          pendingCtxEl.focus();
+          pendingCtxEl.setSelectionRange(s, end);
+          if (!document.execCommand("delete")) {
+            pendingCtxEl.setRangeText("", s, end, "start");
+            pendingCtxEl.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
       }
     } else if (msg.cmd === "copy" && pendingCtxEl) {
-      const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
-      post({ action: "copyItem", text: (end > s) ? pendingCtxEl.value.slice(s, end) : pendingCtxEl.value });
+      if (pendingCtxEl.isContentEditable) {
+        const selStr = window.getSelection()?.toString() || "";
+        post({ action: "copyItem", text: selStr || htmlToPlainText(pendingCtxEl.innerHTML) });
+      } else {
+        const s = pendingCtxEl.selectionStart ?? 0, end = pendingCtxEl.selectionEnd ?? 0;
+        post({ action: "copyItem", text: (end > s) ? pendingCtxEl.value.slice(s, end) : pendingCtxEl.value });
+      }
     } else if (msg.cmd === "selectAll" && pendingCtxEl) {
       pendingCtxEl.focus();
-      pendingCtxEl.select();
+      if (pendingCtxEl.isContentEditable) {
+        document.execCommand("selectAll");
+      } else {
+        pendingCtxEl.select();
+      }
     } else if (msg.cmd === "copySel" && pendingCtxSel) {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
@@ -3634,7 +3991,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   hdrTrashBtn.title = msg.trashTip || "Trash";
   hdrCollapseBtn.title = msg.collapseTip || "Collapse / Expand";
   hdrCloseBtn.title = msg.closeTip || "Close";
-  composerInput.placeholder = msg.placeholder || "";
+  composerInput.setAttribute("data-placeholder", msg.placeholder || "");
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
   labelCopy = msg.cardCopy || "Copy";
   labelDelete = msg.cardDelete || "Delete";
