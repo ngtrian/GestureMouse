@@ -183,16 +183,28 @@ ShowAddedToNoteToast() {
     static toastHwnd := 0
     static toastBmp := 0
     static closeTimer := 0
+    static hoverTimer := 0
     static clickHook := ""
+    static cursorHook := ""
+    static toastRect := { x: 0, y: 0, w: 0, h: 0 }
+    static wasHovered := false
 
     closeToast(*) {
         if (closeTimer) {
             SetTimer(closeTimer, 0)
             closeTimer := 0
         }
+        if (hoverTimer) {
+            SetTimer(hoverTimer, 0)
+            hoverTimer := 0
+        }
         if (clickHook != "") {
             try OnMessage(0x0201, clickHook, 0)
             clickHook := ""
+        }
+        if (cursorHook != "") {
+            try OnMessage(0x0020, cursorHook, 0)
+            cursorHook := ""
         }
         if (toastBmp) {
             DllCall("DeleteObject", "Ptr", toastBmp)
@@ -203,6 +215,7 @@ ShowAddedToNoteToast() {
             toastGui := ""
         }
         toastHwnd := 0
+        wasHovered := false
     }
     openNotesFromToast(*) {
         closeToast()
@@ -214,16 +227,40 @@ ShowAddedToNoteToast() {
             return 0
         }
     }
+    onToastCursor(wParam, lParam, msg, hwnd) {
+        if (toastHwnd && hwnd = toastHwnd) {
+            DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32649, "Ptr")) ; IDC_HAND
+            return 1
+        }
+    }
+    checkToastHover(*) {
+        if (!toastHwnd || !DllCall("IsWindow", "Ptr", toastHwnd))
+            return
+        ptH := Buffer(8, 0)
+        DllCall("GetCursorPos", "Ptr", ptH.Ptr)
+        cx := NumGet(ptH, 0, "Int"), cy := NumGet(ptH, 4, "Int")
+        inRect := (cx >= toastRect.x && cx <= toastRect.x + toastRect.w && cy >= toastRect.y && cy <= toastRect.y + toastRect.h)
+        if (inRect) {
+            wasHovered := true
+            if (closeTimer)
+                SetTimer(closeTimer, 0)
+        } else if (wasHovered) {
+            wasHovered := false
+            if (closeTimer)
+                SetTimer(closeTimer, -1500)
+        }
+    }
 
     closeToast()
 
     scale := A_ScreenDPI / 96.0
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
-    bgCol := isDark ? 0xF21E2028 : 0xF5FFFFFF
-    brdCol := isDark ? 0x66475569 : 0x4494A3B8
-    fgCol := isDark ? 0xFFF1F5F9 : 0xFF0F172A
-    btnBg := isDark ? 0xFF2563EB : 0xFFDBEAFE
-    btnFg := isDark ? 0xFFFFFFFF : 0xFF1D4ED8
+    bgCol := isDark ? 0xFA1E2430 : 0xFAFFFFFF
+    brdCol := isDark ? 0xCC64748B : 0xCC94A3B8
+    innerHi := isDark ? 0x24FFFFFF : 0x00000000
+    fgCol := isDark ? 0xFFF8FAFC : 0xFF0F172A
+    btnBg := isDark ? 0xFF3B82F6 : 0xFF2563EB
+    btnFg := 0xFFFFFFFF
 
     msgTxt := L("SN_NoteAddedPill")
     btnTxt := L("SN_NoteAddedOpen")
@@ -254,11 +291,14 @@ ShowAddedToNoteToast() {
     DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pTmpG)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", pTmpBmp)
 
+    shPad := Round(7 * scale)
     padL := Round(14 * scale), padR := Round(8 * scale), gap := Round(10 * scale)
-    btnW := Max(Round(42 * scale), btnTxtW + Round(18 * scale))
-    btnH := Round(22 * scale)
-    h := Round(34 * scale)
-    w := padL + msgW + gap + btnW + padR
+    btnW := Max(Round(44 * scale), btnTxtW + Round(18 * scale))
+    btnH := Round(23 * scale)
+    pillH := Round(36 * scale)
+    pillW := padL + msgW + gap + btnW + padR
+    w := pillW + shPad * 2
+    h := pillH + shPad * 2
 
     pBitmap := 0, pGraphics := 0
     DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0xE200B, "Ptr", 0, "Ptr*", &pBitmap)
@@ -275,7 +315,23 @@ ShowAddedToNoteToast() {
     DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pGraphics, "Int", 4)
     DllCall("gdiplus\GdipGraphicsClear", "Ptr", pGraphics, "UInt", 0x00000000)
 
-    pillPath := CreateMicRoundedRectPath(1.0, 1.0, w - 2.0, h - 2.0, (h - 2.0) / 2.0)
+    ; Bóng đổ mềm nhiều lớp để nổi bật trên cả nền trắng và nền đen
+    for idx, alpha in [0x10000000, 0x18000000, 0x22000000] {
+        spread := (4 - idx) * 1.6 * scale
+        offY := (4 - idx) * 0.8 * scale
+        sPath := CreateMicRoundedRectPath(shPad - spread, shPad - spread + offY, pillW + spread * 2, pillH + spread * 2, (pillH + spread * 2) / 2.0)
+        if (sPath) {
+            pShBrush := 0
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", alpha, "Ptr*", &pShBrush)
+            if (pShBrush) {
+                DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pShBrush, "Ptr", sPath)
+                DllCall("gdiplus\GdipDeleteBrush", "Ptr", pShBrush)
+            }
+            DllCall("gdiplus\GdipDeletePath", "Ptr", sPath)
+        }
+    }
+
+    pillPath := CreateMicRoundedRectPath(Float(shPad), Float(shPad), Float(pillW), Float(pillH), pillH / 2.0)
     if (pillPath) {
         pBgBrush := 0, pBrdPen := 0
         DllCall("gdiplus\GdipCreateSolidFill", "UInt", bgCol, "Ptr*", &pBgBrush)
@@ -283,25 +339,37 @@ ShowAddedToNoteToast() {
             DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBgBrush, "Ptr", pillPath)
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgBrush)
         }
-        DllCall("gdiplus\GdipCreatePen1", "UInt", brdCol, "Float", 1.1 * scale, "Int", 2, "Ptr*", &pBrdPen)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", brdCol, "Float", 1.25 * scale, "Int", 2, "Ptr*", &pBrdPen)
         if (pBrdPen) {
             DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pBrdPen, "Ptr", pillPath)
             DllCall("gdiplus\GdipDeletePen", "Ptr", pBrdPen)
         }
         DllCall("gdiplus\GdipDeletePath", "Ptr", pillPath)
     }
+    if (innerHi) {
+        inPath := CreateMicRoundedRectPath(shPad + 1.2 * scale, shPad + 1.2 * scale, pillW - 2.4 * scale, pillH - 2.4 * scale, (pillH - 2.4 * scale) / 2.0)
+        if (inPath) {
+            pInPen := 0
+            DllCall("gdiplus\GdipCreatePen1", "UInt", innerHi, "Float", 1.0 * scale, "Int", 2, "Ptr*", &pInPen)
+            if (pInPen) {
+                DllCall("gdiplus\GdipDrawPath", "Ptr", pGraphics, "Ptr", pInPen, "Ptr", inPath)
+                DllCall("gdiplus\GdipDeletePen", "Ptr", pInPen)
+            }
+            DllCall("gdiplus\GdipDeletePath", "Ptr", inPath)
+        }
+    }
 
     pFgBrush := 0
     DllCall("gdiplus\GdipCreateSolidFill", "UInt", fgCol, "Ptr*", &pFgBrush)
     if (pFgBrush) {
-        rMsg := Buffer(16, 0), NumPut("Float", padL, "Float", 0.0, "Float", msgW + 4.0, "Float", Float(h), rMsg)
+        rMsg := Buffer(16, 0), NumPut("Float", Float(shPad + padL), "Float", Float(shPad), "Float", msgW + 4.0, "Float", Float(pillH), rMsg)
         DllCall("gdiplus\GdipDrawString", "Ptr", pGraphics, "WStr", msgTxt, "Int", -1, "Ptr", pFontMsg, "Ptr", rMsg.Ptr, "Ptr", pFmt, "Ptr", pFgBrush)
         DllCall("gdiplus\GdipDeleteBrush", "Ptr", pFgBrush)
     }
 
-    btnX := padL + msgW + gap
-    btnY := (h - btnH) / 2.0
-    btnPath := CreateMicRoundedRectPath(btnX, btnY, Float(btnW), Float(btnH), btnH / 2.0)
+    btnX := shPad + padL + msgW + gap
+    btnY := shPad + (pillH - btnH) / 2.0
+    btnPath := CreateMicRoundedRectPath(Float(btnX), Float(btnY), Float(btnW), Float(btnH), btnH / 2.0)
     if (btnPath) {
         pBtnBrush := 0
         DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnBg, "Ptr*", &pBtnBrush)
@@ -316,7 +384,7 @@ ShowAddedToNoteToast() {
     DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFmt, "Int", 1)
     DllCall("gdiplus\GdipCreateSolidFill", "UInt", btnFg, "Ptr*", &pBtnFgBrush)
     if (pBtnFgBrush) {
-        rBtn := Buffer(16, 0), NumPut("Float", btnX, "Float", btnY, "Float", Float(btnW), "Float", Float(btnH), rBtn)
+        rBtn := Buffer(16, 0), NumPut("Float", Float(btnX), "Float", Float(btnY), "Float", Float(btnW), "Float", Float(btnH), rBtn)
         DllCall("gdiplus\GdipDrawString", "Ptr", pGraphics, "WStr", btnTxt, "Int", -1, "Ptr", pFontBtn, "Ptr", rBtn.Ptr, "Ptr", pFmt, "Ptr", pBtnFgBrush)
         DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBtnFgBrush)
     }
@@ -338,15 +406,16 @@ ShowAddedToNoteToast() {
     DllCall("GetCursorPos", "Ptr", pt.Ptr)
     mx := NumGet(pt, 0, "Int"), my := NumGet(pt, 4, "Int")
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    px := Min(Max(mx - (w // 2), waL + 10), waR - w - 10)
-    py := my - h - Round(14 * scale)
-    if (py < waT + 10)
-        py := Min(waB - h - 10, my + Round(18 * scale))
+    px := Min(Max(mx - (w // 2), waL + 6), waR - w - 6)
+    py := my - h - Round(6 * scale)
+    if (py < waT + 6)
+        py := Min(waB - h - 6, my + Round(10 * scale))
 
     g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80000 +E0x08000000 -DPIScale")
     g.Show("NoActivate x" . px . " y" . py . " w" . w . " h" . h)
     toastGui := g
     toastHwnd := g.Hwnd
+    toastRect := { x: px + shPad, y: py + shPad, w: pillW, h: pillH }
 
     hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
     hdcMem := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
@@ -361,9 +430,13 @@ ShowAddedToNoteToast() {
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
 
     clickHook := onToastClick
+    cursorHook := onToastCursor
     OnMessage(0x0201, clickHook)
+    OnMessage(0x0020, cursorHook)
     closeTimer := closeToast
-    SetTimer(closeTimer, -2600)
+    hoverTimer := checkToastHover
+    SetTimer(closeTimer, -3200)
+    SetTimer(hoverTimer, 120)
 }
 
 ToggleStickyNote() {
