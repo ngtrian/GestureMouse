@@ -1030,6 +1030,49 @@ html, body {
 .sn-hdr-btn.danger-active { background: var(--danger-bg); color: var(--danger); }
 .sn-hdr-btn.close:hover { background: var(--danger-bg); color: var(--danger); }
 .sn-hdr-btn svg { width: 14px; height: 14px; }
+.sn-hdr-menu {
+  position: fixed;
+  top: 38px;
+  right: 8px;
+  min-width: 205px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  z-index: 120;
+}
+.sn-hdr-menu.open { display: flex; }
+.sn-hdr-menu-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+}
+.sn-hdr-menu-item:hover { background: var(--hover); }
+.sn-hdr-menu-item.active { color: var(--accent); font-weight: 500; }
+.sn-hdr-menu-item.danger-active { color: var(--danger); font-weight: 500; }
+.sn-hdr-menu-item svg { width: 14px; height: 14px; flex-shrink: 0; }
+.sn-hdr-menu-lbl { flex: 1; white-space: nowrap; }
+.sn-hdr-menu-chk {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  opacity: 0;
+}
+.sn-hdr-menu-item.checked .sn-hdr-menu-chk { opacity: 1; }
 .sn-main {
   flex: 1;
   min-height: 0;
@@ -1679,22 +1722,31 @@ mark.search-hl {
       <button type="button" class="sn-hdr-btn" id="hdrPinBtn" title="Pin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       </button>
-      <button type="button" class="sn-hdr-btn" id="hdrAutoHideBtn" title="Auto-hide when clicking outside">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-      </button>
       <button type="button" class="sn-hdr-btn" id="hdrViewBtn" title="View">
         <svg id="hdrViewIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       </button>
-      <button type="button" class="sn-hdr-btn" id="hdrTrashBtn" title="Trash">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-      </button>
-      <button type="button" class="sn-hdr-btn" id="hdrCollapseBtn" title="Collapse">
-        <svg id="hdrCollapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      <button type="button" class="sn-hdr-btn" id="hdrMoreBtn" title="More">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
       </button>
       <button type="button" class="sn-hdr-btn close" id="hdrCloseBtn" title="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+  </div>
+  <div class="sn-hdr-menu" id="hdrMoreMenu">
+    <button type="button" class="sn-hdr-menu-item" id="menuTrashBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      <span class="sn-hdr-menu-lbl" id="menuTrashLbl">Trash</span>
+    </button>
+    <button type="button" class="sn-hdr-menu-item" id="menuAutoHideBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+      <span class="sn-hdr-menu-lbl" id="menuAutoHideLbl">Auto-hide</span>
+      <span class="sn-hdr-menu-chk">&#10003;</span>
+    </button>
+    <button type="button" class="sn-hdr-menu-item" id="menuCollapseBtn">
+      <svg id="menuCollapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      <span class="sn-hdr-menu-lbl" id="menuCollapseLbl">Collapse / Expand</span>
+    </button>
   </div>
   <div class="sn-main" id="snMain">
     <div class="trash-bar" id="trashBar">
@@ -1770,13 +1822,18 @@ const snMain = document.getElementById("snMain");
 const hdrAddBtn = document.getElementById("hdrAddBtn");
 const hdrSearchBtn = document.getElementById("hdrSearchBtn");
 const hdrPinBtn = document.getElementById("hdrPinBtn");
-const hdrAutoHideBtn = document.getElementById("hdrAutoHideBtn");
 const hdrViewBtn = document.getElementById("hdrViewBtn");
 const hdrViewIcon = document.getElementById("hdrViewIcon");
-const hdrTrashBtn = document.getElementById("hdrTrashBtn");
-const hdrCollapseBtn = document.getElementById("hdrCollapseBtn");
-const hdrCollapseIcon = document.getElementById("hdrCollapseIcon");
+const hdrMoreBtn = document.getElementById("hdrMoreBtn");
 const hdrCloseBtn = document.getElementById("hdrCloseBtn");
+const hdrMoreMenu = document.getElementById("hdrMoreMenu");
+const menuTrashBtn = document.getElementById("menuTrashBtn");
+const menuTrashLbl = document.getElementById("menuTrashLbl");
+const menuAutoHideBtn = document.getElementById("menuAutoHideBtn");
+const menuAutoHideLbl = document.getElementById("menuAutoHideLbl");
+const menuCollapseBtn = document.getElementById("menuCollapseBtn");
+const menuCollapseIcon = document.getElementById("menuCollapseIcon");
+const menuCollapseLbl = document.getElementById("menuCollapseLbl");
 const trashBar = document.getElementById("trashBar");
 const trashTitle = document.getElementById("trashTitle");
 const btnTrashClear = document.getElementById("btnTrashClear");
@@ -2009,7 +2066,7 @@ const undoMsg = document.getElementById("undoMsg");
 const undoBtn = document.getElementById("undoBtn");
 
 snHeader.addEventListener("mousedown", (e) => {
-  if (e.button === 0 && !e.target.closest("button")) {
+  if (e.button === 0 && e.detail < 2 && !e.target.closest("button")) {
     post({ action: "dragWindow" });
   }
 });
@@ -2055,11 +2112,32 @@ hdrSearchBtn.addEventListener("click", () => {
   }
 });
 hdrPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
-hdrAutoHideBtn.addEventListener("click", () => post({ action: "toggleAutoHide" }));
 hdrViewBtn.addEventListener("click", () => post({ action: "toggleView" }));
-hdrTrashBtn.addEventListener("click", () => post({ action: "toggleTrash" }));
-hdrCollapseBtn.addEventListener("click", () => post({ action: "toggleCollapse" }));
 hdrCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
+function closeHdrMoreMenu() {
+  hdrMoreMenu.classList.remove("open");
+  hdrMoreBtn.classList.remove("active");
+}
+hdrMoreBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const willOpen = !hdrMoreMenu.classList.contains("open");
+  closeCardMenu();
+  closeEditorCtxMenu();
+  hdrMoreMenu.classList.toggle("open", willOpen);
+  hdrMoreBtn.classList.toggle("active", willOpen);
+});
+menuTrashBtn.addEventListener("click", () => {
+  closeHdrMoreMenu();
+  post({ action: "toggleTrash" });
+});
+menuAutoHideBtn.addEventListener("click", () => {
+  closeHdrMoreMenu();
+  post({ action: "toggleAutoHide" });
+});
+menuCollapseBtn.addEventListener("click", () => {
+  closeHdrMoreMenu();
+  post({ action: "toggleCollapse" });
+});
 
 const BATCH_SIZE = 40;
 let notes = [];
@@ -2424,8 +2502,14 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".card-menu") && !e.target.closest(".card-more-btn")) {
     closeCardMenu();
   }
+  if (!e.target.closest("#hdrMoreMenu") && !e.target.closest("#hdrMoreBtn")) {
+    closeHdrMoreMenu();
+  }
 });
-window.addEventListener("blur", closeEditorCtxMenu);
+window.addEventListener("blur", () => {
+  closeEditorCtxMenu();
+  closeHdrMoreMenu();
+});
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -2433,7 +2517,11 @@ document.addEventListener("keydown", (e) => {
   const isEditing = ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT" || ae.isContentEditable);
   const k = e.key.toLowerCase();
 
-  if (e.key === "Escape" && snLightbox.classList.contains("open")) {
+  if (e.key === "Escape" && hdrMoreMenu.classList.contains("open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeHdrMoreMenu();
+  } else if (e.key === "Escape" && snLightbox.classList.contains("open")) {
     e.preventDefault();
     e.stopPropagation();
     closeLightbox();
@@ -2483,7 +2571,7 @@ document.addEventListener("keydown", (e) => {
 
 function syncModeVisibility() {
   trashBar.classList.toggle("open", trashMode);
-  hdrTrashBtn.classList.toggle("danger-active", trashMode);
+  menuTrashBtn.classList.toggle("danger-active", trashMode);
   if (trashMode) {
     composerBox.classList.remove("open");
     hdrAddBtn.classList.remove("active");
@@ -3207,11 +3295,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   snTitle.textContent = msg.title || "Notes";
   appRoot.classList.toggle("collapsed", !!msg.collapsed);
-  hdrCollapseIcon.innerHTML = msg.collapsed
+  menuCollapseIcon.innerHTML = msg.collapsed
     ? "<polyline points='6 9 12 15 18 9'/>"
     : "<polyline points='18 15 12 9 6 15'/>";
   hdrPinBtn.classList.toggle("active", !!msg.pinned);
-  hdrAutoHideBtn.classList.toggle("active", !!msg.autoHide);
+  menuAutoHideBtn.classList.toggle("checked", !!msg.autoHide);
+  menuAutoHideBtn.classList.toggle("active", !!msg.autoHide);
   viewMode = (msg.viewMode === "card") ? "card" : "list";
   hdrViewBtn.classList.toggle("active", viewMode === "card");
   hdrViewIcon.innerHTML = (viewMode === "card")
@@ -3220,10 +3309,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   hdrAddBtn.title = msg.addTip || "New note (Ctrl+N)";
   hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
   hdrPinBtn.title = msg.pinTip || "Pin on top";
-  hdrAutoHideBtn.title = msg.autoHideTip || "Auto-hide when clicking outside";
+  menuAutoHideLbl.textContent = msg.autoHideTip || "Auto-hide when clicking outside";
   hdrViewBtn.title = msg.viewTip || "Switch view";
-  hdrTrashBtn.title = msg.trashTip || "Trash";
-  hdrCollapseBtn.title = msg.collapseTip || "Collapse / Expand";
+  menuTrashLbl.textContent = msg.trashTip || "Trash";
+  menuCollapseLbl.textContent = msg.collapseTip || "Collapse / Expand";
   hdrCloseBtn.title = msg.closeTip || "Close";
   composerInput.setAttribute("data-placeholder", msg.placeholder || "");
   searchInput.placeholder = msg.searchPlaceholder || "Search...";
