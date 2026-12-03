@@ -182,6 +182,8 @@ InitQuickTextTransform() {
 
     if (QuickTextEnabled && snWasOpen)
         SetTimer(() => ShowStickyNote(true), -450)
+    if (QuickTextEnabled && IsSet(SN_RestoreOpenPopouts))
+        SetTimer(SN_RestoreOpenPopouts, -550)
 }
 
 SaveTranslatePrefs() {
