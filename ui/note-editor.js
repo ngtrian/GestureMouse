@@ -518,7 +518,14 @@ function createNoteEditorSession(opts) {
     editor,
     note,
     finished: false,
-    isDirty: () => dirty || (snapOf(note) !== beforeSnap),
+    flush: () => {
+      if (!session.finished) flushModel();
+    },
+    markSaved: () => {
+      dirty = false;
+      beforeSnap = snapOf(note);
+    },
+    isDirty: () => (dirty && (syncTimer !== 0 || snapOf(note) !== beforeSnap)) || (snapOf(note) !== beforeSnap),
     syncFromNote: (newNote) => {
       if (session.finished || !newNote) return;
       clearTimeout(syncTimer);

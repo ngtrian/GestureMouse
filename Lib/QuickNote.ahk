@@ -3520,6 +3520,7 @@ const composerClearBtn = document.getElementById("composerClearBtn");
 let composerImages = [];
 let pickingImageForEdit = false;
 let activeCardFinishEdit = null;
+let activeCardSession = null;
 let activeImageAddCb = null;
 let activeImageEditor = null;
 let pendingCtxImg = null;
@@ -4300,6 +4301,7 @@ function saveNow() {
   trash = cleanTrash;
   const jsonStr = JSON.stringify({ notes: cleanNotes, trash: cleanTrash });
   lastSerialized = jsonStr;
+  if (activeCardSession && !activeCardSession.finished) activeCardSession.markSaved();
   post({ action: "saveData", dataEnc: encodeURIComponent(jsonStr) });
 }
 
@@ -4572,6 +4574,7 @@ function createNoteCardElement(note, origIdx) {
       onFormat: (cmd, ed) => applyEditorFormat(cmd, ed, null),
       onBeforeFinish: (ed) => {
         if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
+        if (activeCardSession === session) activeCardSession = null;
         if (lastFocusedEditor === ed) lastFocusedEditor = null;
         card.classList.remove("editing");
       },
@@ -4608,6 +4611,7 @@ function createNoteCardElement(note, origIdx) {
     });
     if (!session) return;
     session.editor._onImageAdd = onCardImageAdd;
+    activeCardSession = session;
     finishEdit = (skipRender, abort) => session.finish({ skipRender: !!skipRender, abort: !!abort });
     activeCardFinishEdit = finishEdit;
   };
@@ -6075,6 +6079,7 @@ function savePopoutNow() {
     return;
   }
   isDraftNote = false;
+  if (activePopSession && !activePopSession.finished) activePopSession.markSaved();
   post({ action: "savePopoutNote", noteEnc: encodeURIComponent(JSON.stringify(curNote)) });
 }
 function schedulePopoutSave() {
@@ -6466,8 +6471,11 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   curNote = found;
   const colorIdx = Number(found.color || 0) % 4;
   popApp.className = "pop-app c" + colorIdx + (msg.autoColor === false ? " no-color" : "");
-  if (isEditing && activePopSession && !activePopSession.isDirty()) {
-    activePopSession.syncFromNote(found);
+  if (isEditing && activePopSession) {
+    if (!document.hasFocus() || !activePopSession.isDirty()) {
+      activePopSession.syncFromNote(found);
+      curNote = activePopSession.note;
+    }
   }
   renderPopout();
   if (msg.isDraft && !isEditing) enterPopoutEdit();
