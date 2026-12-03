@@ -10,3 +10,7 @@
 
 # AI Rules
 GEMINI.md
+
+
+# Node test dependencies
+node_modules/

@@ -1,5 +1,7 @@
 /* Shared NoteEditor & RichText Engine for QuickNote (Main, Pop-out, Composer) */
 const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A"]);
+const CANONICAL_TAG_MAP = { B: "strong", I: "em" };
+const INLINE_FORMAT_TAGS = new Set(["STRONG", "EM", "U"]);
 
 function sanitizeNode(node) {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -16,7 +18,8 @@ function sanitizeNode(node) {
     });
     return frag;
   }
-  const el = document.createElement(tag.toLowerCase());
+  const outTag = CANONICAL_TAG_MAP[tag] || tag.toLowerCase();
+  const el = document.createElement(outTag);
   if (tag === "A") {
     const href = node.getAttribute("href") || "";
     if (/^https?:\/\//i.test(href)) {
@@ -28,6 +31,87 @@ function sanitizeNode(node) {
     if (sc) el.appendChild(sc);
   });
   return el;
+}
+
+function normalizeEditorDom(rootEl, preserveCaret = false) {
+  if (!rootEl || rootEl._isComposing) return;
+  const sel = preserveCaret ? window.getSelection() : null;
+  const hasFocus = !!(preserveCaret && sel && sel.rangeCount > 0 && rootEl.contains(sel.anchorNode));
+  const savedCaret = hasFocus ? getCaretOffsets(rootEl) : null;
+
+  const unwrapNode = (el) => {
+    const parent = el.parentNode;
+    if (!parent) return;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    parent.removeChild(el);
+  };
+
+  const replaceTag = (el, newTag) => {
+    const rep = document.createElement(newTag);
+    while (el.firstChild) rep.appendChild(el.firstChild);
+    el.parentNode.replaceChild(rep, el);
+    return rep;
+  };
+
+  const walkClean = (container) => {
+    const kids = Array.from(container.childNodes);
+    for (let i = 0; i < kids.length; i++) {
+      const n = kids[i];
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = n.tagName.toUpperCase();
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") {
+        n.remove();
+        continue;
+      }
+      if (!SAFE_TAGS.has(tag)) {
+        walkClean(n);
+        unwrapNode(n);
+        continue;
+      }
+      let cur = n;
+      if (CANONICAL_TAG_MAP[tag]) {
+        cur = replaceTag(n, CANONICAL_TAG_MAP[tag]);
+      }
+      walkClean(cur);
+      const curTag = cur.tagName.toUpperCase();
+      if ((curTag === "DIV" || curTag === "P") && !cur.closest("ul, ol")) {
+        const hasPrev = !!cur.previousSibling && cur.previousSibling.nodeName !== "BR";
+        if (hasPrev) {
+          cur.parentNode.insertBefore(document.createElement("br"), cur);
+        }
+        unwrapNode(cur);
+        continue;
+      }
+      if (INLINE_FORMAT_TAGS.has(curTag) && cur.textContent === "" && !cur.querySelector("br")) {
+        cur.remove();
+      }
+    }
+
+    // Merge adjacent identical inline formatting tags
+    let child = container.firstChild;
+    while (child) {
+      const next = child.nextSibling;
+      if (
+        next &&
+        child.nodeType === Node.ELEMENT_NODE &&
+        next.nodeType === Node.ELEMENT_NODE &&
+        INLINE_FORMAT_TAGS.has(child.tagName.toUpperCase()) &&
+        child.tagName === next.tagName
+      ) {
+        while (next.firstChild) child.appendChild(next.firstChild);
+        next.remove();
+        continue;
+      }
+      child = next;
+    }
+  };
+
+  walkClean(rootEl);
+  rootEl.normalize();
+
+  if (savedCaret) {
+    restoreCaretOffsets(rootEl, savedCaret);
+  }
 }
 
 function sanitizeRichHtml(rawHtml) {
@@ -86,30 +170,54 @@ function plainTextToEditHtml(text) {
   return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
 }
 
+function _ensureEditorRange(editorEl) {
+  const sel = window.getSelection();
+  if (!sel) return null;
+  if (sel.rangeCount > 0) {
+    const r = sel.getRangeAt(0);
+    if (editorEl.contains(r.commonAncestorContainer)) return { sel, range: r };
+  }
+  const r = document.createRange();
+  r.selectNodeContents(editorEl);
+  r.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  return { sel, range: r };
+}
+
 function insertPlainTextAtCaret(editorEl, rawText) {
   if (!editorEl) return;
   editorEl.focus({ preventScroll: true });
+  editorEl._history?.record(true);
   const norm = (rawText || "").replace(/\r\n?/g, "\n");
-  const html = norm.split("\n").map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
-  const sel = window.getSelection();
-  if (sel && sel.rangeCount > 0) {
-    const markerId = "_sn_paste_m_" + Date.now();
-    const ok = document.execCommand("insertHTML", false, html + `<span id="${markerId}"></span>`);
-    const marker = document.getElementById(markerId);
-    if (marker) {
-      marker.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const r = document.createRange();
-      r.setStartBefore(marker);
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-      marker.remove();
-    } else if (!ok) {
-      document.execCommand("insertText", false, norm);
-    }
-  } else {
-    document.execCommand("insertText", false, norm);
+  const sr = _ensureEditorRange(editorEl);
+  if (!sr) return;
+  const { sel, range } = sr;
+  range.deleteContents();
+
+  const frag = document.createDocumentFragment();
+  const lines = norm.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) frag.appendChild(document.createElement("br"));
+    if (lines[i].length > 0) frag.appendChild(document.createTextNode(lines[i]));
   }
+  const marker = document.createElement("span");
+  marker.id = "_sn_paste_m_" + Date.now();
+  frag.appendChild(marker);
+
+  range.insertNode(frag);
+  if (marker.parentNode) {
+    if (typeof marker.scrollIntoView === "function") {
+      marker.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const nextRange = document.createRange();
+    nextRange.setStartBefore(marker);
+    nextRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+    marker.remove();
+  }
+  normalizeEditorDom(editorEl, true);
   editorEl.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -118,12 +226,11 @@ function deleteSelectionInEditor(editorEl) {
   editorEl.focus({ preventScroll: true });
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-  if (!document.execCommand("delete")) {
-    const range = sel.getRangeAt(0);
-    if (editorEl.contains(range.commonAncestorContainer)) {
-      range.deleteContents();
-    }
-  }
+  const range = sel.getRangeAt(0);
+  if (!editorEl.contains(range.commonAncestorContainer)) return;
+  editorEl._history?.record(true);
+  range.deleteContents();
+  normalizeEditorDom(editorEl, true);
   editorEl.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -276,16 +383,221 @@ function restoreCaretOffsets(containerEl, offsets) {
   sel.addRange(range);
 }
 
+function createHistoryManager(editorEl) {
+  const MAX_HISTORY = 80;
+  const undoStack = [];
+  const redoStack = [];
+  let lastPushTime = 0;
+  const snap = () => ({
+    html: editorEl.innerHTML,
+    caret: getCaretOffsets(editorEl)
+  });
+  let committed = snap();
+
+  return {
+    reset: () => {
+      undoStack.length = 0;
+      redoStack.length = 0;
+      committed = snap();
+      lastPushTime = 0;
+    },
+    record: (force = false) => {
+      const curHtml = editorEl.innerHTML;
+      if (curHtml === committed.html) return;
+      const now = Date.now();
+      if (force || undoStack.length === 0 || (now - lastPushTime) >= 350) {
+        undoStack.push(committed);
+        if (undoStack.length > MAX_HISTORY) undoStack.shift();
+        redoStack.length = 0;
+        lastPushTime = now;
+      }
+      committed = snap();
+    },
+    undo: () => {
+      if (undoStack.length === 0) return false;
+      redoStack.push(snap());
+      const prev = undoStack.pop();
+      editorEl._applyingHistory = true;
+      editorEl.innerHTML = prev.html;
+      committed = prev;
+      if (prev.caret) restoreCaretOffsets(editorEl, prev.caret);
+      editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+      editorEl._applyingHistory = false;
+      return true;
+    },
+    redo: () => {
+      if (redoStack.length === 0) return false;
+      undoStack.push(snap());
+      const next = redoStack.pop();
+      editorEl._applyingHistory = true;
+      editorEl.innerHTML = next.html;
+      committed = next;
+      if (next.caret) restoreCaretOffsets(editorEl, next.caret);
+      editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+      editorEl._applyingHistory = false;
+      return true;
+    }
+  };
+}
+
+const FORMAT_TAG_BY_CMD = {
+  bold: "STRONG",
+  italic: "EM",
+  underline: "U"
+};
+
+function _findAncestorTag(node, editorEl, tagNames) {
+  let cur = node && node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+  while (cur && cur !== editorEl) {
+    if (cur.nodeType === Node.ELEMENT_NODE && tagNames.has(cur.tagName.toUpperCase())) return cur;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function queryEditorFormatState(editorEl, cmd) {
+  if (!editorEl || !cmd || cmd === "insertCheckbox") return false;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return false;
+  const range = sel.getRangeAt(0);
+  if (!editorEl.contains(range.startContainer)) return false;
+  const targetNode = (!range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE && range.startOffset >= (range.startContainer.nodeValue?.length || 0) && range.endOffset > 0)
+    ? range.endContainer
+    : range.startContainer;
+  if (cmd === "insertUnorderedList") {
+    return !!_findAncestorTag(targetNode, editorEl, new Set(["UL"]));
+  }
+  const tag = FORMAT_TAG_BY_CMD[cmd];
+  if (!tag) return false;
+  const matchSet = tag === "STRONG" ? new Set(["STRONG", "B"]) : tag === "EM" ? new Set(["EM", "I"]) : new Set(["U"]);
+  return !!_findAncestorTag(targetNode, editorEl, matchSet);
+}
+
 function updateFmtBarState(barEl, editorEl) {
   if (!barEl) return;
   barEl.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
     const cmd = btn.getAttribute("data-cmd");
-    let active = false;
-    if (cmd && cmd !== "insertCheckbox") {
-      try { active = !!document.queryCommandState(cmd); } catch {}
-    }
-    btn.classList.toggle("active", active);
+    btn.classList.toggle("active", queryEditorFormatState(editorEl, cmd));
   });
+}
+
+function _unwrapElement(el) {
+  const parent = el.parentNode;
+  if (!parent) return;
+  while (el.firstChild) parent.insertBefore(el.firstChild, el);
+  parent.removeChild(el);
+}
+
+function _toggleInlineRangeFormat(editorEl, tagName) {
+  const sr = _ensureEditorRange(editorEl);
+  if (!sr) return;
+  const { sel, range } = sr;
+  const matchSet = tagName === "STRONG" ? new Set(["STRONG", "B"]) : tagName === "EM" ? new Set(["EM", "I"]) : new Set(["U"]);
+  const activeAncestor = _findAncestorTag(range.startContainer, editorEl, matchSet);
+  const saved = getCaretOffsets(editorEl);
+
+  if (activeAncestor) {
+    _unwrapElement(activeAncestor);
+    normalizeEditorDom(editorEl, false);
+    if (saved) restoreCaretOffsets(editorEl, saved);
+    return;
+  }
+
+  const el = document.createElement(tagName.toLowerCase());
+  if (range.collapsed) {
+    el.appendChild(document.createTextNode("\u200B"));
+    range.insertNode(el);
+    const nextR = document.createRange();
+    nextR.setStart(el.firstChild, 1);
+    nextR.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextR);
+  } else {
+    const frag = range.extractContents();
+    el.appendChild(frag);
+    range.insertNode(el);
+    normalizeEditorDom(editorEl, false);
+    if (saved) restoreCaretOffsets(editorEl, saved);
+  }
+}
+
+function _toggleListRangeFormat(editorEl) {
+  const sr = _ensureEditorRange(editorEl);
+  if (!sr) return;
+  const { range } = sr;
+  const ul = _findAncestorTag(range.startContainer, editorEl, new Set(["UL"]));
+  const saved = getCaretOffsets(editorEl);
+
+  if (ul) {
+    const frag = document.createDocumentFragment();
+    const items = Array.from(ul.children).filter(c => c.tagName === "LI");
+    items.forEach((li, idx) => {
+      if (idx > 0) frag.appendChild(document.createElement("br"));
+      while (li.firstChild) frag.appendChild(li.firstChild);
+    });
+    ul.parentNode.replaceChild(frag, ul);
+    normalizeEditorDom(editorEl, false);
+    if (saved) restoreCaretOffsets(editorEl, saved);
+    return;
+  }
+
+  const newUl = document.createElement("ul");
+  if (range.collapsed) {
+    const li = document.createElement("li");
+    li.appendChild(document.createTextNode("\u200B"));
+    newUl.appendChild(li);
+    range.insertNode(newUl);
+    const sel = window.getSelection();
+    const nextR = document.createRange();
+    nextR.setStart(li.firstChild, 1);
+    nextR.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextR);
+  } else {
+    const frag = range.extractContents();
+    const tmp = document.createElement("div");
+    tmp.appendChild(frag);
+    const parts = tmp.innerHTML.split(/<br\s*\/?>/i);
+    parts.forEach(part => {
+      const li = document.createElement("li");
+      li.innerHTML = part || "";
+      newUl.appendChild(li);
+    });
+    range.insertNode(newUl);
+    normalizeEditorDom(editorEl, false);
+    if (saved) restoreCaretOffsets(editorEl, saved);
+  }
+}
+
+function _indentListItem(editorEl, outdent) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return false;
+  const li = _findAncestorTag(sel.anchorNode, editorEl, new Set(["LI"]));
+  if (!li) return false;
+  const saved = getCaretOffsets(editorEl);
+  if (outdent) {
+    const parentUl = li.parentElement;
+    const outerLi = parentUl?.parentElement;
+    if (outerLi && outerLi.tagName === "LI" && outerLi.parentElement) {
+      outerLi.parentElement.insertBefore(li, outerLi.nextSibling);
+      if (parentUl.children.length === 0) parentUl.remove();
+      if (saved) restoreCaretOffsets(editorEl, saved);
+      return true;
+    }
+    return false;
+  }
+  const prevLi = li.previousElementSibling;
+  if (prevLi && prevLi.tagName === "LI") {
+    let subUl = prevLi.querySelector(":scope > ul");
+    if (!subUl) {
+      subUl = document.createElement("ul");
+      prevLi.appendChild(subUl);
+    }
+    subUl.appendChild(li);
+    if (saved) restoreCaretOffsets(editorEl, saved);
+    return true;
+  }
+  return false;
 }
 
 function applyEditorFormat(cmd, editorEl, barEl) {
@@ -293,8 +605,13 @@ function applyEditorFormat(cmd, editorEl, barEl) {
   editorEl.focus({ preventScroll: true });
   if (cmd === "insertCheckbox") {
     insertPlainTextAtCaret(editorEl, "[ ] ");
-  } else {
-    document.execCommand(cmd, false, null);
+  } else if (cmd === "insertUnorderedList") {
+    editorEl._history?.record(true);
+    _toggleListRangeFormat(editorEl);
+    editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (FORMAT_TAG_BY_CMD[cmd]) {
+    editorEl._history?.record(true);
+    _toggleInlineRangeFormat(editorEl, FORMAT_TAG_BY_CMD[cmd]);
     editorEl.dispatchEvent(new Event("input", { bubbles: true }));
   }
   updateFmtBarState(barEl, editorEl);
@@ -335,7 +652,11 @@ function toggleCheckboxLineInNote(note, lineIdx, checked) {
 }
 
 function attachRichEditorBehavior(editor, opts = {}) {
+  editor._isComposing = false;
+  editor._applyingHistory = false;
+  if (!editor._history) editor._history = createHistoryManager(editor);
   const syncCaret = () => {
+    if (editor._isComposing) return;
     const off = getCaretOffsets(editor);
     if (off) {
       editor._savedCaret = off;
@@ -343,6 +664,21 @@ function attachRichEditorBehavior(editor, opts = {}) {
     }
     if (opts.onFmtState) opts.onFmtState(editor);
   };
+
+  editor.addEventListener("input", () => {
+    if (!editor._applyingHistory && !editor._isComposing) {
+      editor._history.record(false);
+    }
+  });
+
+  editor.addEventListener("compositionstart", () => {
+    editor._isComposing = true;
+  });
+  editor.addEventListener("compositionend", () => {
+    editor._isComposing = false;
+    syncCaret();
+    if (opts.onCompositionEnd) opts.onCompositionEnd(editor);
+  });
 
   editor.addEventListener("paste", (e) => {
     const items = e.clipboardData?.items;
@@ -374,10 +710,21 @@ function attachRichEditorBehavior(editor, opts = {}) {
   });
 
   editor.addEventListener("keydown", (e) => {
+    if (editor._isComposing) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     const doFormat = opts.onFormat || ((cmd, ed) => applyEditorFormat(cmd, ed, opts.barEl || null));
-    if (mod && !e.shiftKey && k === "b") {
+    if (mod && !e.shiftKey && k === "z") {
+      if (editor._history && editor._history.undo()) {
+        e.preventDefault();
+        syncCaret();
+      }
+    } else if (mod && (k === "y" || (e.shiftKey && k === "z"))) {
+      if (editor._history && editor._history.redo()) {
+        e.preventDefault();
+        syncCaret();
+      }
+    } else if (mod && !e.shiftKey && k === "b") {
       e.preventDefault();
       doFormat("bold", editor);
     } else if (mod && !e.shiftKey && k === "i") {
@@ -391,12 +738,103 @@ function attachRichEditorBehavior(editor, opts = {}) {
       doFormat("insertUnorderedList", editor);
     } else if (e.key === "Tab") {
       const sel = window.getSelection();
-      const anchor = sel?.anchorNode;
-      const inList = !!(anchor && (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest("li"));
-      if (inList) {
+      const li = sel && sel.rangeCount > 0 ? _findAncestorTag(sel.anchorNode, editor, new Set(["LI"])) : null;
+      if (li) {
         e.preventDefault();
-        document.execCommand(e.shiftKey ? "outdent" : "indent", false, null);
-        editor.dispatchEvent(new Event("input", { bubbles: true }));
+        editor._history?.record(true);
+        if (_indentListItem(editor, e.shiftKey)) {
+          editor.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
+    } else if (e.key === "Enter" && !e.shiftKey) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+        const li = _findAncestorTag(sel.anchorNode, editor, new Set(["LI"]));
+        if (li && (li.textContent || "").replace(/\u200B/g, "").trim() === "" && !li.querySelector("ul, ol")) {
+          e.preventDefault();
+          editor._history?.record(true);
+          const ul = li.parentElement;
+          const br = document.createElement("br");
+          if (ul && ul.parentNode) {
+            if (li.nextElementSibling) {
+              const tailUl = document.createElement(ul.tagName.toLowerCase());
+              while (li.nextElementSibling) tailUl.appendChild(li.nextElementSibling);
+              ul.parentNode.insertBefore(tailUl, ul.nextSibling);
+            }
+            ul.parentNode.insertBefore(br, ul.nextSibling);
+            li.remove();
+            if (ul.children.length === 0) ul.remove();
+            const nr = document.createRange();
+            nr.setStartAfter(br);
+            nr.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(nr);
+            editor.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
+      }
+    } else if (e.key === "Backspace") {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+        const range = sel.getRangeAt(0);
+        const li = _findAncestorTag(range.startContainer, editor, new Set(["LI"]));
+        if (li) {
+          const checkR = document.createRange();
+          checkR.selectNodeContents(li);
+          checkR.setEnd(range.startContainer, range.startOffset);
+          if (checkR.toString().replace(/\u200B/g, "") === "") {
+            e.preventDefault();
+            editor._history?.record(true);
+            const ul = li.parentElement;
+            if (ul && ul.parentNode) {
+              const br = document.createElement("br");
+              const frag = document.createDocumentFragment();
+              if (li.previousElementSibling) frag.appendChild(br);
+              while (li.firstChild) frag.appendChild(li.firstChild);
+              const firstInserted = frag.firstChild;
+              if (!li.previousElementSibling) {
+                ul.parentNode.insertBefore(frag, ul);
+              } else {
+                const tailUl = document.createElement(ul.tagName.toLowerCase());
+                while (li.nextElementSibling) tailUl.appendChild(li.nextElementSibling);
+                if (tailUl.children.length > 0) ul.parentNode.insertBefore(tailUl, ul.nextSibling);
+                ul.parentNode.insertBefore(frag, ul.nextSibling);
+              }
+              li.remove();
+              if (ul.children.length === 0) ul.remove();
+              if (firstInserted) {
+                const nr = document.createRange();
+                if (firstInserted.nodeName === "BR") nr.setStartAfter(firstInserted);
+                else nr.setStart(firstInserted, 0);
+                nr.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(nr);
+              }
+              editor.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+          }
+        }
+      }
+    } else if (!mod && e.key.length === 1) {
+      // Link boundary guard: if caret is at the very end of an <a>, step outside so new text doesn't stick to the link
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+        const r = sel.getRangeAt(0);
+        const anchorEl = _findAncestorTag(r.startContainer, editor, new Set(["A"]));
+        if (anchorEl && anchorEl.parentNode) {
+          const tailR = document.createRange();
+          tailR.selectNodeContents(anchorEl);
+          tailR.setStart(r.startContainer, r.startOffset);
+          if (tailR.toString() === "") {
+            const sp = document.createTextNode("");
+            anchorEl.parentNode.insertBefore(sp, anchorEl.nextSibling);
+            const nr = document.createRange();
+            nr.setStart(sp, 0);
+            nr.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(nr);
+          }
+        }
       }
     } else if (e.key === "Escape" && opts.onEscape) {
       opts.onEscape(e);
@@ -428,6 +866,7 @@ function createNoteEditorSession(opts) {
   let beforeSnap = snapOf(note);
   let dirty = false;
   let syncTimer = 0;
+  let pendingExternalNote = null;
   const prevScroll = scrollEl ? (scrollEl.scrollTop || opts.fallbackScrollTop || 0) : 0;
 
   viewEl.style.display = "none";
@@ -438,6 +877,7 @@ function createNoteEditorSession(opts) {
   editor.innerHTML = (note.html && hasRichFormatting(note.html))
     ? sanitizeRichHtml(note.html)
     : plainTextToEditHtml(note.text || "");
+  normalizeEditorDom(editor, false);
 
   if (opts.beforeEl && opts.beforeEl.parentNode === hostEl) {
     hostEl.insertBefore(editor, opts.beforeEl);
@@ -448,7 +888,8 @@ function createNoteEditorSession(opts) {
   const flushModel = () => {
     clearTimeout(syncTimer);
     syncTimer = 0;
-    if (!editor.parentNode) return;
+    if (!editor.parentNode || editor._isComposing) return;
+    normalizeEditorDom(editor, true);
     const cleanHtml = sanitizeRichHtml(editor.innerHTML);
     note.text = htmlToPlainText(cleanHtml);
     if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
@@ -463,6 +904,18 @@ function createNoteEditorSession(opts) {
     onFocus: opts.onFocus,
     onFmtState: opts.onFmtState,
     onFormat: opts.onFormat,
+    onCompositionEnd: () => {
+      dirty = true;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(flushModel, 140);
+      if (opts.onChange) opts.onChange(note, editor);
+      if (opts.onSaveSchedule) opts.onSaveSchedule();
+      if (pendingExternalNote && !session.isDirty()) {
+        const ext = pendingExternalNote;
+        pendingExternalNote = null;
+        session.syncFromNote(ext);
+      }
+    },
     onEscape: (e) => {
       if (opts.onEscapeBeforeClose && opts.onEscapeBeforeClose()) {
         e.preventDefault();
@@ -507,6 +960,10 @@ function createNoteEditorSession(opts) {
 
   editor.addEventListener("input", () => {
     dirty = true;
+    if (editor._isComposing) {
+      if (opts.onChange) opts.onChange(note, editor);
+      return;
+    }
     syncCaret();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(flushModel, 140);
@@ -528,6 +985,12 @@ function createNoteEditorSession(opts) {
     isDirty: () => (dirty && (syncTimer !== 0 || snapOf(note) !== beforeSnap)) || (snapOf(note) !== beforeSnap),
     syncFromNote: (newNote) => {
       if (session.finished || !newNote) return;
+      if (newNote.updatedAt && note.updatedAt && newNote.updatedAt < note.updatedAt) return;
+      if (editor._isComposing) {
+        pendingExternalNote = newNote;
+        return;
+      }
+      pendingExternalNote = null;
       clearTimeout(syncTimer);
       syncTimer = 0;
       dirty = false;
@@ -542,6 +1005,8 @@ function createNoteEditorSession(opts) {
       editor.innerHTML = (note.html && hasRichFormatting(note.html))
         ? sanitizeRichHtml(note.html)
         : plainTextToEditHtml(note.text || "");
+      normalizeEditorDom(editor, false);
+      editor._history?.reset();
       if (saved) restoreCaretOffsets(editor, saved);
     },
     finish: (finishOpts) => {
