@@ -2295,17 +2295,25 @@ mark.search-hl {
   right: 29px;
   font-size: 10.5px;
   line-height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(248, 250, 252, 0.86);
+  backdrop-filter: blur(6px);
   color: var(--muted);
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
+  z-index: 2;
   transition: opacity 0.14s ease;
 }
+[data-theme="dark"] .card-time {
+  background: rgba(30, 32, 40, 0.86);
+}
 .note-card.pinned .card-time { right: 48px; }
-.note-card:not(.editing):hover .card-time { opacity: 0.88; }
+.note-card:not(.editing):hover .card-time { opacity: 0.95; }
 .note-card.has-images .card-time {
   z-index: 3;
-  background: rgba(0, 0, 0, 0.34);
+  background: rgba(0, 0, 0, 0.42);
   color: #fff;
   padding: 0 5px;
   border-radius: 5px;
@@ -5096,7 +5104,7 @@ post({ action: "ready" });
 ; QuickNote Pop-out Window (Cửa sổ riêng cho từng ghi chú)
 ; ========================================================
 
-OpenStickyNotePopout(noteId) {
+OpenStickyNotePopout(noteId, isDraft := false) {
     global SN_PopoutMap
     if (noteId = "")
         return
@@ -5136,7 +5144,8 @@ OpenStickyNotePopout(noteId) {
         host: host,
         wv: "",
         ready: false,
-        pinned: pinned
+        pinned: pinned,
+        isDraft: isDraft
     }
     SN_PopoutMap[noteId] := info
 
@@ -5193,6 +5202,12 @@ OnPopoutWebMessage(noteId, jsonStr) {
             PushPopoutState(noteId)
         case "closeWindow":
             SetTimer(() => CloseStickyNotePopout(noteId), -1)
+        case "newPopoutNote":
+            nowMs := DateDiff(A_NowUTC, "19700101000000", "Seconds") * 1000 + Mod(A_TickCount, 1000)
+            while (SN_PopoutMap.Has("n" . nowMs))
+                nowMs += 1
+            newId := "n" . nowMs
+            SetTimer(() => OpenStickyNotePopout(newId, true), -1)
         case "openUrl":
             u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (RegExMatch(u, "i)^https?://"))
@@ -5206,6 +5221,7 @@ OnPopoutWebMessage(noteId, jsonStr) {
             nj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "noteJson")
             nj := Trim(nj, " `t`r`n")
             if (SubStr(nj, 1, 1) = "{") {
+                info.isDraft := false
                 curData := LoadStickyNoteDataJson()
                 updatedData := SN_UpsertNoteInDataJson(curData, noteId, SN_SanitizeJsonRaw(nj))
                 if (updatedData != "") {
@@ -5233,10 +5249,12 @@ PushPopoutState(noteId) {
     dataJson := LoadStickyNoteDataJson()
     payload := '{"type":"popoutState"'
         . ',"noteId":"' . EscapeJsonStr(noteId) . '"'
+        . ',"isDraft":' . (info.isDraft ? "true" : "false")
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
         . ',"pinned":' . (info.pinned ? "true" : "false")
         . ',"title":"' . EscapeJsonStr(L("SN_PopoutTitle")) . '"'
+        . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PopoutPinTip")) . '"'
         . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
         . ',"data":' . dataJson . '}'
@@ -5272,9 +5290,11 @@ SN_UpsertNoteInDataJson(dataJson, noteId, newNoteJson) {
     if (!RegExMatch(dataJson, '"notes"\s*:\s*\['))
         return ""
     RegExMatch(dataJson, '"notes"\s*:\s*\[', &m)
+    arrOpenEnd := m.Pos + m.Len - 1
     pos := m.Pos + m.Len
     len := StrLen(dataJson)
     inStr := false, esc := false, depth := 0, objStart := 0
+    hasAnyObj := false
 
     while (pos <= len) {
         ch := SubStr(dataJson, pos, 1)
@@ -5292,6 +5312,7 @@ SN_UpsertNoteInDataJson(dataJson, noteId, newNoteJson) {
                 if (depth = 0)
                     objStart := pos
                 depth += 1
+                hasAnyObj := true
             } else if (ch = "}") {
                 depth -= 1
                 if (depth = 0 && objStart > 0) {
@@ -5307,7 +5328,7 @@ SN_UpsertNoteInDataJson(dataJson, noteId, newNoteJson) {
         }
         pos += 1
     }
-    return ""
+    return SubStr(dataJson, 1, arrOpenEnd) . newNoteJson . (hasAnyObj ? "," : "") . SubStr(dataJson, arrOpenEnd + 1)
 }
 
 GetStickyNotePopoutHtml() {
@@ -5363,7 +5384,7 @@ html, body {
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 28px;
-  display: flex; align-items: center; justify-content: flex-end;
+  display: flex; align-items: center; justify-content: space-between;
   padding: 0 6px;
   cursor: move; user-select: none; z-index: 10;
   opacity: 0; pointer-events: none;
@@ -5422,6 +5443,9 @@ html, body {
 <body>
 <div class="pop-app" id="popApp">
   <div class="pop-hdr" id="popHdr">
+    <button type="button" class="pop-btn" id="popNewBtn" title="New note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
     <div class="pop-actions">
       <button type="button" class="pop-btn" id="popPinBtn" title="Pin on top">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
@@ -5440,6 +5464,7 @@ html, body {
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const popApp = document.getElementById("popApp");
 const popHdr = document.getElementById("popHdr");
+const popNewBtn = document.getElementById("popNewBtn");
 const popPinBtn = document.getElementById("popPinBtn");
 const popCloseBtn = document.getElementById("popCloseBtn");
 const popBody = document.getElementById("popBody");
@@ -5459,6 +5484,7 @@ syncPopFocus();
 popHdr.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button")) post({ action: "dragWindow" });
 });
+popNewBtn.addEventListener("click", () => post({ action: "newPopoutNote" }));
 popPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
 popCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
 
@@ -5642,12 +5668,17 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (!msg || msg.type !== "popoutState") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   curNoteId = msg.noteId || "";
+  popNewBtn.title = msg.addTip || "New note";
   popPinBtn.title = msg.pinTip || "Pin on top";
   popPinBtn.classList.toggle("active", !!msg.pinned);
   popCloseBtn.title = msg.closeTip || "Close";
 
   const notesArr = Array.isArray(msg.data?.notes) ? msg.data.notes : [];
-  const found = notesArr.find((n) => n && n.id === curNoteId);
+  let found = notesArr.find((n) => n && n.id === curNoteId);
+  if (!found && msg.isDraft) {
+    const nextColor = notesArr.length > 0 ? ((Number(notesArr[0].color || 0) + 1) % 4) : 0;
+    found = { id: curNoteId, updatedAt: Date.now(), text: "", color: nextColor };
+  }
   if (!found) {
     post({ action: "closeWindow" });
     return;
@@ -5656,6 +5687,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   const colorIdx = Number(found.color || 0) % 4;
   popApp.className = "pop-app c" + colorIdx + (msg.autoColor === false ? " no-color" : "");
   renderPopout();
+  if (msg.isDraft && !isEditing) enterPopoutEdit();
 });
 
 post({ action: "ready" });
