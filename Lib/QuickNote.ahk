@@ -1999,6 +1999,25 @@ html, body {
   border-top: 1px solid var(--border);
   padding-top: 5px;
 }
+.composer-clear-btn {
+  display: none;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.composer.has-content .composer-clear-btn { display: inline-flex; }
+.composer-clear-btn:hover { background: var(--danger-bg); color: var(--danger); }
 .fmt-bar {
   display: flex;
   align-items: center;
@@ -3056,6 +3075,7 @@ mark.search-hl {
             </button>
             <input type="file" id="composerImgInput" accept="image/*" multiple hidden />
           </div>
+          <button type="button" class="composer-clear-btn" id="composerClearBtn" title="Clear">&times;</button>
         </div>
       </div>
     </div>
@@ -3174,6 +3194,7 @@ const composerInput = document.getElementById("composerInput");
 const composerThumbs = document.getElementById("composerThumbs");
 const composerImgBtn = document.getElementById("composerImgBtn");
 const composerImgInput = document.getElementById("composerImgInput");
+const composerClearBtn = document.getElementById("composerClearBtn");
 const snLightbox = document.getElementById("snLightbox");
 const snLightboxImg = document.getElementById("snLightboxImg");
 const snLightboxCounter = document.getElementById("snLightboxCounter");
@@ -4156,6 +4177,14 @@ composerInput.addEventListener("focus", () => {
 });
 searchInput.addEventListener("focus", () => {
   if (activeCardFinishEdit) activeCardFinishEdit();
+});
+composerClearBtn.addEventListener("mousedown", (e) => e.preventDefault());
+composerClearBtn.addEventListener("click", () => {
+  composerInput.innerHTML = "";
+  composerImages = [];
+  refreshComposerThumbs();
+  syncComposerLayout();
+  composerInput.focus();
 });
 composerInput.addEventListener("input", syncComposerLayout);
 composerInput.addEventListener("blur", (e) => {
