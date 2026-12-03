@@ -1374,6 +1374,7 @@ ShowStickyNote(noActivate := false) {
                 SN_WV.Focus()
         }
         SN_IsVisible := true
+        SaveStickyNoteWinState()
         if (SN_WebReady)
             PushStickyNoteState()
         if (SN_AutoHide)
@@ -1424,6 +1425,7 @@ ShowStickyNote(noActivate := false) {
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
     SN_IsVisible := true
+    SaveStickyNoteWinState()
     try {
         SN_WV := WebView2Host(SN_BodyHost, "", OnStickyNoteWebReady, bgArgb)
         SN_WV.OnMessage := OnStickyNoteWebMessage
@@ -1826,13 +1828,13 @@ CheckStickyNoteFocus() {
 HideStickyNote(*) {
     global SN_Gui, SN_WV, SN_IsVisible
     SetTimer(CheckStickyNoteFocus, 0)
+    SN_IsVisible := false
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
     if (IsObject(SN_WV))
         SN_WV.SetVisible(false)
     if (IsObject(SN_Gui))
         SN_Gui.Hide()
-    SN_IsVisible := false
 }
 
 SN_GetSharedCtxMenuCss() {

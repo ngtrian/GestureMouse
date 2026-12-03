@@ -127,6 +127,8 @@ InitQuickTextTransform() {
     }
     try SN_Pinned := RegRead(regKey, "SN_Pinned") ? true : false
     try SN_AutoHide := RegRead(regKey, "SN_AutoHide") ? true : false
+    snWasOpen := false
+    try snWasOpen := RegRead(regKey, "SN_WasOpen") ? true : false
     try {
         vAc := RegRead(regKey, "SN_AutoColor")
         if (vAc != "")
@@ -178,7 +180,7 @@ InitQuickTextTransform() {
     ApplyQuickTextHotkeys()
     OnExit(CleanupQuickTextTransform)
 
-    if (QuickTextEnabled && SN_Pinned)
+    if (QuickTextEnabled && snWasOpen)
         SetTimer(() => ShowStickyNote(true), -450)
 }
 
@@ -203,7 +205,7 @@ SaveQuickTextSettings() {
 }
 
 SaveStickyNoteWinState() {
-    global SN_Pinned, SN_AutoHide, SN_AutoColor, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
+    global SN_Pinned, SN_AutoHide, SN_AutoColor, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsVisible
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse"
     try RegWrite(SN_Pinned ? 1 : 0, "REG_DWORD", regKey, "SN_Pinned")
@@ -214,6 +216,7 @@ SaveStickyNoteWinState() {
     try RegWrite(SN_LastY, "REG_DWORD", regKey, "SN_Y")
     try RegWrite(SN_LastWidth, "REG_DWORD", regKey, "SN_W")
     try RegWrite(SN_LastExpandedH, "REG_DWORD", regKey, "SN_H")
+    try RegWrite(SN_IsVisible ? 1 : 0, "REG_DWORD", regKey, "SN_WasOpen")
 }
 
 SaveStickyNoteBackupPrefs() {
