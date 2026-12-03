@@ -1595,6 +1595,7 @@ OnStickyNoteWebMessage(jsonStr) {
 PushStickyNoteState() {
     global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_AutoColor, SN_Collapsed
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
+    global CurrentLang
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     SN_BackfillLastBackupMetadata()
@@ -1615,6 +1616,7 @@ PushStickyNoteState() {
     }
     cloudArrJson .= "]"
     payload := '{"type":"state"'
+        . ',"lang":"' . EscapeJsonStr(CurrentLang) . '"'
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"pinned":' . (SN_Pinned ? "true" : "false")
@@ -2287,6 +2289,28 @@ mark.search-hl {
 .card-more-btn:hover,
 .card-more-btn.open { background: var(--hover); color: var(--text); }
 .card-more-btn svg { width: 14px; height: 14px; }
+.card-time {
+  position: absolute;
+  top: 7px;
+  right: 29px;
+  font-size: 10.5px;
+  line-height: 18px;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+.note-card.pinned .card-time { right: 48px; }
+.note-card:not(.editing):hover .card-time { opacity: 0.88; }
+.note-card.has-images .card-time {
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.34);
+  color: #fff;
+  padding: 0 5px;
+  border-radius: 5px;
+  backdrop-filter: blur(4px);
+}
 
 .card-menu {
   position: absolute;
@@ -3597,6 +3621,33 @@ let labelDelete = "Delete";
 let labelPin = "Pin to top";
 let labelUnpin = "Unpin";
 let labelPopout = "Open in new window";
+let currentLang = "en";
+function getNoteUpdatedTs(note) {
+  if (!note) return 0;
+  if (note.updatedAt && Number(note.updatedAt) > 0) return Number(note.updatedAt);
+  const m = String(note.id || "").match(/^n(\d{10,})$/);
+  return m ? Number(m[1]) : 0;
+}
+function formatNoteTime(ts) {
+  if (!ts || ts <= 0) return "";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const isVi = (currentLang === "vi");
+  if (diffSec < 60) return isVi ? "Vừa xong" : "Just now";
+  if (diffSec < 3600) {
+    const mins = Math.floor(diffSec / 60);
+    return isVi ? (mins + "p trước") : (mins + "m ago");
+  }
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (sameDay) return hh + ":" + mm;
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  return dd + "/" + mo + " " + hh + ":" + mm;
+}
 let labelDeletedToast = "Moved to Trash";
 let labelUndo = "Undo";
 let labelEmptySearch = "No matching notes";
@@ -4126,8 +4177,9 @@ function submitComposer() {
   const val = htmlToPlainText(cleanHtml);
   if (!val && composerImages.length === 0) return;
   pushUndoSnapshot();
+  const now = Date.now();
   const nextColor = notes.length > 0 ? ((Number(notes[0].color || 0) + 1) % 4) : 0;
-  const noteObj = { id: "n" + Date.now(), text: val, color: nextColor };
+  const noteObj = { id: "n" + now, updatedAt: now, text: val, color: nextColor };
   if (hasRichFormatting(cleanHtml)) noteObj.html = cleanHtml;
   if (composerImages.length > 0) noteObj.images = [...composerImages];
   notes.unshift(noteObj);
@@ -4282,8 +4334,10 @@ function buildViewContent(note, viewEl, readOnly) {
         cb.addEventListener("change", () => {
           lines[lineIdx] = chkMatch[1] + "[" + (cb.checked ? "x" : " ") + "]" + chkMatch[3];
           note.text = lines.join("\n");
+          note.updatedAt = Date.now();
           txtSpan.classList.toggle("done", cb.checked);
           saveNow();
+          if (viewEl._onTimeUpdate) viewEl._onTimeUpdate();
         });
       }
       const txtSpan = document.createElement("span");
@@ -4328,6 +4382,7 @@ function createNoteCardElement(note, origIdx) {
       if (!Array.isArray(note.images)) return;
       note.images.splice(idx, 1);
       if (note.images.length === 0) delete note.images;
+      note.updatedAt = Date.now();
       syncCardImgClasses();
       refreshCardThumbs(true);
       scheduleSave();
@@ -4380,6 +4435,7 @@ function createNoteCardElement(note, origIdx) {
     if (card.querySelector(".note-editor")) return;
     if (activeCardFinishEdit) activeCardFinishEdit();
     const beforeSnap = snapshotState();
+    card.classList.add("editing");
     card.classList.remove("img-only");
     viewEl.style.display = "none";
     refreshCardThumbs(true);
@@ -4397,6 +4453,7 @@ function createNoteCardElement(note, origIdx) {
       if (fn) {
         if (!Array.isArray(note.images)) note.images = [];
         note.images.push(fn);
+        note.updatedAt = Date.now();
         refreshCardThumbs(true);
         scheduleSave();
         layoutCardMasonry();
@@ -4419,12 +4476,14 @@ function createNoteCardElement(note, origIdx) {
       note.text = htmlToPlainText(cleanHtml);
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
       else delete note.html;
+      note.updatedAt = Date.now();
       scheduleSave();
       layoutCardMasonry();
     });
     const finishEdit = () => {
       if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
       if (!editor.parentNode) return;
+      card.classList.remove("editing");
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
       note.text = htmlToPlainText(cleanHtml);
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
@@ -4438,7 +4497,9 @@ function createNoteCardElement(note, origIdx) {
         renderNotes();
         return;
       }
-      if (snapshotState() !== beforeSnap) {
+      const changed = snapshotState() !== beforeSnap;
+      if (changed) {
+        note.updatedAt = Date.now();
         pushUndoSnapshot(beforeSnap);
       }
       buildViewContent(note, viewEl, false);
@@ -4446,7 +4507,11 @@ function createNoteCardElement(note, origIdx) {
       syncNoteViewTruncation(viewEl);
       refreshCardThumbs(false);
       saveNow();
-      layoutCardMasonry();
+      if (changed) {
+        renderNotes();
+      } else {
+        layoutCardMasonry();
+      }
     };
     activeCardFinishEdit = finishEdit;
     editor.addEventListener("keydown", (e) => {
@@ -4557,8 +4622,18 @@ function createNoteCardElement(note, origIdx) {
     openMenuEl = menu;
   });
 
+  const timeEl = document.createElement("span");
+  timeEl.className = "card-time";
+  const refreshCardTime = () => {
+    timeEl.textContent = formatNoteTime(getNoteUpdatedTs(note));
+  };
+  refreshCardTime();
+  viewEl._onTimeUpdate = refreshCardTime;
+  card.addEventListener("mouseenter", refreshCardTime);
+
   card.appendChild(thumbsEl);
   card.appendChild(viewEl);
+  card.appendChild(timeEl);
   card.appendChild(moreBtn);
   return card;
 }
@@ -4715,7 +4790,11 @@ function renderNotes() {
   currentFiltered = notes
     .map((n, i) => ({ note: n, origIdx: i }))
     .filter(({ note }) => !searchQuery || (note.text || "").toLowerCase().includes(searchQuery))
-    .sort((a, b) => (b.note.pinned ? 1 : 0) - (a.note.pinned ? 1 : 0));
+    .sort((a, b) => {
+      const pinDiff = (b.note.pinned ? 1 : 0) - (a.note.pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
+      return getNoteUpdatedTs(b.note) - getNoteUpdatedTs(a.note);
+    });
 
   if (currentFiltered.length === 0 && searchQuery) {
     const empty = document.createElement("div");
@@ -4846,6 +4925,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     return;
   }
   if (msg.type !== "state") return;
+  currentLang = msg.lang || "en";
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   snTitle.textContent = msg.title || "Notes";
   appRoot.classList.toggle("collapsed", !!msg.collapsed);
@@ -5112,7 +5192,7 @@ OnPopoutWebMessage(noteId, jsonStr) {
             try info.gui.Opt(info.pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
             PushPopoutState(noteId)
         case "closeWindow":
-            CloseStickyNotePopout(noteId)
+            SetTimer(() => CloseStickyNotePopout(noteId), -1)
         case "openUrl":
             u := SN_ExtractRawJsonStr(jsonStr, "url")
             if (RegExMatch(u, "i)^https?://"))
@@ -5280,15 +5360,19 @@ html, body {
 [data-theme="dark"] .pop-app.c3 { background: rgba(192, 132, 252, 0.11); }
 .pop-app.no-color { background: var(--bg); }
 .pop-hdr {
-  height: 30px;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 6px 0 10px;
-  border-bottom: 1px solid var(--border);
-  cursor: move; user-select: none; flex-shrink: 0;
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 28px;
+  display: flex; align-items: center; justify-content: flex-end;
+  padding: 0 6px;
+  cursor: move; user-select: none; z-index: 10;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.15s ease;
 }
-.pop-title {
-  font-size: 11.5px; font-weight: 600; color: var(--muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.pop-app.focused .pop-hdr,
+.pop-app:focus-within .pop-hdr {
+  opacity: 1;
+  pointer-events: auto;
 }
 .pop-actions { display: flex; align-items: center; gap: 2px; }
 .pop-btn {
@@ -5303,7 +5387,7 @@ html, body {
 .pop-btn svg { width: 13px; height: 13px; }
 .pop-body {
   flex: 1; min-height: 0; overflow-y: auto;
-  padding: 10px 12px;
+  padding: 24px 12px 10px 12px;
   cursor: text;
 }
 .pop-body::-webkit-scrollbar { width: 4px; }
@@ -5338,7 +5422,6 @@ html, body {
 <body>
 <div class="pop-app" id="popApp">
   <div class="pop-hdr" id="popHdr">
-    <span class="pop-title" id="popTitle">Note</span>
     <div class="pop-actions">
       <button type="button" class="pop-btn" id="popPinBtn" title="Pin on top">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
@@ -5357,7 +5440,6 @@ html, body {
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const popApp = document.getElementById("popApp");
 const popHdr = document.getElementById("popHdr");
-const popTitle = document.getElementById("popTitle");
 const popPinBtn = document.getElementById("popPinBtn");
 const popCloseBtn = document.getElementById("popCloseBtn");
 const popBody = document.getElementById("popBody");
@@ -5368,6 +5450,11 @@ let curNoteId = "";
 let curNote = null;
 let saveTimer = 0;
 let isEditing = false;
+
+const syncPopFocus = () => popApp.classList.toggle("focused", document.hasFocus());
+window.addEventListener("focus", syncPopFocus);
+window.addEventListener("blur", syncPopFocus);
+syncPopFocus();
 
 popHdr.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button")) post({ action: "dragWindow" });
@@ -5486,6 +5573,7 @@ function renderPopout() {
           if (m2) {
             curLines[lineIdx] = m2[1] + "[" + (cb.checked ? "x" : " ") + "]" + m2[3];
             curNote.text = curLines.join("\n");
+            curNote.updatedAt = Date.now();
             delete curNote.html;
             sp.className = "pop-check-text" + (cb.checked ? " done" : "");
             savePopoutNow();
@@ -5523,6 +5611,7 @@ function enterPopoutEdit() {
     curNote.text = htmlToPlainText(cleanHtml);
     if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
     else delete curNote.html;
+    curNote.updatedAt = Date.now();
     schedulePopoutSave();
   });
   ed.addEventListener("keydown", (e) => {
@@ -5532,6 +5621,7 @@ function enterPopoutEdit() {
       curNote.text = htmlToPlainText(cleanHtml);
       if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
       else delete curNote.html;
+      curNote.updatedAt = Date.now();
       ed.remove();
       isEditing = false;
       popView.style.display = "";
@@ -5552,7 +5642,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   if (!msg || msg.type !== "popoutState") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   curNoteId = msg.noteId || "";
-  popTitle.textContent = msg.title || "Note";
   popPinBtn.title = msg.pinTip || "Pin on top";
   popPinBtn.classList.toggle("active", !!msg.pinned);
   popCloseBtn.title = msg.closeTip || "Close";
