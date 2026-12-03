@@ -1976,17 +1976,53 @@ function getCaretOffsets(containerEl) {
   if (!sel || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);
   if (!containerEl.contains(range.startContainer) || !containerEl.contains(range.endContainer)) return null;
-  try {
-    const preStart = document.createRange();
-    preStart.selectNodeContents(containerEl);
-    preStart.setEnd(range.startContainer, range.startOffset);
-    const preEnd = document.createRange();
-    preEnd.selectNodeContents(containerEl);
-    preEnd.setEnd(range.endContainer, range.endOffset);
-    return { start: preStart.toString().length, end: preEnd.toString().length };
-  } catch {
-    return null;
-  }
+  const measurePoint = (targetNode, targetOffset) => {
+    let total = 0;
+    let done = false;
+    const walk = (node) => {
+      if (done) return;
+      if (node === targetNode) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          total += targetOffset;
+          done = true;
+          return;
+        }
+        const kids = node.childNodes;
+        for (let i = 0; i < targetOffset && i < kids.length; i++) {
+          walk(kids[i]);
+          if (done) return;
+        }
+        done = true;
+        return;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        total += node.nodeValue ? node.nodeValue.length : 0;
+        return;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const tag = node.tagName;
+        if (tag === "BR") {
+          total += 1;
+          return;
+        }
+        const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
+        if (isBlock && node !== containerEl && node.previousSibling) {
+          total += 1;
+        }
+        const kids = node.childNodes;
+        for (let i = 0; i < kids.length; i++) {
+          walk(kids[i]);
+          if (done) return;
+        }
+      }
+    };
+    walk(containerEl);
+    return total;
+  };
+  return {
+    start: measurePoint(range.startContainer, range.startOffset),
+    end: measurePoint(range.endContainer, range.endOffset)
+  };
 }
 function restoreCaretOffsets(containerEl, offsets) {
   if (!containerEl || !offsets) return;
@@ -1994,30 +2030,48 @@ function restoreCaretOffsets(containerEl, offsets) {
   if (!sel) return;
   const targetStart = Math.max(0, Number(offsets.start) || 0);
   const targetEnd = Math.max(targetStart, Number(offsets.end) || targetStart);
-  const walker = document.createTreeWalker(containerEl, NodeFilter.SHOW_TEXT, null);
   let pos = 0;
-  let startNode = null, startOff = 0, endNode = null, endOff = 0;
-  let lastNode = null;
-  let node;
-  while ((node = walker.nextNode())) {
-    lastNode = node;
-    const len = node.nodeValue ? node.nodeValue.length : 0;
-    if (!startNode && pos + len >= targetStart) {
-      startNode = node;
-      startOff = targetStart - pos;
+  let startPt = null;
+  let endPt = null;
+  const resolvePoint = (node) => {
+    if (startPt && endPt) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const len = node.nodeValue ? node.nodeValue.length : 0;
+      if (!startPt && pos + len >= targetStart) startPt = { node, offset: targetStart - pos };
+      if (!endPt && pos + len >= targetEnd) endPt = { node, offset: targetEnd - pos };
+      pos += len;
+      return;
     }
-    if (!endNode && pos + len >= targetEnd) {
-      endNode = node;
-      endOff = targetEnd - pos;
-      break;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const tag = node.tagName;
+      if (tag === "BR") {
+        const parent = node.parentNode;
+        const idx = Array.prototype.indexOf.call(parent.childNodes, node);
+        if (!startPt && pos === targetStart) startPt = { node: parent, offset: idx };
+        if (!endPt && pos === targetEnd) endPt = { node: parent, offset: idx };
+        pos += 1;
+        if (!startPt && pos === targetStart) startPt = { node: parent, offset: idx + 1 };
+        if (!endPt && pos === targetEnd) endPt = { node: parent, offset: idx + 1 };
+        return;
+      }
+      const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
+      if (isBlock && node !== containerEl && node.previousSibling) {
+        if (!startPt && pos === targetStart) startPt = { node, offset: 0 };
+        if (!endPt && pos === targetEnd) endPt = { node, offset: 0 };
+        pos += 1;
+      }
+      const kids = node.childNodes;
+      for (let i = 0; i < kids.length; i++) {
+        resolvePoint(kids[i]);
+        if (startPt && endPt) return;
+      }
     }
-    pos += len;
-  }
+  };
+  resolvePoint(containerEl);
   const range = document.createRange();
-  if (startNode) {
-    range.setStart(startNode, startOff);
-    if (endNode) range.setEnd(endNode, endOff);
-    else if (lastNode) range.setEnd(lastNode, lastNode.nodeValue ? lastNode.nodeValue.length : 0);
+  if (startPt) {
+    range.setStart(startPt.node, startPt.offset);
+    if (endPt) range.setEnd(endPt.node, endPt.offset);
     else range.collapse(true);
   } else {
     range.selectNodeContents(containerEl);
@@ -2905,6 +2959,7 @@ mark.search-hl {
   font-size: 12px;
   line-height: 1.48;
   word-break: break-word;
+  white-space: pre-wrap;
 }
 .note-editor::-webkit-scrollbar { width: 4px; }
 .note-editor::-webkit-scrollbar-track { background: transparent; }
@@ -4174,9 +4229,13 @@ composerImgInput.addEventListener("change", async () => {
 });
 composerImgInput.addEventListener("cancel", finishImagePicker);
 window.addEventListener("blur", () => {
-  if (lastFocusedEditor && lastFocusedEditor.isConnected) {
-    const off = getCaretOffsets(lastFocusedEditor);
-    if (off) lastFocusedEditor._savedCaret = off;
+  const ae = document.activeElement;
+  if (ae && ae.isContentEditable && ae.isConnected) {
+    lastFocusedEditor = ae;
+    const off = getCaretOffsets(ae);
+    if (off) ae._savedCaret = off;
+  } else {
+    lastFocusedEditor = null;
   }
 });
 window.addEventListener("focus", () => {
@@ -4790,7 +4849,8 @@ function createNoteCardElement(note, origIdx) {
     applyInitialCaret();
     requestAnimationFrame(() => {
       if (!editor.isConnected) return;
-      if (document.activeElement !== editor) {
+      const selNow = window.getSelection();
+      if (document.activeElement !== editor || !selNow || selNow.rangeCount === 0 || !editor.contains(selNow.anchorNode)) {
         applyInitialCaret();
       }
     });
@@ -5294,6 +5354,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     return;
   }
   if (msg.type !== "state") return;
+  const prevTrash = trashMode;
+  const prevView = viewMode;
   currentLang = msg.lang || "en";
   applyFlagState(msg);
   if (msg.title !== undefined) {
@@ -5436,12 +5498,15 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   const incomingNotes = Array.isArray(incomingData.notes) ? incomingData.notes : [];
   const incomingTrash = Array.isArray(incomingData.trash) ? incomingData.trash : [];
   const incomingJson = JSON.stringify({ notes: incomingNotes, trash: incomingTrash });
-  if (incomingJson !== lastSerialized) {
+  const dataChanged = (incomingJson !== lastSerialized);
+  if (dataChanged) {
     lastSerialized = incomingJson;
     notes = incomingNotes;
     trash = incomingTrash;
   }
-  renderNotes();
+  if (dataChanged || trashMode !== prevTrash || viewMode !== prevView || !notesWrap.hasChildNodes()) {
+    renderNotes();
+  }
 });
 
 post({ action: "ready" });
