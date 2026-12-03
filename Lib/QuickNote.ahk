@@ -6631,7 +6631,7 @@ function enterPopoutEdit(pt, savedOffsets) {
     }
     e.preventDefault();
     const txt = e.clipboardData?.getData("text/plain") || "";
-    insertPlainTextAtCaret(editorEl, txt);
+    insertPlainTextAtCaret(ed, txt);
   });
 
   ed.addEventListener("input", () => {
