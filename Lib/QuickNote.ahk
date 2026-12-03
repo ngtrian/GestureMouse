@@ -5555,6 +5555,9 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     trash = incomingTrash;
   }
   if (dataChanged || trashMode !== prevTrash || viewMode !== prevView || !notesWrap.hasChildNodes()) {
+    if (!document.hasFocus() && activeCardFinishEdit) {
+      activeCardFinishEdit(true);
+    }
     if (trashMode === prevTrash && viewMode === prevView && (activeCardFinishEdit || openMenuEl || pointerDownInWindow)) {
       pendingRenderOnIdle = true;
     } else {
@@ -6340,6 +6343,7 @@ let saveTimer = 0;
 let isEditing = false;
 let activeEditorEl = null;
 let savedPopCaret = null;
+let savedPopScrollTop = 0;
 let wasEditingBeforeBlur = false;
 let popPointerDown = false;
 let popPointerTimer = 0;
@@ -6479,6 +6483,7 @@ window.addEventListener("resize", () => {
 
 function renderPopout() {
   if (!curNote) return;
+  const prevScroll = popBody.scrollTop;
   renderPopThumbs();
   if (isEditing) return;
   popView.innerHTML = "";
@@ -6550,10 +6555,13 @@ function renderPopout() {
       popView.appendChild(div);
     }
   });
+  if (prevScroll > 0) popBody.scrollTop = prevScroll;
 }
 
 function finishPopoutEdit() {
   if (!isEditing || !activeEditorEl) return;
+  const prevScroll = popBody.scrollTop;
+  savedPopScrollTop = prevScroll;
   const ed = activeEditorEl;
   const cleanHtml = sanitizeRichHtml(ed.innerHTML);
   let changed = !!saveTimer;
@@ -6570,11 +6578,13 @@ function finishPopoutEdit() {
   isEditing = false;
   popView.style.display = "";
   renderPopout();
+  if (prevScroll > 0) popBody.scrollTop = prevScroll;
   if (changed) savePopoutNow();
 }
 
 function enterPopoutEdit(pt, savedOffsets) {
   if (isEditing || !curNote) return;
+  const prevScroll = popBody.scrollTop || savedPopScrollTop || 0;
   isEditing = true;
   wasEditingBeforeBlur = false;
   popEditSnap = (curNote.text || "") + "\0" + (curNote.html || "") + "\0" + JSON.stringify(curNote.images || []);
@@ -6589,7 +6599,8 @@ function enterPopoutEdit(pt, savedOffsets) {
     : plainTextToEditHtml(curNote.text || "");
   popBody.appendChild(ed);
   activeEditorEl = ed;
-  ed.focus();
+  if (prevScroll > 0) popBody.scrollTop = prevScroll;
+  ed.focus({ preventScroll: true });
   if (savedOffsets) {
     restoreCaretOffsets(ed, savedOffsets);
   } else if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
@@ -6816,6 +6827,9 @@ document.addEventListener("contextmenu", (e) => {
   }
 });
 
+popBody.addEventListener("scroll", () => {
+  savedPopScrollTop = popBody.scrollTop;
+});
 popBody.addEventListener("click", (e) => {
   if (e.target.closest(".pop-check") || e.target.closest(".pop-link")) return;
   if ((window.getSelection()?.toString() || "").length > 0) return;
