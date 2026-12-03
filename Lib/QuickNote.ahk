@@ -4034,11 +4034,19 @@ let lastFocusedEditor = null;
 let pointerDownInWindow = false;
 let pointerDownOnCard = false;
 let pointerDownTimer = 0;
+let pendingRenderOnIdle = false;
 document.addEventListener("mousedown", (e) => {
   pointerDownInWindow = true;
   pointerDownOnCard = !!e.target.closest(".note-card");
   clearTimeout(pointerDownTimer);
-  pointerDownTimer = setTimeout(() => { pointerDownInWindow = false; pointerDownOnCard = false; }, 250);
+  pointerDownTimer = setTimeout(() => {
+    pointerDownInWindow = false;
+    pointerDownOnCard = false;
+    if (pendingRenderOnIdle && !activeCardFinishEdit && !openMenuEl) {
+      pendingRenderOnIdle = false;
+      renderNotes();
+    }
+  }, 250);
 }, true);
 let openMenuEl = null;
 let saveTimer = null;
@@ -4352,6 +4360,10 @@ function closeCardMenu() {
     openMenuEl = null;
   }
   notesWrap.querySelectorAll(".card-more-btn.open").forEach(b => b.classList.remove("open"));
+  if (pendingRenderOnIdle && !activeCardFinishEdit && !pointerDownInWindow) {
+    pendingRenderOnIdle = false;
+    renderNotes();
+  }
 }
 
 document.addEventListener("mousedown", (e) => {
@@ -4801,7 +4813,12 @@ function createNoteCardElement(note, origIdx) {
 
   const enterEdit = (pt) => {
     if (card.querySelector(".note-editor")) return;
+    const beforeTop = card.getBoundingClientRect().top;
     if (activeCardFinishEdit) activeCardFinishEdit(true);
+    const afterTop = card.getBoundingClientRect().top;
+    const adjPt = (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y))
+      ? { x: pt.x, y: pt.y + (afterTop - beforeTop) }
+      : pt;
     const beforeSnap = snapshotState();
     card.classList.add("editing");
     card.classList.remove("img-only");
@@ -4831,8 +4848,8 @@ function createNoteCardElement(note, origIdx) {
     const applyInitialCaret = () => {
       if (!editor.isConnected) return;
       editor.focus({ preventScroll: true });
-      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
-        placeCaretAtPoint(editor, pt.x, pt.y);
+      if (adjPt && Number.isFinite(adjPt.x) && Number.isFinite(adjPt.y)) {
+        placeCaretAtPoint(editor, adjPt.x, adjPt.y);
       } else {
         const sel = window.getSelection();
         if (sel) {
@@ -4893,7 +4910,8 @@ function createNoteCardElement(note, origIdx) {
       syncNoteViewTruncation(viewEl);
       syncCardImgClasses();
       saveNow();
-      if (changed && !skipRender) {
+      if ((changed || pendingRenderOnIdle) && !skipRender) {
+        pendingRenderOnIdle = false;
         renderNotes();
       } else {
         layoutCardMasonry();
@@ -5505,7 +5523,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     trash = incomingTrash;
   }
   if (dataChanged || trashMode !== prevTrash || viewMode !== prevView || !notesWrap.hasChildNodes()) {
-    renderNotes();
+    if (trashMode === prevTrash && viewMode === prevView && (activeCardFinishEdit || openMenuEl || pointerDownInWindow)) {
+      pendingRenderOnIdle = true;
+    } else {
+      pendingRenderOnIdle = false;
+      renderNotes();
+    }
   }
 });
 
@@ -6286,6 +6309,7 @@ let isEditing = false;
 let activeEditorEl = null;
 let savedPopCaret = null;
 let wasEditingBeforeBlur = false;
+let popEditSnap = "";
 let pendingCtxPoint = null;
 let lastPopCols = 0;
 let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", insertImg: "Insert image...", selectAll: "Select all" };
@@ -6492,24 +6516,28 @@ function finishPopoutEdit() {
   if (!isEditing || !activeEditorEl) return;
   const ed = activeEditorEl;
   const cleanHtml = sanitizeRichHtml(ed.innerHTML);
+  let changed = !!saveTimer;
   if (curNote) {
     curNote.text = htmlToPlainText(cleanHtml);
     if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
     else delete curNote.html;
-    curNote.updatedAt = Date.now();
+    const nextSnap = (curNote.text || "") + "\0" + (curNote.html || "") + "\0" + JSON.stringify(curNote.images || []);
+    if (nextSnap !== popEditSnap) changed = true;
+    if (changed) curNote.updatedAt = Date.now();
   }
   ed.remove();
   activeEditorEl = null;
   isEditing = false;
   popView.style.display = "";
   renderPopout();
-  savePopoutNow();
+  if (changed) savePopoutNow();
 }
 
 function enterPopoutEdit(pt, savedOffsets) {
   if (isEditing || !curNote) return;
   isEditing = true;
   wasEditingBeforeBlur = false;
+  popEditSnap = (curNote.text || "") + "\0" + (curNote.html || "") + "\0" + JSON.stringify(curNote.images || []);
   popView.style.display = "none";
   renderPopThumbs();
   const ed = document.createElement("div");
