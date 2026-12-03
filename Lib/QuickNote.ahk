@@ -5476,7 +5476,7 @@ html, body {
   flex: 1; min-height: 0; overflow-y: auto;
   margin: 26px 5px 4px 0;
   padding: 2px 7px 10px 12px;
-  cursor: text;
+  cursor: default;
 }
 .pop-body::-webkit-scrollbar { width: 7px; }
 .pop-body::-webkit-scrollbar-track { background: transparent; }
@@ -5488,6 +5488,8 @@ html, body {
 }
 .pop-view {
   font-size: 12.5px; line-height: 1.5; word-break: break-word; white-space: pre-wrap;
+  min-height: 100%;
+  cursor: text;
 }
 .pop-line { min-height: 18px; }
 .pop-check-row { display: flex; align-items: flex-start; gap: 6px; }
@@ -5500,6 +5502,7 @@ html, body {
   background: transparent; color: var(--text);
   font-family: inherit; font-size: 12.5px; line-height: 1.5;
   word-break: break-word;
+  cursor: text;
 }
 .pop-thumbs {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
