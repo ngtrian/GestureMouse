@@ -3391,6 +3391,7 @@ mark.search-hl {
   color: #fff;
   border-radius: 50%;
 }
+.note-card:not(.editing) .thumb-del { display: none; }
 .composer-tools {
   display: flex;
   align-items: center;
@@ -3975,6 +3976,15 @@ let pendingCtxCard = null;
 let pendingCtxSel = "";
 let pendingCtxPoint = null;
 let lastFocusedEditor = null;
+let pointerDownInWindow = false;
+let pointerDownOnCard = false;
+let pointerDownTimer = 0;
+document.addEventListener("mousedown", (e) => {
+  pointerDownInWindow = true;
+  pointerDownOnCard = !!e.target.closest(".note-card");
+  clearTimeout(pointerDownTimer);
+  pointerDownTimer = setTimeout(() => { pointerDownInWindow = false; pointerDownOnCard = false; }, 250);
+}, true);
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
@@ -4176,11 +4186,11 @@ window.addEventListener("focus", () => {
     }, 250);
     return;
   }
-  if (lastFocusedEditor && lastFocusedEditor.isConnected && lastFocusedEditor._savedCaret) {
+  if (!pointerDownInWindow && lastFocusedEditor && lastFocusedEditor.isConnected && lastFocusedEditor._savedCaret) {
     const ed = lastFocusedEditor;
     const saved = ed._savedCaret;
     setTimeout(() => {
-      if (!ed.isConnected) return;
+      if (pointerDownInWindow || !ed.isConnected) return;
       ed.focus({ preventScroll: true });
       restoreCaretOffsets(ed, saved);
     }, 0);
@@ -4453,7 +4463,7 @@ composerInput.addEventListener("blur", (e) => {
   const nextTarget = e.relatedTarget;
   if (nextTarget && composerBox.contains(nextTarget)) return;
   setTimeout(() => {
-    if (!document.hasFocus() || snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
+    if (!document.hasFocus() || pointerDownOnCard || snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
     const ae = document.activeElement;
     if (ae && composerBox.contains(ae)) return;
     submitComposer();
@@ -4689,7 +4699,7 @@ function createNoteCardElement(note, origIdx) {
     });
     syncCardImgClasses();
   };
-  refreshCardThumbs(false);
+  refreshCardThumbs(!trashMode);
 
   if (trashMode) {
     card.classList.add("is-trash");
@@ -4732,12 +4742,11 @@ function createNoteCardElement(note, origIdx) {
 
   const enterEdit = (pt) => {
     if (card.querySelector(".note-editor")) return;
-    if (activeCardFinishEdit) activeCardFinishEdit();
+    if (activeCardFinishEdit) activeCardFinishEdit(true);
     const beforeSnap = snapshotState();
     card.classList.add("editing");
     card.classList.remove("img-only");
     viewEl.style.display = "none";
-    refreshCardThumbs(true);
     const editor = document.createElement("div");
     editor.className = "note-editor";
     editor.contentEditable = "true";
@@ -4760,7 +4769,7 @@ function createNoteCardElement(note, origIdx) {
     };
     editor._onImageAdd = onCardImageAdd;
     setupRichEditor(editor, null, onCardImageAdd);
-    editor.focus();
+    editor.focus({ preventScroll: true });
     if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
       placeCaretAtPoint(editor, pt.x, pt.y);
     } else {
@@ -4785,7 +4794,7 @@ function createNoteCardElement(note, origIdx) {
       scheduleSave();
       layoutCardMasonry();
     });
-    const finishEdit = () => {
+    const finishEdit = (skipRender) => {
       if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
       if (lastFocusedEditor === editor) lastFocusedEditor = null;
       if (!editor.parentNode) return;
@@ -4800,7 +4809,8 @@ function createNoteCardElement(note, origIdx) {
         const curIdx = notes.indexOf(note);
         if (curIdx !== -1) notes.splice(curIdx, 1);
         saveNow();
-        renderNotes();
+        if (!skipRender) renderNotes();
+        else card.remove();
         return;
       }
       const changed = snapshotState() !== beforeSnap;
@@ -4811,9 +4821,9 @@ function createNoteCardElement(note, origIdx) {
       buildViewContent(note, viewEl, false);
       viewEl.style.display = "";
       syncNoteViewTruncation(viewEl);
-      refreshCardThumbs(false);
+      syncCardImgClasses();
       saveNow();
-      if (changed) {
+      if (changed && !skipRender) {
         renderNotes();
       } else {
         layoutCardMasonry();
