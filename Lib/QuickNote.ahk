@@ -2135,6 +2135,231 @@ function buildKeepThumbsDom(container, images, editable, onRemove, maxPerRow, on
 )'
 }
 
+SN_GetSharedLightboxCss() {
+    return '
+(
+.sn-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0,0,0,0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.sn-lightbox.open { display: flex; }
+.sn-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+  object-fit: contain;
+}
+.sn-lightbox-actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sn-lightbox-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.sn-lightbox-btn:hover { background: rgba(255,255,255,0.28); }
+.sn-lightbox-btn svg { width: 14px; height: 14px; }
+.sn-lightbox-btn.copied {
+  background: rgba(34, 197, 94, 0.85);
+  color: #fff;
+}
+.sn-lightbox-counter {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  user-select: none;
+  display: none;
+}
+.sn-lightbox.has-multi .sn-lightbox-counter { display: block; }
+.sn-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+.sn-lightbox.has-multi .sn-lightbox-nav { display: flex; }
+.sn-lightbox-nav:hover { background: rgba(255,255,255,0.3); }
+.sn-lightbox-nav.prev { left: 10px; }
+.sn-lightbox-nav.next { right: 10px; }
+.sn-lightbox-nav svg { width: 16px; height: 16px; }
+)'
+}
+
+SN_GetSharedLightboxHtml() {
+    return '
+(
+<div class="sn-lightbox" id="snLightbox">
+  <div class="sn-lightbox-counter" id="snLightboxCounter"></div>
+  <div class="sn-lightbox-actions">
+    <button type="button" class="sn-lightbox-btn" id="snLightboxCopyBtn" title="Copy image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+    <button type="button" class="sn-lightbox-btn" id="snLightboxClose">&times;</button>
+  </div>
+  <button type="button" class="sn-lightbox-nav prev" id="snLightboxPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+  <img id="snLightboxImg" alt="" />
+  <button type="button" class="sn-lightbox-nav next" id="snLightboxNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+</div>
+)'
+}
+
+SN_GetSharedLightboxJs() {
+    return '
+(
+const snLightbox = document.getElementById("snLightbox");
+const snLightboxImg = document.getElementById("snLightboxImg");
+const snLightboxCounter = document.getElementById("snLightboxCounter");
+const snLightboxPrev = document.getElementById("snLightboxPrev");
+const snLightboxNext = document.getElementById("snLightboxNext");
+const snLightboxCopyBtn = document.getElementById("snLightboxCopyBtn");
+const snLightboxClose = document.getElementById("snLightboxClose");
+let lightboxCopyTimer = 0;
+let lightboxImages = [];
+let lightboxIndex = 0;
+const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const CHECK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+function copyImageElementToClipboard(imgEl) {
+  if (!imgEl || !imgEl.naturalWidth) return false;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = imgEl.naturalWidth;
+    canvas.height = imgEl.naturalHeight;
+    canvas.getContext("2d").drawImage(imgEl, 0, 0);
+    const dataUrl = canvas.toDataURL("image/png");
+    post({ action: "copyImage", dataUrl });
+    return true;
+  } catch {
+    const fn = imgEl.dataset?.fn || "";
+    if (fn) {
+      post({ action: "readImageForCopy", fileName: fn });
+      return true;
+    }
+    return false;
+  }
+}
+function flashLightboxCopyOk() {
+  snLightboxCopyBtn.classList.add("copied");
+  snLightboxCopyBtn.innerHTML = CHECK_ICON_SVG;
+  clearTimeout(lightboxCopyTimer);
+  lightboxCopyTimer = setTimeout(() => {
+    snLightboxCopyBtn.classList.remove("copied");
+    snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  }, 1200);
+}
+function copyLightboxImage() {
+  copyImageElementToClipboard(snLightboxImg);
+}
+function renderLightboxImage() {
+  if (!lightboxImages.length) return;
+  const fn = lightboxImages[lightboxIndex] || "";
+  const src = getNoteImgSrc(fn);
+  if (!src) return;
+  clearTimeout(lightboxCopyTimer);
+  snLightboxCopyBtn.classList.remove("copied");
+  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  snLightboxImg.dataset.fn = fn;
+  snLightboxImg.src = src;
+  const multi = lightboxImages.length > 1;
+  snLightbox.classList.toggle("has-multi", multi);
+  snLightboxCounter.textContent = multi ? ((lightboxIndex + 1) + " / " + lightboxImages.length) : "";
+}
+function openLightbox(imagesOrSrc, indexOrFn) {
+  if (Array.isArray(imagesOrSrc)) {
+    lightboxImages = imagesOrSrc.slice();
+    const len = lightboxImages.length;
+    if (!len) return;
+    lightboxIndex = Math.max(0, Math.min(len - 1, Number(indexOrFn) || 0));
+    renderLightboxImage();
+    snLightbox.classList.add("open");
+    return;
+  }
+  if (!imagesOrSrc) return;
+  lightboxImages = [];
+  lightboxIndex = 0;
+  snLightbox.classList.remove("has-multi");
+  snLightboxCounter.textContent = "";
+  snLightboxCopyBtn.classList.remove("copied");
+  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
+  snLightboxImg.dataset.fn = indexOrFn || "";
+  snLightboxImg.src = imagesOrSrc;
+  snLightbox.classList.add("open");
+}
+function stepLightbox(delta) {
+  const len = lightboxImages.length;
+  if (len <= 1) return;
+  lightboxIndex = (lightboxIndex + delta + len) % len;
+  renderLightboxImage();
+}
+function closeLightbox() {
+  snLightbox.classList.remove("open", "has-multi");
+  snLightboxImg.src = "";
+  lightboxImages = [];
+  lightboxIndex = 0;
+  snLightboxCounter.textContent = "";
+}
+snLightboxPrev.addEventListener("click", (e) => {
+  e.stopPropagation();
+  stepLightbox(-1);
+});
+snLightboxNext.addEventListener("click", (e) => {
+  e.stopPropagation();
+  stepLightbox(1);
+});
+snLightboxCopyBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  copyLightboxImage();
+});
+snLightboxClose.addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeLightbox();
+});
+snLightbox.addEventListener("click", (e) => {
+  if (e.target === snLightbox) closeLightbox();
+});
+)'
+}
+
 GetStickyNoteHtml() {
     return '
 (
@@ -3111,93 +3336,8 @@ mark.search-hl {
   color: var(--text);
 }
 .composer-img-btn svg { width: 14px; height: 14px; }
-.sn-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  background: rgba(0,0,0,0.82);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-}
-.sn-lightbox.open { display: flex; }
-.sn-lightbox img {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 8px;
-  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
-  object-fit: contain;
-}
-.sn-lightbox-actions {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sn-lightbox-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(255,255,255,0.16);
-  color: #fff;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.sn-lightbox-btn:hover { background: rgba(255,255,255,0.28); }
-.sn-lightbox-btn svg { width: 14px; height: 14px; }
-.sn-lightbox-btn.copied {
-  background: rgba(34, 197, 94, 0.85);
-  color: #fff;
-}
-.sn-lightbox-counter {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 2;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-  user-select: none;
-  display: none;
-}
-.sn-lightbox.has-multi .sn-lightbox-counter { display: block; }
-.sn-lightbox-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 2;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(255,255,255,0.16);
-  color: #fff;
-  cursor: pointer;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  transition: background 0.14s ease, transform 0.14s ease;
-}
-.sn-lightbox.has-multi .sn-lightbox-nav { display: flex; }
-.sn-lightbox-nav:hover { background: rgba(255,255,255,0.3); }
-.sn-lightbox-nav.prev { left: 10px; }
-.sn-lightbox-nav.next { right: 10px; }
-.sn-lightbox-nav svg { width: 16px; height: 16px; }
+)' . SN_GetSharedLightboxCss() . '
+(
 </style>
 </head>
 <body>
@@ -3382,16 +3522,8 @@ mark.search-hl {
       <div class="sn-ctx-sep"></div>
       <button type="button" class="sn-ctx-item" id="ctxSelAllBtn"><span id="ctxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
     </div>
-    <div class="sn-lightbox" id="snLightbox">
-      <div class="sn-lightbox-counter" id="snLightboxCounter"></div>
-      <div class="sn-lightbox-actions">
-        <button type="button" class="sn-lightbox-btn" id="snLightboxCopyBtn" title="Copy image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-        <button type="button" class="sn-lightbox-btn" id="snLightboxClose">&times;</button>
-      </div>
-      <button type="button" class="sn-lightbox-nav prev" id="snLightboxPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-      <img id="snLightboxImg" alt="" />
-      <button type="button" class="sn-lightbox-nav next" id="snLightboxNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
-    </div>
+)' . SN_GetSharedLightboxHtml() . '
+(
   </div>
 </div>
 <script>
@@ -3474,15 +3606,8 @@ const composerThumbs = document.getElementById("composerThumbs");
 const composerImgBtn = document.getElementById("composerImgBtn");
 const composerImgInput = document.getElementById("composerImgInput");
 const composerClearBtn = document.getElementById("composerClearBtn");
-const snLightbox = document.getElementById("snLightbox");
-const snLightboxImg = document.getElementById("snLightboxImg");
-const snLightboxCounter = document.getElementById("snLightboxCounter");
-const snLightboxPrev = document.getElementById("snLightboxPrev");
-const snLightboxNext = document.getElementById("snLightboxNext");
-const snLightboxCopyBtn = document.getElementById("snLightboxCopyBtn");
-const snLightboxClose = document.getElementById("snLightboxClose");
 
-)' . SN_GetSharedImageJs() . '
+)' . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . '
 (
 let composerImages = [];
 let pickingImageForEdit = false;
@@ -3490,109 +3615,6 @@ let activeCardFinishEdit = null;
 let activeImageAddCb = null;
 let activeImageEditor = null;
 let pendingCtxImg = null;
-let lightboxCopyTimer = 0;
-let lightboxImages = [];
-let lightboxIndex = 0;
-const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-const CHECK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-function copyImageElementToClipboard(imgEl) {
-  if (!imgEl || !imgEl.naturalWidth) return false;
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = imgEl.naturalWidth;
-    canvas.height = imgEl.naturalHeight;
-    canvas.getContext("2d").drawImage(imgEl, 0, 0);
-    const dataUrl = canvas.toDataURL("image/png");
-    post({ action: "copyImage", dataUrl });
-    return true;
-  } catch {
-    const fn = imgEl.dataset?.fn || "";
-    if (fn) {
-      post({ action: "readImageForCopy", fileName: fn });
-      return true;
-    }
-    return false;
-  }
-}
-function flashLightboxCopyOk() {
-  snLightboxCopyBtn.classList.add("copied");
-  snLightboxCopyBtn.innerHTML = CHECK_ICON_SVG;
-  clearTimeout(lightboxCopyTimer);
-  lightboxCopyTimer = setTimeout(() => {
-    snLightboxCopyBtn.classList.remove("copied");
-    snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
-  }, 1200);
-}
-function copyLightboxImage() {
-  copyImageElementToClipboard(snLightboxImg);
-}
-function renderLightboxImage() {
-  if (!lightboxImages.length) return;
-  const fn = lightboxImages[lightboxIndex] || "";
-  const src = getNoteImgSrc(fn);
-  if (!src) return;
-  clearTimeout(lightboxCopyTimer);
-  snLightboxCopyBtn.classList.remove("copied");
-  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
-  snLightboxImg.dataset.fn = fn;
-  snLightboxImg.src = src;
-  const multi = lightboxImages.length > 1;
-  snLightbox.classList.toggle("has-multi", multi);
-  snLightboxCounter.textContent = multi ? ((lightboxIndex + 1) + " / " + lightboxImages.length) : "";
-}
-function openLightbox(imagesOrSrc, indexOrFn) {
-  if (Array.isArray(imagesOrSrc)) {
-    lightboxImages = imagesOrSrc.slice();
-    const len = lightboxImages.length;
-    if (!len) return;
-    lightboxIndex = Math.max(0, Math.min(len - 1, Number(indexOrFn) || 0));
-    renderLightboxImage();
-    snLightbox.classList.add("open");
-    return;
-  }
-  if (!imagesOrSrc) return;
-  lightboxImages = [];
-  lightboxIndex = 0;
-  snLightbox.classList.remove("has-multi");
-  snLightboxCounter.textContent = "";
-  snLightboxCopyBtn.classList.remove("copied");
-  snLightboxCopyBtn.innerHTML = COPY_ICON_SVG;
-  snLightboxImg.dataset.fn = indexOrFn || "";
-  snLightboxImg.src = imagesOrSrc;
-  snLightbox.classList.add("open");
-}
-function stepLightbox(delta) {
-  const len = lightboxImages.length;
-  if (len <= 1) return;
-  lightboxIndex = (lightboxIndex + delta + len) % len;
-  renderLightboxImage();
-}
-function closeLightbox() {
-  snLightbox.classList.remove("open", "has-multi");
-  snLightboxImg.src = "";
-  lightboxImages = [];
-  lightboxIndex = 0;
-  snLightboxCounter.textContent = "";
-}
-snLightboxPrev.addEventListener("click", (e) => {
-  e.stopPropagation();
-  stepLightbox(-1);
-});
-snLightboxNext.addEventListener("click", (e) => {
-  e.stopPropagation();
-  stepLightbox(1);
-});
-snLightboxCopyBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  copyLightboxImage();
-});
-snLightboxClose.addEventListener("click", (e) => {
-  e.stopPropagation();
-  closeLightbox();
-});
-snLightbox.addEventListener("click", (e) => {
-  if (e.target === snLightbox) closeLightbox();
-});
 
 function getEffectiveMaxCols() {
   if (!trashMode && viewMode === "card") return 3;
@@ -5427,6 +5449,16 @@ OnPopoutWebMessage(noteId, jsonStr) {
             du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
             if (fn != "" && du != "" && SN_SaveImageFromDataUrl(fn, du) && IsObject(info.wv))
                 try info.wv.PostWebMessageAsJson('{"type":"saveImageDone","fileName":"' . EscapeJsonStr(fn) . '"}')
+        case "copyImage":
+            du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
+            ok := (du != "") ? SN_CopyImageFromDataUrl(du) : false
+            if (IsObject(info.wv))
+                try info.wv.PostWebMessageAsJson('{"type":"copyImageDone","ok":' . (ok ? "true" : "false") . '}')
+        case "readImageForCopy":
+            fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
+            du := (fn != "") ? SN_ReadImageAsDataUrl(fn) : ""
+            if (du != "" && IsObject(info.wv))
+                try info.wv.PostWebMessageAsJson('{"type":"copyImageData","dataUrl":"' . du . '"}')
         case "deletePopoutNote":
             if (!info.isDraft) {
                 curData := LoadStickyNoteDataJson()
@@ -5498,6 +5530,8 @@ PushPopoutState(noteId) {
         . ',"nextColor":' . nextColor
         . ',"title":"' . EscapeJsonStr(L("SN_PopoutTitle")) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
+        . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
+        . ',"copyImgTip":"' . EscapeJsonStr(L("SN_CtxCopyImg")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PopoutPinTip")) . '"'
         . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
         . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
@@ -5823,6 +5857,8 @@ html, body {
   padding: 4px 8px;
 }
 .sn-ctx-k { font-size: 10px; }
+)' . SN_GetSharedLightboxCss() . '
+(
 </style>
 </head>
 <body>
@@ -5852,15 +5888,17 @@ html, body {
       <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
       <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
       <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
+      <button type="button" class="fmt-btn" id="popCtxFmtImgBtn" title="Add image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
     </div>
     <div class="sn-ctx-sep" id="popCtxFmtSep"></div>
     <button type="button" class="sn-ctx-item" id="popCtxCutBtn"><span id="popCtxCutLbl">Cut</span><span class="sn-ctx-k">Ctrl+X</span></button>
     <button type="button" class="sn-ctx-item" id="popCtxCopyBtn"><span id="popCtxCopyLbl">Copy</span><span class="sn-ctx-k">Ctrl+C</span></button>
     <button type="button" class="sn-ctx-item" id="popCtxPasteBtn"><span id="popCtxPasteLbl">Paste</span><span class="sn-ctx-k">Ctrl+V</span></button>
-    <button type="button" class="sn-ctx-item" id="popCtxImgBtn"><span id="popCtxImgLbl">Insert image...</span></button>
     <div class="sn-ctx-sep"></div>
     <button type="button" class="sn-ctx-item" id="popCtxSelAllBtn"><span id="popCtxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
   </div>
+)' . SN_GetSharedLightboxHtml() . '
+(
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
@@ -5878,12 +5916,11 @@ const popCtxFmtSep = document.getElementById("popCtxFmtSep");
 const popCtxCutBtn = document.getElementById("popCtxCutBtn");
 const popCtxCopyBtn = document.getElementById("popCtxCopyBtn");
 const popCtxPasteBtn = document.getElementById("popCtxPasteBtn");
-const popCtxImgBtn = document.getElementById("popCtxImgBtn");
+const popCtxFmtImgBtn = document.getElementById("popCtxFmtImgBtn");
 const popCtxSelAllBtn = document.getElementById("popCtxSelAllBtn");
 const popCtxCutLbl = document.getElementById("popCtxCutLbl");
 const popCtxCopyLbl = document.getElementById("popCtxCopyLbl");
 const popCtxPasteLbl = document.getElementById("popCtxPasteLbl");
-const popCtxImgLbl = document.getElementById("popCtxImgLbl");
 const popCtxSelAllLbl = document.getElementById("popCtxSelAllLbl");
 const popImgInput = document.getElementById("popImgInput");
 
@@ -5915,7 +5952,7 @@ window.addEventListener("beforeunload", () => {
   if (saveTimer || isEditing) savePopoutNow();
 });
 
-)' . SN_GetSharedRichTextJs() . SN_GetSharedImageJs() . '
+)' . SN_GetSharedRichTextJs() . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . '
 (
 function appendTextWithLinks(container, text) {
   const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
@@ -5971,7 +6008,7 @@ function renderPopThumbs() {
     curNote.updatedAt = Date.now();
     renderPopThumbs();
     schedulePopoutSave();
-  }, cols, null, null);
+  }, cols, openLightbox, null);
 }
 async function addPopImageFile(file) {
   if (!curNote) return;
@@ -6178,14 +6215,12 @@ function openPopCtxMenu(x, y, hasSel, hasVal) {
   popCtxFmtSep.style.display = editingNow ? "" : "none";
   popCtxCutBtn.style.display = editingNow ? "" : "none";
   popCtxPasteBtn.style.display = editingNow ? "" : "none";
-  popCtxImgBtn.style.display = editingNow ? "" : "none";
   popCtxSelAllBtn.style.display = editingNow ? "" : "none";
   if (popCtxSelAllBtn.previousElementSibling) popCtxSelAllBtn.previousElementSibling.style.display = editingNow ? "" : "none";
 
   popCtxCutLbl.textContent = ctxLabels.cut || "Cut";
   popCtxCopyLbl.textContent = ctxLabels.copy || "Copy";
   popCtxPasteLbl.textContent = ctxLabels.paste || "Paste";
-  popCtxImgLbl.textContent = ctxLabels.insertImg || "Insert image...";
   popCtxSelAllLbl.textContent = ctxLabels.selectAll || "Select all";
   popCtxCutBtn.disabled = !hasSel;
   popCtxCopyBtn.disabled = (!hasSel && !hasVal);
@@ -6228,7 +6263,8 @@ popCtxPasteBtn.addEventListener("click", () => {
   closePopCtxMenu();
   post({ action: "requestPaste" });
 });
-popCtxImgBtn.addEventListener("click", () => {
+popCtxFmtImgBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
   closePopCtxMenu();
   if (!isEditing) enterPopoutEdit();
   pickingImageForEdit = true;
@@ -6283,10 +6319,40 @@ popBody.addEventListener("click", (e) => {
   enterPopoutEdit();
 });
 
+document.addEventListener("keydown", (e) => {
+  if (!snLightbox.classList.contains("open")) return;
+  if (e.key === "Escape") {
+    e.preventDefault(); e.stopPropagation();
+    closeLightbox();
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault(); stepLightbox(-1);
+  } else if (e.key === "ArrowRight") {
+    e.preventDefault(); stepLightbox(1);
+  }
+});
+
 window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
   if (!msg) return;
+  if (msg.type === "copyImageDone") {
+    if (msg.ok && snLightbox.classList.contains("open")) flashLightboxCopyOk();
+    return;
+  }
+  if (msg.type === "copyImageData" && msg.dataUrl) {
+    const tmpImg = new Image();
+    tmpImg.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = tmpImg.naturalWidth;
+        canvas.height = tmpImg.naturalHeight;
+        canvas.getContext("2d").drawImage(tmpImg, 0, 0);
+        post({ action: "copyImage", dataUrl: canvas.toDataURL("image/png") });
+      } catch {}
+    };
+    tmpImg.src = msg.dataUrl;
+    return;
+  }
   if (msg.type === "saveImageDone") {
     if (msg.fileName) delete pendingImgUrls[msg.fileName];
     return;
@@ -6302,6 +6368,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   curNoteId = msg.noteId || "";
   isDraftNote = !!msg.isDraft;
   popNewBtn.title = msg.addTip || "New note";
+  popCtxFmtImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
+  snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
   popPinBtn.title = msg.pinTip || "Pin on top";
   popPinBtn.classList.toggle("active", !!msg.pinned);
   popCloseBtn.title = msg.closeTip || "Close";
