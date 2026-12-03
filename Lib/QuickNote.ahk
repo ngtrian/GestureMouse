@@ -5280,6 +5280,8 @@ OnPopoutWebMessage(noteId, jsonStr) {
             txt := SN_ExtractRawJsonStr(jsonStr, "text")
             if (txt != "")
                 A_Clipboard := txt
+        case "requestPaste":
+            PostWebCtxPaste(info.wv)
         case "savePopoutNote":
             enc := SN_ExtractRawJsonStr(jsonStr, "noteEnc")
             nj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "noteJson")
@@ -5321,6 +5323,10 @@ PushPopoutState(noteId) {
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PopoutPinTip")) . '"'
         . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
+        . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
+        . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
+        . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
+        . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
         . ',"data":' . dataJson . '}'
     try info.wv.PostWebMessageAsJson(payload)
 }
@@ -5407,6 +5413,7 @@ GetStickyNotePopoutHtml() {
 <style>
 :root {
   --bg: #ffffff;
+  --menu-bg: #ffffff;
   --text: #1e293b;
   --muted: #64748b;
   --border: rgba(15, 23, 42, 0.12);
@@ -5417,6 +5424,7 @@ GetStickyNotePopoutHtml() {
 }
 [data-theme="dark"] {
   --bg: #1e2028;
+  --menu-bg: #262936;
   --text: #e2e8f0;
   --muted: #94a3b8;
   --border: rgba(255, 255, 255, 0.12);
@@ -5513,6 +5521,66 @@ html, body {
   width: 100%; height: 84px; object-fit: cover; border-radius: 6px;
   border: 1px solid var(--border); display: block;
 }
+.sn-ctx-menu {
+  position: fixed;
+  min-width: 162px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  padding: 5px;
+  z-index: 95;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.sn-ctx-menu.open { display: flex; }
+.sn-ctx-fmt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 2px 2px 4px 2px;
+}
+.fmt-btn {
+  flex: 1;
+  min-width: 22px;
+  height: 26px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.fmt-btn:hover { background: var(--hover); color: var(--text); }
+.fmt-btn.active { background: var(--accent-bg); color: var(--accent); }
+.fmt-btn svg { width: 13px; height: 13px; }
+.sn-ctx-sep { height: 1px; background: var(--border); margin: 2px 3px; }
+.sn-ctx-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.sn-ctx-item:hover:not(:disabled) { background: var(--hover); }
+.sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
+.sn-ctx-k { font-size: 10.5px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -5534,6 +5602,21 @@ html, body {
     <div class="pop-thumbs" id="popThumbs"></div>
     <div class="pop-view" id="popView"></div>
   </div>
+  <div class="sn-ctx-menu" id="popCtxMenu">
+    <div class="sn-ctx-fmt" id="popCtxFmt">
+      <button type="button" class="fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button type="button" class="fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+      <button type="button" class="fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+      <button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>
+      <button type="button" class="fmt-btn" data-cmd="insertCheckbox" title="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/></svg></button>
+    </div>
+    <div class="sn-ctx-sep" id="popCtxFmtSep"></div>
+    <button type="button" class="sn-ctx-item" id="popCtxCutBtn"><span id="popCtxCutLbl">Cut</span><span class="sn-ctx-k">Ctrl+X</span></button>
+    <button type="button" class="sn-ctx-item" id="popCtxCopyBtn"><span id="popCtxCopyLbl">Copy</span><span class="sn-ctx-k">Ctrl+C</span></button>
+    <button type="button" class="sn-ctx-item" id="popCtxPasteBtn"><span id="popCtxPasteLbl">Paste</span><span class="sn-ctx-k">Ctrl+V</span></button>
+    <div class="sn-ctx-sep"></div>
+    <button type="button" class="sn-ctx-item" id="popCtxSelAllBtn"><span id="popCtxSelAllLbl">Select all</span><span class="sn-ctx-k">Ctrl+A</span></button>
+  </div>
 </div>
 <script>
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
@@ -5545,11 +5628,24 @@ const popCloseBtn = document.getElementById("popCloseBtn");
 const popBody = document.getElementById("popBody");
 const popThumbs = document.getElementById("popThumbs");
 const popView = document.getElementById("popView");
+const popCtxMenu = document.getElementById("popCtxMenu");
+const popCtxFmt = document.getElementById("popCtxFmt");
+const popCtxFmtSep = document.getElementById("popCtxFmtSep");
+const popCtxCutBtn = document.getElementById("popCtxCutBtn");
+const popCtxCopyBtn = document.getElementById("popCtxCopyBtn");
+const popCtxPasteBtn = document.getElementById("popCtxPasteBtn");
+const popCtxSelAllBtn = document.getElementById("popCtxSelAllBtn");
+const popCtxCutLbl = document.getElementById("popCtxCutLbl");
+const popCtxCopyLbl = document.getElementById("popCtxCopyLbl");
+const popCtxPasteLbl = document.getElementById("popCtxPasteLbl");
+const popCtxSelAllLbl = document.getElementById("popCtxSelAllLbl");
 
 let curNoteId = "";
 let curNote = null;
 let saveTimer = 0;
 let isEditing = false;
+let activeEditorEl = null;
+let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all" };
 
 const syncPopFocus = () => popApp.classList.toggle("focused", document.hasFocus());
 window.addEventListener("focus", syncPopFocus);
@@ -5705,6 +5801,7 @@ function enterPopoutEdit() {
     ? sanitizeRichHtml(curNote.html)
     : plainTextToEditHtml(curNote.text || "");
   popBody.appendChild(ed);
+  activeEditorEl = ed;
   ed.focus();
 
   ed.addEventListener("input", () => {
@@ -5716,7 +5813,23 @@ function enterPopoutEdit() {
     schedulePopoutSave();
   });
   ed.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && k === "b") {
+      e.preventDefault(); applyPopFormat("bold", ed);
+    } else if (mod && !e.shiftKey && k === "i") {
+      e.preventDefault(); applyPopFormat("italic", ed);
+    } else if (mod && !e.shiftKey && k === "u") {
+      e.preventDefault(); applyPopFormat("underline", ed);
+    } else if (mod && e.shiftKey && k === "l") {
+      e.preventDefault(); applyPopFormat("insertUnorderedList", ed);
+    } else if (e.key === "Escape") {
+      if (popCtxMenu.classList.contains("open")) {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopCtxMenu();
+        return;
+      }
       e.stopPropagation();
       const cleanHtml = sanitizeRichHtml(ed.innerHTML);
       curNote.text = htmlToPlainText(cleanHtml);
@@ -5724,6 +5837,7 @@ function enterPopoutEdit() {
       else delete curNote.html;
       curNote.updatedAt = Date.now();
       ed.remove();
+      activeEditorEl = null;
       isEditing = false;
       popView.style.display = "";
       renderPopout();
@@ -5731,6 +5845,106 @@ function enterPopoutEdit() {
     }
   });
 }
+
+function closePopCtxMenu() {
+  popCtxMenu.classList.remove("open");
+}
+function updatePopFmtState() {
+  popCtxFmt.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
+    const cmd = btn.getAttribute("data-cmd");
+    let active = false;
+    if (cmd !== "insertCheckbox") {
+      try { active = document.queryCommandState(cmd); } catch {}
+    }
+    btn.classList.toggle("active", !!active);
+  });
+}
+function applyPopFormat(cmd, ed) {
+  if (!ed) return;
+  ed.focus();
+  if (cmd === "insertCheckbox") {
+    document.execCommand("insertText", false, "[ ] ");
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  ed.dispatchEvent(new Event("input", { bubbles: true }));
+  updatePopFmtState();
+}
+function openPopCtxMenu(x, y, hasSel, hasVal) {
+  const editingNow = !!activeEditorEl && isEditing;
+  popCtxFmt.style.display = editingNow ? "" : "none";
+  popCtxFmtSep.style.display = editingNow ? "" : "none";
+  popCtxCutBtn.style.display = editingNow ? "" : "none";
+  popCtxPasteBtn.style.display = editingNow ? "" : "none";
+  popCtxSelAllBtn.style.display = editingNow ? "" : "none";
+  if (popCtxSelAllBtn.previousElementSibling) popCtxSelAllBtn.previousElementSibling.style.display = editingNow ? "" : "none";
+
+  popCtxCutLbl.textContent = ctxLabels.cut || "Cut";
+  popCtxCopyLbl.textContent = ctxLabels.copy || "Copy";
+  popCtxPasteLbl.textContent = ctxLabels.paste || "Paste";
+  popCtxSelAllLbl.textContent = ctxLabels.selectAll || "Select all";
+  popCtxCutBtn.disabled = !hasSel;
+  popCtxCopyBtn.disabled = (!hasSel && !hasVal);
+  popCtxSelAllBtn.disabled = !hasVal;
+  if (editingNow) updatePopFmtState();
+
+  popCtxMenu.style.left = "0px";
+  popCtxMenu.style.top = "0px";
+  popCtxMenu.classList.add("open");
+  const mw = popCtxMenu.offsetWidth || 168;
+  const mh = popCtxMenu.offsetHeight || 160;
+  popCtxMenu.style.left = Math.max(6, Math.min(x, window.innerWidth - mw - 6)) + "px";
+  popCtxMenu.style.top = Math.max(6, Math.min(y, window.innerHeight - mh - 6)) + "px";
+}
+popCtxMenu.addEventListener("mousedown", (e) => e.preventDefault());
+popCtxFmt.addEventListener("click", (e) => {
+  const btn = e.target.closest(".fmt-btn[data-cmd]");
+  if (!btn || !activeEditorEl) return;
+  e.stopPropagation();
+  applyPopFormat(btn.getAttribute("data-cmd"), activeEditorEl);
+  closePopCtxMenu();
+});
+popCtxCutBtn.addEventListener("click", () => {
+  if (!activeEditorEl) return;
+  const selStr = window.getSelection()?.toString() || "";
+  if (selStr) {
+    post({ action: "copyItem", text: selStr });
+    activeEditorEl.focus();
+    document.execCommand("delete");
+  }
+  closePopCtxMenu();
+});
+popCtxCopyBtn.addEventListener("click", () => {
+  const selStr = window.getSelection()?.toString() || "";
+  const fallbackTxt = activeEditorEl ? htmlToPlainText(activeEditorEl.innerHTML) : (curNote?.text || "");
+  post({ action: "copyItem", text: selStr || fallbackTxt });
+  closePopCtxMenu();
+});
+popCtxPasteBtn.addEventListener("click", () => {
+  closePopCtxMenu();
+  post({ action: "requestPaste" });
+});
+popCtxSelAllBtn.addEventListener("click", () => {
+  if (activeEditorEl) {
+    activeEditorEl.focus();
+    document.execCommand("selectAll");
+  }
+  closePopCtxMenu();
+});
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#popCtxMenu")) closePopCtxMenu();
+});
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  closePopCtxMenu();
+  const selStr = window.getSelection()?.toString() || "";
+  if (isEditing && activeEditorEl) {
+    const hasVal = (activeEditorEl.innerText || "").trim().length > 0;
+    openPopCtxMenu(e.clientX, e.clientY, selStr.length > 0, hasVal);
+  } else if (curNote && (selStr.length > 0 || (curNote.text || "").trim().length > 0)) {
+    openPopCtxMenu(e.clientX, e.clientY, selStr.length > 0, (curNote.text || "").trim().length > 0);
+  }
+});
 
 popBody.addEventListener("click", (e) => {
   if (e.target.closest(".pop-check") || e.target.closest(".pop-link")) return;
@@ -5740,13 +5954,26 @@ popBody.addEventListener("click", (e) => {
 window.chrome?.webview?.addEventListener("message", (e) => {
   let msg = e.data;
   if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
-  if (!msg || msg.type !== "popoutState") return;
+  if (!msg) return;
+  if (msg.type === "pasteText" && activeEditorEl) {
+    activeEditorEl.focus();
+    document.execCommand("insertText", false, msg.text || "");
+    activeEditorEl.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (msg.type !== "popoutState") return;
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   curNoteId = msg.noteId || "";
   popNewBtn.title = msg.addTip || "New note";
   popPinBtn.title = msg.pinTip || "Pin on top";
   popPinBtn.classList.toggle("active", !!msg.pinned);
   popCloseBtn.title = msg.closeTip || "Close";
+  ctxLabels = {
+    cut: msg.ctxCut || "Cut",
+    copy: msg.ctxCopy || "Copy",
+    paste: msg.ctxPaste || "Paste",
+    selectAll: msg.ctxSelectAll || "Select all"
+  };
 
   const notesArr = Array.isArray(msg.data?.notes) ? msg.data.notes : [];
   let found = notesArr.find((n) => n && n.id === curNoteId);
