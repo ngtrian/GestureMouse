@@ -8,6 +8,7 @@ global EyeCareDimScreen := 0
 
 global EyeCareWorkElapsedSec := 0
 global EyeCareBreakRemaining := 0
+global EyeCarePhase := ""
 global EyeCareBannerGui := ""
 global EyeCareBannerHwnd := 0
 global EyeCareDimGui := ""
@@ -106,7 +107,7 @@ CheckEyeCareWorkTick() {
 }
 
 ShowEyeCareBreakPrompt() {
-    global EyeCareBreakSeconds, EyeCareBreakRemaining
+    global EyeCareBreakSeconds, EyeCareBreakRemaining, EyeCarePhase
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdHover, EyeCareOsdMsgHooked
     global EyeCareOsdW, EyeCareOsdH, EyeCareOsdX, EyeCareOsdY
 
@@ -114,7 +115,8 @@ ShowEyeCareBreakPrompt() {
     if (!EnsureEyeCareGdip())
         return
 
-    EyeCareBreakRemaining := EyeCareBreakSeconds
+    EyeCarePhase := "pre"
+    EyeCareBreakRemaining := 8
     EyeCareOsdHover := ""
 
     if (!EyeCareOsdMsgHooked) {
@@ -152,19 +154,20 @@ EnsureEyeCareGdip() {
 RenderAndShowEyeCareOsd() {
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdBitmap
     global EyeCareOsdW, EyeCareOsdH, EyeCareOsdX, EyeCareOsdY
-    global EyeCareBreakRemaining, EyeCareOsdHover, EyeCareOsdBtnRects
+    global EyeCareBreakRemaining, EyeCarePhase, EyeCareOsdHover, EyeCareOsdBtnRects
 
     if (!EyeCareBannerHwnd)
         return
 
+    EyeCareOsdBtnRects := Map()
     scale := A_ScreenDPI / 96.0
-    labelTxt := Format(L("Eye_OsdLabel"), EyeCareBreakRemaining)
-    nowTxt := L("Eye_BreakNowBtn")
+    labelTxt := (EyeCarePhase = "pre")
+        ? Format(L("Eye_OsdPreLabel"), EyeCareBreakRemaining)
+        : Format(L("Eye_OsdLabel"), EyeCareBreakRemaining)
     snoozeTxt := L("Eye_SnoozeBtn")
 
     ; Đo bề rộng text để kích thước Pill tự co giãn theo ngôn ngữ và DPI
     labelW := MeasureEyeCareTextWidth(labelTxt, 12.5 * scale, true)
-    nowTextW := MeasureEyeCareTextWidth(nowTxt, 11.0 * scale, true)
     snoozeTextW := MeasureEyeCareTextWidth(snoozeTxt, 11.0 * scale, false)
 
     padX := 10.0 * scale
@@ -172,12 +175,11 @@ RenderAndShowEyeCareOsd() {
     badgeSize := 26.0 * scale
     btnH := 26.0 * scale
     btnPadX := 12.0 * scale
-    nowBtnW := Max(64.0 * scale, nowTextW + btnPadX * 2)
     snoozeBtnW := Max(72.0 * scale, snoozeTextW + btnPadX * 2)
     closeBtnSize := 24.0 * scale
 
     osdH := Round(44 * scale)
-    osdW := Round(padX + badgeSize + gap + labelW + 12.0 * scale + nowBtnW + 6.0 * scale + snoozeBtnW + 8.0 * scale + closeBtnSize + padX)
+    osdW := Round(padX + badgeSize + gap + labelW + 12.0 * scale + snoozeBtnW + 8.0 * scale + closeBtnSize + padX)
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     maxW := Round((waR - waL) * 0.92)
@@ -234,16 +236,8 @@ RenderAndShowEyeCareOsd() {
     DrawEyeCareText(pGraphics, labelTxt, curX, 0.0, labelW + 4.0 * scale, osdH, 12.5 * scale, true, 0xFFF1F5F9, 0)
     curX += labelW + 12.0 * scale
 
-    ; Nút "Nghỉ ngay" / "Break Now"
-    btnY := (osdH - btnH) / 2.0
-    nowHover := (EyeCareOsdHover = "now")
-    nowBg := (nowHover ? 0x58000000 : 0x36000000) | accentRgb
-    nowBorder := (nowHover ? 0xAA000000 : 0x66000000) | accentRgb
-    DrawEyeCarePillButton(pGraphics, curX, btnY, nowBtnW, btnH, nowTxt, 11.0 * scale, true, nowBg, nowBorder, 0xFFF0F9FF, scale)
-    EyeCareOsdBtnRects["now"] := {x: curX, y: btnY, w: nowBtnW, h: btnH}
-    curX += nowBtnW + 6.0 * scale
-
     ; Nút "Hoãn 5 phút" / "Snooze 5 min"
+    btnY := (osdH - btnH) / 2.0
     snoozeHover := (EyeCareOsdHover = "snooze")
     snoozeBg := snoozeHover ? 0x2EFFFFFF : 0x18FFFFFF
     snoozeBorder := snoozeHover ? 0x45FFFFFF : 0x22FFFFFF
@@ -352,10 +346,7 @@ OnEyeCareOsdLButtonDown(wParam, lParam, msg, hWnd) {
         y -= 65536
 
     hit := HitTestEyeCareOsd(x, y)
-    if (hit = "now") {
-        StartEyeCareBreakNow()
-        return 0
-    } else if (hit = "snooze") {
+    if (hit = "snooze") {
         SnoozeEyeCareBreak()
         return 0
     } else if (hit = "close") {
@@ -518,10 +509,14 @@ DrawEyeCareText(pGraphics, text, x, y, w, h, fontSize, isBold, color, align := 0
 }
 
 StartEyeCareBreakNow(*) {
-    global EyeCareDimScreen, EyeCareBreakRemaining, EyeCareBannerGui, EyeCareBannerHwnd
-    global EyeCareDimGui, EyeCareDimTxt
+    global EyeCareDimScreen, EyeCareBreakSeconds, EyeCareBreakRemaining, EyeCarePhase
+    global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareDimGui, EyeCareDimTxt
+
+    EyeCarePhase := "break"
+    EyeCareBreakRemaining := EyeCareBreakSeconds
 
     if (!EyeCareDimScreen) {
+        RenderAndShowEyeCareOsd()
         return
     }
 
@@ -565,9 +560,13 @@ SnoozeEyeCareBreak(*) {
 }
 
 EyeCareBreakCountdownTick() {
-    global EyeCareBreakRemaining, EyeCareBannerHwnd, EyeCareDimTxt
+    global EyeCareBreakRemaining, EyeCarePhase, EyeCareBannerHwnd, EyeCareDimTxt
     EyeCareBreakRemaining -= 1
     if (EyeCareBreakRemaining <= 0) {
+        if (EyeCarePhase = "pre") {
+            StartEyeCareBreakNow()
+            return
+        }
         CloseEyeCareBreakUI()
         return
     }
@@ -579,8 +578,9 @@ EyeCareBreakCountdownTick() {
 
 CloseEyeCareBreakUI(*) {
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdBitmap, EyeCareOsdHover, EyeCareOsdBtnRects
-    global EyeCareDimGui, EyeCareDimTxt
+    global EyeCareDimGui, EyeCareDimTxt, EyeCarePhase
     SetTimer(EyeCareBreakCountdownTick, 0)
+    EyeCarePhase := ""
     if (IsObject(EyeCareBannerGui)) {
         try EyeCareBannerGui.Destroy()
         EyeCareBannerGui := ""
