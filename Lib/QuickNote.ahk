@@ -1888,229 +1888,33 @@ SN_GetSharedCtxMenuCss() {
 )'
 }
 
-SN_GetSharedRichTextJs() {
-    return '
-(
-const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A"]);
-function sanitizeNode(node) {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return document.createTextNode(node.nodeValue || "");
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
-  const tag = node.tagName.toUpperCase();
-  if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") return null;
-  if (!SAFE_TAGS.has(tag)) {
-    const frag = document.createDocumentFragment();
-    Array.from(node.childNodes).forEach(c => {
-      const sc = sanitizeNode(c);
-      if (sc) frag.appendChild(sc);
-    });
-    return frag;
-  }
-  const el = document.createElement(tag.toLowerCase());
-  if (tag === "A") {
-    const href = node.getAttribute("href") || "";
-    if (/^https?:\/\//i.test(href)) {
-      el.setAttribute("href", href);
+SN_EnsureNoteEditorAssets() {
+    global AppVersion
+    ver := IsSet(AppVersion) ? AppVersion : "dev"
+    uiDir := EnvGet("LOCALAPPDATA") . "\GestureMouse\ui_v" . ver . "\ui"
+    DirCreate(uiDir)
+    FileInstall("ui\note-editor.css", uiDir . "\note-editor.css", 1)
+    FileInstall("ui\note-editor.js",  uiDir . "\note-editor.js",  1)
+    return uiDir
+}
+
+SN_LoadNoteEditorAsset(filename) {
+    localPath := A_ScriptDir . "\ui\" . filename
+    if (!FileExist(localPath) && A_IsCompiled) {
+        uiDir := SN_EnsureNoteEditorAssets()
+        localPath := uiDir . "\" . filename
     }
-  }
-  Array.from(node.childNodes).forEach(c => {
-    const sc = sanitizeNode(c);
-    if (sc) el.appendChild(sc);
-  });
-  return el;
+    if (FileExist(localPath))
+        return FileRead(localPath, "UTF-8")
+    return ""
 }
-function sanitizeRichHtml(rawHtml) {
-  const tmp = document.createElement("div");
-  tmp.innerHTML = rawHtml || "";
-  const out = document.createElement("div");
-  Array.from(tmp.childNodes).forEach(c => {
-    const sc = sanitizeNode(c);
-    if (sc) out.appendChild(sc);
-  });
-  return out.innerHTML;
+
+SN_GetSharedNoteEditorCss() {
+    return "`n" . SN_LoadNoteEditorAsset("note-editor.css") . "`n"
 }
-function hasRichFormatting(html) {
-  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
-}
-function htmlToPlainText(html) {
-  const tmp = document.createElement("div");
-  tmp.innerHTML = sanitizeRichHtml(html);
-  tmp.querySelectorAll("li").forEach(li => {
-    li.insertBefore(document.createTextNode("• "), li.firstChild);
-  });
-  tmp.style.position = "fixed";
-  tmp.style.left = "-99999px";
-  tmp.style.whiteSpace = "pre-wrap";
-  document.body.appendChild(tmp);
-  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  tmp.remove();
-  return txt;
-}
-function plainTextToEditHtml(text) {
-  const lines = (text || "").replace(/\r\n?/g, "\n").split("\n");
-  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
-}
-function insertPlainTextAtCaret(editorEl, rawText) {
-  if (!editorEl) return;
-  editorEl.focus({ preventScroll: true });
-  const norm = (rawText || "").replace(/\r\n?/g, "\n");
-  const html = norm.split("\n").map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
-  const sel = window.getSelection();
-  if (sel && sel.rangeCount > 0) {
-    const markerId = "_sn_paste_m_" + Date.now();
-    const ok = document.execCommand("insertHTML", false, html + '<span id="' + markerId + '"></span>');
-    const marker = document.getElementById(markerId);
-    if (marker) {
-      marker.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const r = document.createRange();
-      r.setStartBefore(marker);
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-      marker.remove();
-    } else if (!ok) {
-      document.execCommand("insertText", false, norm);
-    }
-  } else {
-    document.execCommand("insertText", false, norm);
-  }
-  editorEl.dispatchEvent(new Event("input", { bubbles: true }));
-}
-function placeCaretAtPoint(containerEl, x, y) {
-  if (!containerEl) return;
-  const sel = window.getSelection();
-  if (!sel) return;
-  let range = null;
-  if (typeof document.caretRangeFromPoint === "function" && Number.isFinite(x) && Number.isFinite(y)) {
-    try {
-      const r = document.caretRangeFromPoint(x, y);
-      if (r && containerEl.contains(r.startContainer)) range = r;
-    } catch {}
-  }
-  if (!range) {
-    range = document.createRange();
-    range.selectNodeContents(containerEl);
-    range.collapse(false);
-  }
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-function getCaretOffsets(containerEl) {
-  if (!containerEl) return null;
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return null;
-  const range = sel.getRangeAt(0);
-  if (!containerEl.contains(range.startContainer) || !containerEl.contains(range.endContainer)) return null;
-  const measurePoint = (targetNode, targetOffset) => {
-    let total = 0;
-    let done = false;
-    const walk = (node) => {
-      if (done) return;
-      if (node === targetNode) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          total += targetOffset;
-          done = true;
-          return;
-        }
-        const kids = node.childNodes;
-        for (let i = 0; i < targetOffset && i < kids.length; i++) {
-          walk(kids[i]);
-          if (done) return;
-        }
-        done = true;
-        return;
-      }
-      if (node.nodeType === Node.TEXT_NODE) {
-        total += node.nodeValue ? node.nodeValue.length : 0;
-        return;
-      }
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        const tag = node.tagName;
-        if (tag === "BR") {
-          total += 1;
-          return;
-        }
-        if (tag === "INPUT" && (node.classList.contains("note-check") || node.classList.contains("pop-check"))) {
-          total += 4;
-          return;
-        }
-        const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
-        if (isBlock && node !== containerEl && node.previousSibling) {
-          total += 1;
-        }
-        const kids = node.childNodes;
-        for (let i = 0; i < kids.length; i++) {
-          walk(kids[i]);
-          if (done) return;
-        }
-      }
-    };
-    walk(containerEl);
-    return total;
-  };
-  return {
-    start: measurePoint(range.startContainer, range.startOffset),
-    end: measurePoint(range.endContainer, range.endOffset)
-  };
-}
-function restoreCaretOffsets(containerEl, offsets) {
-  if (!containerEl || !offsets) return;
-  const sel = window.getSelection();
-  if (!sel) return;
-  const targetStart = Math.max(0, Number(offsets.start) || 0);
-  const targetEnd = Math.max(targetStart, Number(offsets.end) || targetStart);
-  let pos = 0;
-  let startPt = null;
-  let endPt = null;
-  const resolvePoint = (node) => {
-    if (startPt && endPt) return;
-    if (node.nodeType === Node.TEXT_NODE) {
-      const len = node.nodeValue ? node.nodeValue.length : 0;
-      if (!startPt && pos + len >= targetStart) startPt = { node, offset: targetStart - pos };
-      if (!endPt && pos + len >= targetEnd) endPt = { node, offset: targetEnd - pos };
-      pos += len;
-      return;
-    }
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const tag = node.tagName;
-      if (tag === "BR") {
-        const parent = node.parentNode;
-        const idx = Array.prototype.indexOf.call(parent.childNodes, node);
-        if (!startPt && pos === targetStart) startPt = { node: parent, offset: idx };
-        if (!endPt && pos === targetEnd) endPt = { node: parent, offset: idx };
-        pos += 1;
-        if (!startPt && pos === targetStart) startPt = { node: parent, offset: idx + 1 };
-        if (!endPt && pos === targetEnd) endPt = { node: parent, offset: idx + 1 };
-        return;
-      }
-      const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
-      if (isBlock && node !== containerEl && node.previousSibling) {
-        if (!startPt && pos === targetStart) startPt = { node, offset: 0 };
-        if (!endPt && pos === targetEnd) endPt = { node, offset: 0 };
-        pos += 1;
-      }
-      const kids = node.childNodes;
-      for (let i = 0; i < kids.length; i++) {
-        resolvePoint(kids[i]);
-        if (startPt && endPt) return;
-      }
-    }
-  };
-  resolvePoint(containerEl);
-  const range = document.createRange();
-  if (startPt) {
-    range.setStart(startPt.node, startPt.offset);
-    if (endPt) range.setEnd(endPt.node, endPt.offset);
-    else range.collapse(true);
-  } else {
-    range.selectNodeContents(containerEl);
-    range.collapse(false);
-  }
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-)'
+
+SN_GetSharedNoteEditorJs() {
+    return "`n" . SN_LoadNoteEditorAsset("note-editor.js") . "`n"
 }
 
 SN_GetSharedKeepThumbsCss() {
@@ -2522,213 +2326,6 @@ snLightbox.addEventListener("click", (e) => {
 )'
 }
 
-SN_GetSharedNoteEditorJs() {
-    return '
-(
-function attachRichEditorBehavior(editor, opts) {
-  const syncCaret = () => {
-    const off = getCaretOffsets(editor);
-    if (off) {
-      editor._savedCaret = off;
-      if (opts.onCaretChange) opts.onCaretChange(off);
-    }
-    if (opts.onFmtState) opts.onFmtState(editor);
-  };
-
-  editor.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items;
-    if (items && opts.onImagePaste) {
-      const imgFiles = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type && items[i].type.startsWith("image/")) {
-          const f = items[i].getAsFile();
-          if (f) imgFiles.push(f);
-        }
-      }
-      if (imgFiles.length > 0) {
-        e.preventDefault();
-        imgFiles.forEach(f => opts.onImagePaste(f));
-        return;
-      }
-    }
-    e.preventDefault();
-    const txt = e.clipboardData?.getData("text/plain") || "";
-    insertPlainTextAtCaret(editor, txt);
-  });
-
-  editor.addEventListener("keyup", syncCaret);
-  editor.addEventListener("mouseup", syncCaret);
-  editor.addEventListener("blur", syncCaret);
-  editor.addEventListener("focus", () => {
-    if (opts.onFocus) opts.onFocus(editor);
-    if (opts.onFmtState) opts.onFmtState(editor);
-  });
-
-  editor.addEventListener("keydown", (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (mod && !e.shiftKey && k === "b") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("bold", editor);
-    } else if (mod && !e.shiftKey && k === "i") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("italic", editor);
-    } else if (mod && !e.shiftKey && k === "u") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("underline", editor);
-    } else if (mod && e.shiftKey && k === "l") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("insertUnorderedList", editor);
-    } else if (e.key === "Escape" && opts.onEscape) {
-      opts.onEscape(e);
-    }
-  });
-
-  return syncCaret;
-}
-
-function createNoteEditorSession(opts) {
-  const note = opts.note;
-  const hostEl = opts.hostEl;
-  const viewEl = opts.viewEl;
-  const scrollEl = opts.scrollEl || null;
-  if (!note || !hostEl || !viewEl) return null;
-
-  const snapOf = (n) => (n.text || "") + "\0" + (n.html || "") + "\0" + JSON.stringify(n.images || []);
-  let beforeSnap = snapOf(note);
-  let dirty = false;
-  let syncTimer = 0;
-  const prevScroll = scrollEl ? (scrollEl.scrollTop || opts.fallbackScrollTop || 0) : 0;
-
-  viewEl.style.display = "none";
-  const editor = document.createElement("div");
-  editor.className = opts.editorClass || "note-editor";
-  editor.contentEditable = "true";
-  editor.spellcheck = false;
-  editor.innerHTML = (note.html && hasRichFormatting(note.html))
-    ? sanitizeRichHtml(note.html)
-    : plainTextToEditHtml(note.text || "");
-
-  if (opts.beforeEl && opts.beforeEl.parentNode === hostEl) {
-    hostEl.insertBefore(editor, opts.beforeEl);
-  } else {
-    hostEl.appendChild(editor);
-  }
-
-  const flushModel = () => {
-    clearTimeout(syncTimer);
-    syncTimer = 0;
-    if (!editor.parentNode) return;
-    const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-    note.text = htmlToPlainText(cleanHtml);
-    if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-    else delete note.html;
-    if (snapOf(note) !== beforeSnap) note.updatedAt = Date.now();
-  };
-
-  const syncCaret = attachRichEditorBehavior(editor, {
-    onImagePaste: opts.onImagePaste,
-    onCaretChange: opts.onCaretChange,
-    onFocus: opts.onFocus,
-    onFormat: opts.onFormat,
-    onEscape: (e) => {
-      if (opts.onEscapeBeforeClose && opts.onEscapeBeforeClose()) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      e.stopPropagation();
-      session.finish({ fromEscape: true });
-    }
-  });
-
-  const applyInitialCaret = () => {
-    if (!editor.isConnected) return;
-    if (scrollEl && prevScroll > 0) scrollEl.scrollTop = prevScroll;
-    editor.focus({ preventScroll: true });
-    if (opts.savedOffsets) {
-      restoreCaretOffsets(editor, opts.savedOffsets);
-    } else if (opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y)) {
-      placeCaretAtPoint(editor, opts.point.x, opts.point.y);
-    } else {
-      const sel = window.getSelection();
-      if (sel) {
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      if (!scrollEl && opts.editorScrollTop) editor.scrollTop = opts.editorScrollTop;
-    }
-    syncCaret();
-  };
-
-  applyInitialCaret();
-  requestAnimationFrame(() => {
-    if (!editor.isConnected || session.finished) return;
-    const selNow = window.getSelection();
-    if (document.activeElement !== editor || !selNow || selNow.rangeCount === 0 || !editor.contains(selNow.anchorNode)) {
-      applyInitialCaret();
-    }
-  });
-
-  editor.addEventListener("input", () => {
-    dirty = true;
-    syncCaret();
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(flushModel, 140);
-    if (opts.onChange) opts.onChange(note, editor);
-    if (opts.onSaveSchedule) opts.onSaveSchedule();
-  });
-
-  const session = {
-    editor,
-    note,
-    finished: false,
-    isDirty: () => dirty || (snapOf(note) !== beforeSnap),
-    syncFromNote: (newNote) => {
-      if (session.finished || !newNote) return;
-      clearTimeout(syncTimer);
-      syncTimer = 0;
-      dirty = false;
-      note.text = newNote.text || "";
-      if (newNote.html) note.html = newNote.html;
-      else delete note.html;
-      if (Array.isArray(newNote.images)) note.images = [...newNote.images];
-      else delete note.images;
-      if (newNote.updatedAt) note.updatedAt = newNote.updatedAt;
-      beforeSnap = snapOf(note);
-      const saved = getCaretOffsets(editor);
-      editor.innerHTML = (note.html && hasRichFormatting(note.html))
-        ? sanitizeRichHtml(note.html)
-        : plainTextToEditHtml(note.text || "");
-      if (saved) restoreCaretOffsets(editor, saved);
-    },
-    finish: (finishOpts) => {
-      if (session.finished) return;
-      session.finished = true;
-      clearTimeout(syncTimer);
-      syncTimer = 0;
-      const curScroll = scrollEl ? scrollEl.scrollTop : (editor.scrollTop || 0);
-      if (opts.onBeforeFinish) opts.onBeforeFinish(editor);
-      const isAbort = !!(finishOpts && finishOpts.abort);
-      if (editor.parentNode) {
-        if (!isAbort) flushModel();
-        editor.remove();
-      }
-      const changed = !isAbort && (snapOf(note) !== beforeSnap);
-      if (changed) note.updatedAt = Date.now();
-      viewEl.style.display = "";
-      if (opts.onFinish) opts.onFinish({ changed, empty: !hasNoteContent(note), scrollTop: curScroll, finishOpts });
-      if (scrollEl && curScroll > 0) scrollEl.scrollTop = curScroll;
-    }
-  };
-  return session;
-}
-)'
-}
-
 GetStickyNoteHtml() {
     return '
 (
@@ -2997,32 +2594,6 @@ html, body {
 }
 .composer.has-content .composer-clear-btn { display: inline-flex; }
 .composer-clear-btn:hover { background: var(--danger-bg); color: var(--danger); }
-.fmt-bar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: nowrap;
-}
-.fmt-btn {
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.fmt-btn:hover { background: var(--hover); color: var(--text); }
-.fmt-btn.active { background: var(--accent-bg); color: var(--accent); }
-.fmt-btn svg { width: 13px; height: 13px; }
 .trash-bar {
   display: none;
   align-items: center;
@@ -3118,7 +2689,7 @@ mark.search-hl {
 [data-theme="dark"] mark.search-hl {
   background: rgba(250, 204, 21, 0.30);
 }
-)' . SN_GetSharedCtxMenuCss() . '
+)' . SN_GetSharedCtxMenuCss() . SN_GetSharedNoteEditorCss() . '
 (
 .sn-ctx-fmt .fmt-btn {
   flex: 1;
@@ -3172,40 +2743,6 @@ mark.search-hl {
   cursor: pointer;
 }
 .note-link:hover { opacity: 0.82; }
-
-.note-view ul, .note-view ol,
-.note-editor ul, .note-editor ol,
-.composer-input ul, .composer-input ol {
-  margin: 2px 0;
-  padding-left: 18px;
-}
-.note-view li, .note-editor li, .composer-input li {
-  margin: 1px 0;
-}
-.note-editor {
-  width: 100%;
-  min-height: 22px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding-right: 3px;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.48;
-  word-break: break-word;
-  white-space: pre-wrap;
-}
-.note-editor::-webkit-scrollbar { width: 4px; }
-.note-editor::-webkit-scrollbar-track { background: transparent; }
-.note-editor::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
-.note-card-fmt {
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 1px solid var(--border);
-}
 
 .note-card.pinned {
   padding-right: 46px;
@@ -4336,28 +3873,8 @@ function performAppRedo() {
   return true;
 }
 
-)' . SN_GetSharedRichTextJs() . '
+)' . '
 (
-function applyFormat(cmd, editorEl, barEl) {
-  if (!editorEl) return;
-  editorEl.focus();
-  if (cmd === "insertCheckbox") {
-    document.execCommand("insertText", false, "[ ] ");
-  } else {
-    document.execCommand(cmd, false, null);
-  }
-  editorEl.dispatchEvent(new Event("input", { bubbles: true }));
-  updateFmtBarState(barEl, editorEl);
-}
-function updateFmtBarState(barEl, editorEl) {
-  if (!barEl) return;
-  barEl.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
-    const cmd = btn.getAttribute("data-cmd");
-    let active = false;
-    try { active = !!document.queryCommandState(cmd); } catch {}
-    btn.classList.toggle("active", active);
-  });
-}
 function createFmtBar(editorEl) {
   const bar = document.createElement("div");
   bar.className = "fmt-bar note-card-fmt";
@@ -4368,27 +3885,6 @@ function createFmtBar(editorEl) {
     '<button type="button" class="fmt-btn" data-cmd="insertUnorderedList" title="List (Ctrl+Shift+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg></button>';
   wireFmtBar(bar, editorEl);
   return bar;
-}
-function wireFmtBar(barEl, editorEl) {
-  if (!barEl) return;
-  barEl.addEventListener("mousedown", (e) => {
-    if (e.target.closest(".fmt-btn")) e.preventDefault();
-  });
-  barEl.addEventListener("click", (e) => {
-    const btn = e.target.closest(".fmt-btn[data-cmd]");
-    if (!btn) return;
-    e.stopPropagation();
-    applyFormat(btn.getAttribute("data-cmd"), editorEl, barEl);
-  });
-}
-function setupRichEditor(editorEl, barEl, onImagePaste) {
-  const syncCaret = attachRichEditorBehavior(editorEl, {
-    onImagePaste,
-    onFmtState: (ed) => updateFmtBarState(barEl, ed),
-    onFocus: (ed) => { lastFocusedEditor = ed; },
-    onFormat: (cmd, ed) => applyFormat(cmd, ed, barEl)
-  });
-  editorEl.addEventListener("input", syncCaret);
 }
 function refreshComposerThumbs() {
   renderThumbs(composerThumbs, composerImages, true, (idx) => {
@@ -4539,7 +4035,7 @@ snCtxFmt.addEventListener("click", (e) => {
   const btn = e.target.closest(".fmt-btn[data-cmd]");
   if (!btn || !pendingCtxEl) return;
   e.stopPropagation();
-  applyFormat(btn.getAttribute("data-cmd"), pendingCtxEl, snCtxFmt);
+  applyEditorFormat(btn.getAttribute("data-cmd"), pendingCtxEl, snCtxFmt);
   closeEditorCtxMenu();
 });
 ctxCutBtn.addEventListener("click", () => {
@@ -4547,8 +4043,7 @@ ctxCutBtn.addEventListener("click", () => {
   const selStr = window.getSelection()?.toString() || "";
   if (selStr) {
     post({ action: "copyItem", text: selStr });
-    pendingCtxEl.focus();
-    document.execCommand("delete");
+    deleteSelectionInEditor(pendingCtxEl);
   }
   closeEditorCtxMenu();
 });
@@ -4937,12 +4432,11 @@ function buildViewContent(note, viewEl, readOnly) {
       if (!readOnly) {
         cb.addEventListener("click", (e) => e.stopPropagation());
         cb.addEventListener("change", () => {
-          lines[lineIdx] = chkMatch[1] + "[" + (cb.checked ? "x" : " ") + "]" + chkMatch[3];
-          note.text = lines.join("\n");
-          note.updatedAt = Date.now();
-          txtSpan.classList.toggle("done", cb.checked);
-          saveNow();
-          if (viewEl._onTimeUpdate) viewEl._onTimeUpdate();
+          if (toggleCheckboxLineInNote(note, lineIdx, cb.checked)) {
+            txtSpan.classList.toggle("done", cb.checked);
+            saveNow();
+            if (viewEl._onTimeUpdate) viewEl._onTimeUpdate();
+          }
         });
       }
       const txtSpan = document.createElement("span");
@@ -5075,7 +4569,7 @@ function createNoteCardElement(note, origIdx) {
       onSaveSchedule: scheduleSave,
       onChange: () => layoutCardMasonry(),
       onFocus: (ed) => { lastFocusedEditor = ed; },
-      onFormat: (cmd, ed) => applyFormat(cmd, ed, null),
+      onFormat: (cmd, ed) => applyEditorFormat(cmd, ed, null),
       onBeforeFinish: (ed) => {
         if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
         if (lastFocusedEditor === ed) lastFocusedEditor = null;
@@ -6372,14 +5866,6 @@ html, body {
 .pop-check { margin-top: 3px; width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
 .pop-check-text.done { text-decoration: line-through; opacity: 0.55; }
 .pop-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
-.pop-view ul, .pop-view ol, .pop-editor ul, .pop-editor ol { margin: 2px 0; padding-left: 18px; }
-.pop-editor {
-  width: 100%; min-height: 100%; border: none; outline: none;
-  background: transparent; color: var(--text);
-  font-family: inherit; font-size: 12.5px; line-height: 1.5;
-  word-break: break-word;
-  cursor: text;
-}
 .note-thumbs {
   display: flex;
   flex-direction: column;
@@ -6389,7 +5875,7 @@ html, body {
   border-radius: 6px;
 }
 .note-thumbs:empty { display: none; }
-)' . SN_GetSharedKeepThumbsCss() . SN_GetSharedCtxMenuCss() . '
+)' . SN_GetSharedKeepThumbsCss() . SN_GetSharedCtxMenuCss() . SN_GetSharedNoteEditorCss() . '
 (
 .sn-ctx-menu {
   min-width: 152px;
@@ -6402,26 +5888,12 @@ html, body {
   gap: 2px;
   padding: 1px 2px 3px 2px;
 }
-.fmt-btn {
+.sn-ctx-fmt .fmt-btn {
   flex: 1;
   min-width: 22px;
   height: 23px;
   padding: 0 4px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
 }
-.fmt-btn:hover { background: var(--hover); color: var(--text); }
-.fmt-btn.active { background: var(--accent-bg); color: var(--accent); }
-.fmt-btn svg { width: 13px; height: 13px; }
 .sn-ctx-item {
   font-size: 11.5px;
   padding: 4px 8px;
@@ -6570,7 +6042,7 @@ window.addEventListener("beforeunload", () => {
   if (saveTimer || isEditing) savePopoutNow();
 });
 
-)' . SN_GetSharedRichTextJs() . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . SN_GetSharedNoteEditorJs() . '
+)' . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . SN_GetSharedNoteEditorJs() . '
 (
 function appendTextWithLinks(container, text) {
   const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
@@ -6701,17 +6173,9 @@ function renderPopout() {
       appendTextWithLinks(sp, chk[3].replace(/^\s+/, ""));
       cb.addEventListener("click", (e) => e.stopPropagation());
       cb.addEventListener("change", () => {
-        const curLines = (curNote.text || "").split("\n");
-        if (curLines[lineIdx] !== undefined) {
-          const m2 = curLines[lineIdx].match(/^(\s*)\[([ xX])\](.*)$/);
-          if (m2) {
-            curLines[lineIdx] = m2[1] + "[" + (cb.checked ? "x" : " ") + "]" + m2[3];
-            curNote.text = curLines.join("\n");
-            curNote.updatedAt = Date.now();
-            delete curNote.html;
-            sp.className = "pop-check-text" + (cb.checked ? " done" : "");
-            savePopoutNow();
-          }
+        if (toggleCheckboxLineInNote(curNote, lineIdx, cb.checked)) {
+          sp.className = "pop-check-text" + (cb.checked ? " done" : "");
+          savePopoutNow();
         }
       });
       row.appendChild(cb); row.appendChild(sp);
@@ -6748,7 +6212,7 @@ function enterPopoutEdit(pt, savedOffsets) {
     onImagePaste: addPopImageFile,
     onSaveSchedule: schedulePopoutSave,
     onCaretChange: (off) => { savedPopCaret = off; },
-    onFormat: (cmd, ed) => applyPopFormat(cmd, ed),
+    onFormat: (cmd, ed) => applyEditorFormat(cmd, ed, popCtxFmt),
     onEscapeBeforeClose: () => {
       if (popCtxMenu.classList.contains("open")) {
         closePopCtxMenu();
@@ -6776,27 +6240,6 @@ function enterPopoutEdit(pt, savedOffsets) {
 function closePopCtxMenu() {
   popCtxMenu.classList.remove("open");
 }
-function updatePopFmtState() {
-  popCtxFmt.querySelectorAll(".fmt-btn[data-cmd]").forEach(btn => {
-    const cmd = btn.getAttribute("data-cmd");
-    let active = false;
-    if (cmd !== "insertCheckbox") {
-      try { active = document.queryCommandState(cmd); } catch {}
-    }
-    btn.classList.toggle("active", !!active);
-  });
-}
-function applyPopFormat(cmd, ed) {
-  if (!ed) return;
-  ed.focus();
-  if (cmd === "insertCheckbox") {
-    document.execCommand("insertText", false, "[ ] ");
-  } else {
-    document.execCommand(cmd, false, null);
-  }
-  ed.dispatchEvent(new Event("input", { bubbles: true }));
-  updatePopFmtState();
-}
 function openPopCtxMenu(x, y, hasSel, hasVal) {
   const editingNow = !!activeEditorEl && isEditing;
   popCtxFmt.style.display = editingNow ? "" : "none";
@@ -6813,7 +6256,7 @@ function openPopCtxMenu(x, y, hasSel, hasVal) {
   popCtxCutBtn.disabled = !hasSel;
   popCtxCopyBtn.disabled = editingNow ? !hasSel : (!hasSel && !hasVal);
   popCtxSelAllBtn.disabled = !hasVal;
-  if (editingNow) updatePopFmtState();
+  if (editingNow) updateFmtBarState(popCtxFmt, activeEditorEl);
 
   popCtxMenu.style.left = "0px";
   popCtxMenu.style.top = "0px";
@@ -6828,7 +6271,7 @@ popCtxFmt.addEventListener("click", (e) => {
   const btn = e.target.closest(".fmt-btn[data-cmd]");
   if (!btn || !activeEditorEl) return;
   e.stopPropagation();
-  applyPopFormat(btn.getAttribute("data-cmd"), activeEditorEl);
+  applyEditorFormat(btn.getAttribute("data-cmd"), activeEditorEl, popCtxFmt);
   closePopCtxMenu();
 });
 popCtxCutBtn.addEventListener("click", () => {
@@ -6836,8 +6279,7 @@ popCtxCutBtn.addEventListener("click", () => {
   const selStr = window.getSelection()?.toString() || "";
   if (selStr) {
     post({ action: "copyItem", text: selStr });
-    activeEditorEl.focus();
-    document.execCommand("delete");
+    deleteSelectionInEditor(activeEditorEl);
   }
   closePopCtxMenu();
 });
