@@ -2,6 +2,7 @@
 ; QuickNote.ahk - Ghi chú nổi (WebView2 Sticky Note)
 ; ========================================================
 global SN_PickingFile := false
+global SN_PopoutMap := Map()
 global SN_IconBig := 0
 global SN_IconSmall := 0
 
@@ -1526,6 +1527,16 @@ OnStickyNoteWebMessage(jsonStr) {
             SN_OpenLastBackupFolder()
         case "toggleAutoBackup":
             SN_ToggleAutoBackup(JsonGetBool(jsonStr, "enabled"))
+        case "toggleAutoColor":
+            global SN_AutoColor
+            SN_AutoColor := JsonGetBool(jsonStr, "enabled")
+            SaveStickyNoteWinState()
+            PushStickyNoteState()
+            SyncAllStickyNotePopouts()
+        case "openPopout":
+            nid := SN_ExtractRawJsonStr(jsonStr, "noteId")
+            if (nid != "")
+                OpenStickyNotePopout(nid)
         case "toggleCollapse":
             ToggleStickyNoteCollapse()
         case "closeWindow":
@@ -1534,8 +1545,10 @@ OnStickyNoteWebMessage(jsonStr) {
             enc := SN_ExtractRawJsonStr(jsonStr, "dataEnc")
             dj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "dataJson")
             dj := Trim(dj, " `t`r`n")
-            if (SubStr(dj, 1, 1) = "{")
+            if (SubStr(dj, 1, 1) = "{") {
                 SaveStickyNoteDataJson(SN_SanitizeJsonRaw(dj))
+                SyncAllStickyNotePopouts()
+            }
         case "closeTrash":
             SN_TrashOpen := false
         case "copyItem":
@@ -1580,7 +1593,7 @@ OnStickyNoteWebMessage(jsonStr) {
 }
 
 PushStickyNoteState() {
-    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_Collapsed
+    global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_AutoColor, SN_Collapsed
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     if (!SN_WebReady || !IsObject(SN_WV))
         return
@@ -1606,6 +1619,7 @@ PushStickyNoteState() {
         . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"pinned":' . (SN_Pinned ? "true" : "false")
         . ',"autoHide":' . (SN_AutoHide ? "true" : "false")
+        . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
         . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
         . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
         . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
@@ -1638,6 +1652,7 @@ PushStickyNoteState() {
         . ',"cardDelete":"' . EscapeJsonStr(L("SN_CardDelete")) . '"'
         . ',"cardPin":"' . EscapeJsonStr(L("SN_CardPin")) . '"'
         . ',"cardUnpin":"' . EscapeJsonStr(L("SN_CardUnpin")) . '"'
+        . ',"cardPopout":"' . EscapeJsonStr(L("SN_CardPopout")) . '"'
         . ',"ctxCut":"' . EscapeJsonStr(L("SN_CtxCut")) . '"'
         . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
         . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
@@ -1665,6 +1680,9 @@ PushStickyNoteState() {
         . ',"backupAutoTitle":"' . EscapeJsonStr(L("SN_BackupAutoTitle")) . '"'
         . ',"backupAutoDesc":"' . EscapeJsonStr(L("SN_BackupAutoDesc")) . '"'
         . ',"backupAutoToggle":"' . EscapeJsonStr(L("SN_BackupAutoToggle")) . '"'
+        . ',"appearanceTitle":"' . EscapeJsonStr(L("SN_AppearanceTitle")) . '"'
+        . ',"autoColorToggle":"' . EscapeJsonStr(L("SN_AutoColorToggle")) . '"'
+        . ',"autoColorDesc":"' . EscapeJsonStr(L("SN_AutoColorDesc")) . '"'
         . ',"backupFolderLbl":"' . EscapeJsonStr(L("SN_BackupFolderLbl")) . '"'
         . ',"backupFolderEmpty":"' . EscapeJsonStr(L("SN_BackupFolderEmpty")) . '"'
         . ',"backupChooseBtn":"' . EscapeJsonStr(L("SN_BackupChooseBtn")) . '"'
@@ -2156,6 +2174,7 @@ mark.search-hl {
 [data-theme="dark"] .note-card.c1 { background: rgba(52, 211, 153, 0.11); border-color: rgba(52, 211, 153, 0.22); }
 [data-theme="dark"] .note-card.c2 { background: rgba(251, 191, 36, 0.11); border-color: rgba(251, 191, 36, 0.22); }
 [data-theme="dark"] .note-card.c3 { background: rgba(192, 132, 252, 0.11); border-color: rgba(192, 132, 252, 0.22); }
+.app.no-color .note-card { background: var(--composer-bg); border-color: var(--border); }
 
 .note-view {
   font-size: 12px;
@@ -2901,6 +2920,16 @@ mark.search-hl {
     </div>
     <div class="settings-panel" id="settingsPanel">
       <div class="settings-card">
+        <div class="settings-card-title" id="appearanceTitle">Note Appearance</div>
+        <div class="settings-card-desc" id="autoColorDesc">Automatically assign pastel colors to notes. When off, notes use a neutral background.</div>
+        <div class="settings-row">
+          <label class="settings-toggle">
+            <input type="checkbox" id="chkAutoColor" />
+            <span id="chkAutoColorLbl">Auto-assign colors to notes</span>
+          </label>
+        </div>
+      </div>
+      <div class="settings-card">
         <div class="settings-card-title" id="backupAutoTitle">Auto-Backup (Google Drive / Cloud)</div>
         <div class="settings-card-desc" id="backupAutoDesc">Automatically compress notes to your sync folder 2 minutes after edits and on exit.</div>
         <div class="settings-actions" id="quickCloudBox" style="display:none;"></div>
@@ -3067,6 +3096,10 @@ const btnBackupNowLbl = document.getElementById("btnBackupNowLbl");
 const btnRestoreBackup = document.getElementById("btnRestoreBackup");
 const btnRestoreBackupLbl = document.getElementById("btnRestoreBackupLbl");
 const backupAutoTitle = document.getElementById("backupAutoTitle");
+const appearanceTitle = document.getElementById("appearanceTitle");
+const autoColorDesc = document.getElementById("autoColorDesc");
+const chkAutoColor = document.getElementById("chkAutoColor");
+const chkAutoColorLbl = document.getElementById("chkAutoColorLbl");
 const backupAutoDesc = document.getElementById("backupAutoDesc");
 const chkAutoBackup = document.getElementById("chkAutoBackup");
 const chkAutoBackupLbl = document.getElementById("chkAutoBackupLbl");
@@ -3537,6 +3570,9 @@ btnOpenBackupFolder.addEventListener("click", () => post({ action: "openLastBack
 chkAutoBackup.addEventListener("change", () => {
   post({ action: "toggleAutoBackup", enabled: chkAutoBackup.checked });
 });
+chkAutoColor.addEventListener("change", () => {
+  post({ action: "toggleAutoColor", enabled: chkAutoColor.checked });
+});
 
 let backupToastTimer = 0;
 function showBackupToast(text, isError) {
@@ -3560,6 +3596,7 @@ let labelCopy = "Copy";
 let labelDelete = "Delete";
 let labelPin = "Pin to top";
 let labelUnpin = "Unpin";
+let labelPopout = "Open in new window";
 let labelDeletedToast = "Moved to Trash";
 let labelUndo = "Undo";
 let labelEmptySearch = "No matching notes";
@@ -3676,10 +3713,7 @@ function htmlToPlainText(html) {
 }
 function plainTextToEditHtml(text) {
   const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
-  return lines.map(l => {
-    const esc = l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    return esc === "" ? "<br>" : esc;
-  }).join("<br>");
+  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
 }
 function applyFormat(cmd, editorEl, barEl) {
   if (!editorEl) return;
@@ -4495,6 +4529,16 @@ function createNoteCardElement(note, origIdx) {
       closeCardMenu();
     });
 
+    const itemPopout = document.createElement("button");
+    itemPopout.type = "button";
+    itemPopout.className = "card-menu-item";
+    itemPopout.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/><polyline points=\"15 3 21 3 21 9\"/><line x1=\"10\" y1=\"14\" x2=\"21\" y2=\"3\"/></svg><span></span>";
+    itemPopout.querySelector("span").textContent = labelPopout;
+    itemPopout.addEventListener("click", () => {
+      closeCardMenu();
+      post({ action: "openPopout", noteId: note.id });
+    });
+
     const itemDel = document.createElement("button");
     itemDel.type = "button";
     itemDel.className = "card-menu-item danger";
@@ -4507,6 +4551,7 @@ function createNoteCardElement(note, origIdx) {
 
     menu.appendChild(itemPin);
     menu.appendChild(itemCopy);
+    menu.appendChild(itemPopout);
     menu.appendChild(itemDel);
     card.appendChild(menu);
     openMenuEl = menu;
@@ -4828,6 +4873,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   labelDelete = msg.cardDelete || "Delete";
   labelPin = msg.cardPin || "Pin to top";
   labelUnpin = msg.cardUnpin || "Unpin";
+  labelPopout = msg.cardPopout || "Open in new window";
   ctxLabels = {
     cut: msg.ctxCut || "Cut",
     copy: msg.ctxCopy || "Copy",
@@ -4864,6 +4910,12 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
   backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
   chkAutoBackup.checked = !!msg.backupAuto;
+  const isAutoColor = (msg.autoColor !== false);
+  appRoot.classList.toggle("no-color", !isAutoColor);
+  appearanceTitle.textContent = msg.appearanceTitle || "Note Appearance";
+  autoColorDesc.textContent = msg.autoColorDesc || "";
+  chkAutoColorLbl.textContent = msg.autoColorToggle || "Auto-assign colors to notes";
+  chkAutoColor.checked = isAutoColor;
 
   const hasDir = !!(msg.backupDir && msg.backupDir.length > 0);
   autoBackupToggleRow.style.display = hasDir ? "flex" : "none";
@@ -4950,6 +5002,571 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     trash = incomingTrash;
   }
   renderNotes();
+});
+
+post({ action: "ready" });
+</script>
+</body>
+</html>
+)'
+}
+
+
+; ========================================================
+; QuickNote Pop-out Window (Cửa sổ riêng cho từng ghi chú)
+; ========================================================
+
+OpenStickyNotePopout(noteId) {
+    global SN_PopoutMap
+    if (noteId = "")
+        return
+
+    if (SN_PopoutMap.Has(noteId)) {
+        info := SN_PopoutMap[noteId]
+        if (info.hwnd && DllCall("IsWindow", "Ptr", info.hwnd)) {
+            try info.gui.Show()
+            try WinActivate("ahk_id " . info.hwnd)
+            if (IsObject(info.wv))
+                info.wv.Focus()
+            return
+        }
+        SN_PopoutMap.Delete(noteId)
+    }
+
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
+    pinned := true
+
+    g := Gui((pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +MinSize260x180", L("SN_PopoutTitle"))
+    g.MarginX := 0
+    g.MarginY := 0
+    g.BackColor := isDark ? "1E2028" : "FFFFFF"
+
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    w := 320, h := 260
+    offset := Mod(SN_PopoutMap.Count, 6) * 24
+    px := Min(Max(waL + 16, waL + ((waR - waL - w) // 2) + offset), waR - w - 16)
+    py := Min(Max(waT + 16, waT + ((waB - waT - h) // 2) + offset), waB - h - 16)
+
+    host := g.AddText("x3 y3 w" . (w - 6) . " h" . (h - 6) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
+    info := {
+        noteId: noteId,
+        gui: g,
+        hwnd: g.Hwnd,
+        host: host,
+        wv: "",
+        ready: false,
+        pinned: pinned
+    }
+    SN_PopoutMap[noteId] := info
+
+    g.OnEvent("Size", (guiObj, minMax, width, height) => OnPopoutSize(noteId, minMax, width, height))
+    g.OnEvent("Close", (*) => CloseStickyNotePopout(noteId))
+
+    g.Show("x" . px . " y" . py . " w" . w . " h" . h)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
+
+    try {
+        wv := WebView2Host(host, "", (wObj) => OnPopoutWebReady(noteId, wObj), bgArgb)
+        wv.OnMessage := (msg) => OnPopoutWebMessage(noteId, msg)
+        info.wv := wv
+    }
+}
+
+OnPopoutSize(noteId, minMax, width, height) {
+    global SN_PopoutMap
+    if (minMax = -1 || !SN_PopoutMap.Has(noteId))
+        return
+    info := SN_PopoutMap[noteId]
+    if (IsObject(info.host)) {
+        info.host.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
+        if (IsObject(info.wv))
+            info.wv.Resize()
+    }
+}
+
+OnPopoutWebReady(noteId, wv) {
+    wv.SetVirtualHostNameToFolderMapping("sn-images.local", GetStickyNoteImagesDir(), 1)
+    wv.NavigateToString(GetStickyNotePopoutHtml())
+}
+
+OnPopoutWebMessage(noteId, jsonStr) {
+    global SN_PopoutMap
+    if (!SN_PopoutMap.Has(noteId))
+        return
+    info := SN_PopoutMap[noteId]
+    action := SN_ExtractRawJsonStr(jsonStr, "action")
+
+    switch action {
+        case "ready":
+            info.ready := true
+            PushPopoutState(noteId)
+        case "dragWindow":
+            if (info.hwnd) {
+                DllCall("ReleaseCapture")
+                PostMessage(0x0112, 0xF012, 0, , "ahk_id " . info.hwnd)
+            }
+        case "togglePin":
+            info.pinned := !info.pinned
+            try info.gui.Opt(info.pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
+            PushPopoutState(noteId)
+        case "closeWindow":
+            CloseStickyNotePopout(noteId)
+        case "openUrl":
+            u := SN_ExtractRawJsonStr(jsonStr, "url")
+            if (RegExMatch(u, "i)^https?://"))
+                try Run(u)
+        case "copyItem":
+            txt := SN_ExtractRawJsonStr(jsonStr, "text")
+            if (txt != "")
+                A_Clipboard := txt
+        case "savePopoutNote":
+            enc := SN_ExtractRawJsonStr(jsonStr, "noteEnc")
+            nj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "noteJson")
+            nj := Trim(nj, " `t`r`n")
+            if (SubStr(nj, 1, 1) = "{") {
+                curData := LoadStickyNoteDataJson()
+                updatedData := SN_UpsertNoteInDataJson(curData, noteId, SN_SanitizeJsonRaw(nj))
+                if (updatedData != "") {
+                    SaveStickyNoteDataJson(updatedData)
+                    PushStickyNoteState()
+                    SyncAllStickyNotePopouts(noteId)
+                }
+            }
+    }
+}
+
+PushPopoutState(noteId) {
+    global SN_PopoutMap, SN_AutoColor
+    if (!SN_PopoutMap.Has(noteId))
+        return
+    info := SN_PopoutMap[noteId]
+    if (!info.ready || !IsObject(info.wv))
+        return
+
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    try info.gui.BackColor := isDark ? "1E2028" : "FFFFFF"
+    try info.host.Opt("Background" . (isDark ? "1E2028" : "FFFFFF"))
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", info.hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
+
+    dataJson := LoadStickyNoteDataJson()
+    payload := '{"type":"popoutState"'
+        . ',"noteId":"' . EscapeJsonStr(noteId) . '"'
+        . ',"dark":' . (isDark ? "true" : "false")
+        . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
+        . ',"pinned":' . (info.pinned ? "true" : "false")
+        . ',"title":"' . EscapeJsonStr(L("SN_PopoutTitle")) . '"'
+        . ',"pinTip":"' . EscapeJsonStr(L("SN_PopoutPinTip")) . '"'
+        . ',"closeTip":"' . EscapeJsonStr(L("SN_CloseTip")) . '"'
+        . ',"data":' . dataJson . '}'
+    try info.wv.PostWebMessageAsJson(payload)
+}
+
+SyncAllStickyNotePopouts(skipNoteId := "") {
+    global SN_PopoutMap
+    if (SN_PopoutMap.Count = 0)
+        return
+    ids := []
+    for nid, _ in SN_PopoutMap {
+        if (nid != skipNoteId)
+            ids.Push(nid)
+    }
+    for _, nid in ids
+        PushPopoutState(nid)
+}
+
+CloseStickyNotePopout(noteId) {
+    global SN_PopoutMap
+    if (!SN_PopoutMap.Has(noteId))
+        return
+    info := SN_PopoutMap[noteId]
+    SN_PopoutMap.Delete(noteId)
+    if (IsObject(info.wv))
+        try info.wv.Close()
+    if (IsObject(info.gui))
+        try info.gui.Destroy()
+}
+
+SN_UpsertNoteInDataJson(dataJson, noteId, newNoteJson) {
+    if (!RegExMatch(dataJson, '"notes"\s*:\s*\['))
+        return ""
+    RegExMatch(dataJson, '"notes"\s*:\s*\[', &m)
+    pos := m.Pos + m.Len
+    len := StrLen(dataJson)
+    inStr := false, esc := false, depth := 0, objStart := 0
+
+    while (pos <= len) {
+        ch := SubStr(dataJson, pos, 1)
+        if (inStr) {
+            if (esc)
+                esc := false
+            else if (ch = "\")
+                esc := true
+            else if (ch = '"')
+                inStr := false
+        } else {
+            if (ch = '"') {
+                inStr := true
+            } else if (ch = "{") {
+                if (depth = 0)
+                    objStart := pos
+                depth += 1
+            } else if (ch = "}") {
+                depth -= 1
+                if (depth = 0 && objStart > 0) {
+                    objStr := SubStr(dataJson, objStart, pos - objStart + 1)
+                    if (SN_ExtractRawJsonStr(objStr, "id") = noteId) {
+                        return SubStr(dataJson, 1, objStart - 1) . newNoteJson . SubStr(dataJson, pos + 1)
+                    }
+                    objStart := 0
+                }
+            } else if (ch = "]" && depth = 0) {
+                break
+            }
+        }
+        pos += 1
+    }
+    return ""
+}
+
+GetStickyNotePopoutHtml() {
+    return '
+(
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<style>
+:root {
+  --bg: #ffffff;
+  --text: #1e293b;
+  --muted: #64748b;
+  --border: rgba(15, 23, 42, 0.12);
+  --hover: rgba(15, 23, 42, 0.06);
+  --accent: #3b82f6;
+  --accent-bg: rgba(59, 130, 246, 0.14);
+  --scroll: rgba(100, 116, 139, 0.35);
+}
+[data-theme="dark"] {
+  --bg: #1e2028;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --border: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.08);
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.18);
+  --scroll: rgba(148, 163, 184, 0.35);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 12.5px;
+}
+.pop-app {
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column;
+  transition: background-color 0.15s ease;
+}
+.pop-app.c0 { background: rgba(59, 130, 246, 0.08); }
+.pop-app.c1 { background: rgba(16, 185, 129, 0.08); }
+.pop-app.c2 { background: rgba(245, 158, 11, 0.08); }
+.pop-app.c3 { background: rgba(168, 85, 247, 0.08); }
+[data-theme="dark"] .pop-app.c0 { background: rgba(56, 189, 248, 0.11); }
+[data-theme="dark"] .pop-app.c1 { background: rgba(52, 211, 153, 0.11); }
+[data-theme="dark"] .pop-app.c2 { background: rgba(251, 191, 36, 0.11); }
+[data-theme="dark"] .pop-app.c3 { background: rgba(192, 132, 252, 0.11); }
+.pop-app.no-color { background: var(--bg); }
+.pop-hdr {
+  height: 30px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: move; user-select: none; flex-shrink: 0;
+}
+.pop-title {
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pop-actions { display: flex; align-items: center; gap: 2px; }
+.pop-btn {
+  width: 24px; height: 22px; border: none; border-radius: 5px;
+  background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 0;
+}
+.pop-btn:hover { background: var(--hover); color: var(--text); }
+.pop-btn.active { background: var(--accent-bg); color: var(--accent); }
+.pop-btn.close:hover { background: rgba(239, 68, 68, 0.16); color: #ef4444; }
+.pop-btn svg { width: 13px; height: 13px; }
+.pop-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 10px 12px;
+  cursor: text;
+}
+.pop-body::-webkit-scrollbar { width: 4px; }
+.pop-body::-webkit-scrollbar-track { background: transparent; }
+.pop-body::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
+.pop-view {
+  font-size: 12.5px; line-height: 1.5; word-break: break-word; white-space: pre-wrap;
+}
+.pop-line { min-height: 18px; }
+.pop-check-row { display: flex; align-items: flex-start; gap: 6px; }
+.pop-check { margin-top: 3px; width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.pop-check-text.done { text-decoration: line-through; opacity: 0.55; }
+.pop-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
+.pop-view ul, .pop-view ol, .pop-editor ul, .pop-editor ol { margin: 2px 0; padding-left: 18px; }
+.pop-editor {
+  width: 100%; min-height: 100%; border: none; outline: none;
+  background: transparent; color: var(--text);
+  font-family: inherit; font-size: 12.5px; line-height: 1.5;
+  word-break: break-word;
+}
+.pop-thumbs {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 5px; margin-bottom: 8px;
+}
+.pop-thumbs:empty { display: none; }
+.pop-thumbs img {
+  width: 100%; height: 84px; object-fit: cover; border-radius: 6px;
+  border: 1px solid var(--border); display: block;
+}
+</style>
+</head>
+<body>
+<div class="pop-app" id="popApp">
+  <div class="pop-hdr" id="popHdr">
+    <span class="pop-title" id="popTitle">Note</span>
+    <div class="pop-actions">
+      <button type="button" class="pop-btn" id="popPinBtn" title="Pin on top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      </button>
+      <button type="button" class="pop-btn close" id="popCloseBtn" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="pop-body" id="popBody">
+    <div class="pop-thumbs" id="popThumbs"></div>
+    <div class="pop-view" id="popView"></div>
+  </div>
+</div>
+<script>
+const post = (obj) => window.chrome?.webview?.postMessage(obj);
+const popApp = document.getElementById("popApp");
+const popHdr = document.getElementById("popHdr");
+const popTitle = document.getElementById("popTitle");
+const popPinBtn = document.getElementById("popPinBtn");
+const popCloseBtn = document.getElementById("popCloseBtn");
+const popBody = document.getElementById("popBody");
+const popThumbs = document.getElementById("popThumbs");
+const popView = document.getElementById("popView");
+
+let curNoteId = "";
+let curNote = null;
+let saveTimer = 0;
+let isEditing = false;
+
+popHdr.addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !e.target.closest("button")) post({ action: "dragWindow" });
+});
+popPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
+popCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
+
+function hasRichFormatting(html) {
+  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
+}
+function sanitizeRichHtml(html) {
+  if (!html) return "";
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  const allowed = new Set(["B", "STRONG", "I", "EM", "U", "BR", "UL", "OL", "LI", "DIV", "P", "SPAN"]);
+  const walk = (node) => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === 3) continue;
+      if (child.nodeType !== 1) { child.remove(); continue; }
+      const tag = child.tagName;
+      if (!allowed.has(tag)) {
+        const frag = document.createDocumentFragment();
+        while (child.firstChild) frag.appendChild(child.firstChild);
+        child.replaceWith(frag);
+        walk(node);
+        return;
+      }
+      for (const attr of Array.from(child.attributes)) child.removeAttribute(attr.name);
+      walk(child);
+    }
+  };
+  walk(tmp);
+  return tmp.innerHTML;
+}
+function htmlToPlainText(html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = sanitizeRichHtml(html);
+  tmp.querySelectorAll("li").forEach(li => li.insertBefore(document.createTextNode("• "), li.firstChild));
+  tmp.style.position = "fixed";
+  tmp.style.left = "-99999px";
+  tmp.style.whiteSpace = "pre-wrap";
+  document.body.appendChild(tmp);
+  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  tmp.remove();
+  return txt;
+}
+function plainTextToEditHtml(text) {
+  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+}
+function appendTextWithLinks(container, text) {
+  const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
+  let last = 0, m;
+  while ((m = urlRe.exec(text)) !== null) {
+    if (m.index > last) container.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const a = document.createElement("a");
+    a.className = "pop-link";
+    a.textContent = m[0];
+    a.href = m[0];
+    a.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      post({ action: "openUrl", url: m[0] });
+    });
+    container.appendChild(a);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) container.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function savePopoutNow() {
+  if (!curNote) return;
+  clearTimeout(saveTimer);
+  post({ action: "savePopoutNote", noteEnc: encodeURIComponent(JSON.stringify(curNote)) });
+}
+function schedulePopoutSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(savePopoutNow, 250);
+}
+
+function renderPopout() {
+  if (!curNote) return;
+  popThumbs.innerHTML = "";
+  if (Array.isArray(curNote.images) && curNote.images.length > 0) {
+    curNote.images.forEach((fn) => {
+      const img = document.createElement("img");
+      img.src = "https://sn-images.local/" + encodeURIComponent(fn);
+      popThumbs.appendChild(img);
+    });
+  }
+  if (isEditing) return;
+  popView.innerHTML = "";
+  if (curNote.html && hasRichFormatting(curNote.html)) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = sanitizeRichHtml(curNote.html);
+    popView.appendChild(tmp);
+    return;
+  }
+  const lines = (curNote.text || "").split("\n");
+  lines.forEach((line, lineIdx) => {
+    const chk = line.match(/^(\s*)\[([ xX])\](.*)$/);
+    if (chk) {
+      const row = document.createElement("div");
+      row.className = "pop-check-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "pop-check";
+      cb.checked = chk[2].toLowerCase() === "x";
+      const sp = document.createElement("span");
+      sp.className = "pop-check-text" + (cb.checked ? " done" : "");
+      appendTextWithLinks(sp, chk[3].replace(/^\s+/, ""));
+      cb.addEventListener("click", (e) => e.stopPropagation());
+      cb.addEventListener("change", () => {
+        const curLines = (curNote.text || "").split("\n");
+        if (curLines[lineIdx] !== undefined) {
+          const m2 = curLines[lineIdx].match(/^(\s*)\[([ xX])\](.*)$/);
+          if (m2) {
+            curLines[lineIdx] = m2[1] + "[" + (cb.checked ? "x" : " ") + "]" + m2[3];
+            curNote.text = curLines.join("\n");
+            delete curNote.html;
+            sp.className = "pop-check-text" + (cb.checked ? " done" : "");
+            savePopoutNow();
+          }
+        }
+      });
+      row.appendChild(cb); row.appendChild(sp);
+      popView.appendChild(row);
+    } else {
+      const div = document.createElement("div");
+      div.className = "pop-line";
+      if (line === "") div.innerHTML = "&nbsp;";
+      else appendTextWithLinks(div, line);
+      popView.appendChild(div);
+    }
+  });
+}
+
+function enterPopoutEdit() {
+  if (isEditing || !curNote) return;
+  isEditing = true;
+  popView.style.display = "none";
+  const ed = document.createElement("div");
+  ed.className = "pop-editor";
+  ed.contentEditable = "true";
+  ed.spellcheck = false;
+  ed.innerHTML = (curNote.html && hasRichFormatting(curNote.html))
+    ? sanitizeRichHtml(curNote.html)
+    : plainTextToEditHtml(curNote.text || "");
+  popBody.appendChild(ed);
+  ed.focus();
+
+  ed.addEventListener("input", () => {
+    const cleanHtml = sanitizeRichHtml(ed.innerHTML);
+    curNote.text = htmlToPlainText(cleanHtml);
+    if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
+    else delete curNote.html;
+    schedulePopoutSave();
+  });
+  ed.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      const cleanHtml = sanitizeRichHtml(ed.innerHTML);
+      curNote.text = htmlToPlainText(cleanHtml);
+      if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
+      else delete curNote.html;
+      ed.remove();
+      isEditing = false;
+      popView.style.display = "";
+      renderPopout();
+      savePopoutNow();
+    }
+  });
+}
+
+popBody.addEventListener("click", (e) => {
+  if (e.target.closest(".pop-check") || e.target.closest(".pop-link")) return;
+  enterPopoutEdit();
+});
+
+window.chrome?.webview?.addEventListener("message", (e) => {
+  let msg = e.data;
+  if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch { return; } }
+  if (!msg || msg.type !== "popoutState") return;
+  document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
+  curNoteId = msg.noteId || "";
+  popTitle.textContent = msg.title || "Note";
+  popPinBtn.title = msg.pinTip || "Pin on top";
+  popPinBtn.classList.toggle("active", !!msg.pinned);
+  popCloseBtn.title = msg.closeTip || "Close";
+
+  const notesArr = Array.isArray(msg.data?.notes) ? msg.data.notes : [];
+  const found = notesArr.find((n) => n && n.id === curNoteId);
+  if (!found) {
+    post({ action: "closeWindow" });
+    return;
+  }
+  curNote = found;
+  const colorIdx = Number(found.color || 0) % 4;
+  popApp.className = "pop-app c" + colorIdx + (msg.autoColor === false ? " no-color" : "");
+  renderPopout();
 });
 
 post({ action: "ready" });
