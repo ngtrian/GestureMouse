@@ -41,14 +41,20 @@ SN_SetWindowAppId(hwnd, appId, icoPath := "", displayName := "", relaunchCmd := 
     return ok
 }
 
-SN_DrawStickyNoteBitmap(size) {
+SN_EnsureGdiplus() {
     static gdipToken := 0
     if (!gdipToken) {
         si := Buffer(24, 0)
         NumPut("UInt", 1, si, 0)
         if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
-            return 0
+            return false
     }
+    return true
+}
+
+SN_DrawStickyNoteBitmap(size) {
+    if (!SN_EnsureGdiplus())
+        return 0
     pBitmap := 0
     if (DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", size, "Int", size, "Int", 0, "UInt", 0x26200A, "Ptr", 0, "Ptr*", &pBitmap) != 0 || !pBitmap)
         return 0
@@ -179,15 +185,11 @@ SN_SaveImageFromDataUrl(fileName, dataUrl) {
 }
 
 SN_CopyImageFromDataUrl(dataUrl) {
-    static gdipToken := 0
     if (!SN_DecodeDataUrlBase64(dataUrl, &buf, &byteLen))
         return false
-    if (!gdipToken) {
-        si := Buffer(24, 0)
-        NumPut("UInt", 1, si, 0)
-        if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
-            return false
-    }
+    if (!SN_EnsureGdiplus())
+        return false
+    isPngData := !!RegExMatch(dataUrl, "i)^data:image/png;")
     pStream := DllCall("Shlwapi\SHCreateMemStream", "Ptr", buf.Ptr, "UInt", byteLen, "Ptr")
     if (!pStream)
         return false
@@ -215,6 +217,11 @@ SN_CopyImageFromDataUrl(dataUrl) {
         return false
     }
     pDib := DllCall("GlobalLock", "Ptr", hDib, "Ptr")
+    if (!pDib) {
+        DllCall("GlobalFree", "Ptr", hDib)
+        DllCall("DeleteObject", "Ptr", hBitmap)
+        return false
+    }
     NumPut("UInt", 40, "Int", w, "Int", h, "UShort", 1, "UShort", 32, "UInt", 0, "UInt", imgSize, pDib, 0)
     hdc := DllCall("GetDC", "Ptr", 0, "Ptr")
     DllCall("GetDIBits", "Ptr", hdc, "Ptr", hBitmap, "UInt", 0, "UInt", h, "Ptr", pDib + 40, "Ptr", pDib, "UInt", 0)
@@ -222,12 +229,21 @@ SN_CopyImageFromDataUrl(dataUrl) {
     DllCall("GlobalUnlock", "Ptr", hDib)
     DllCall("DeleteObject", "Ptr", hBitmap)
 
-    cfPng := DllCall("RegisterClipboardFormatW", "WStr", "PNG", "UInt")
-    hPng := DllCall("GlobalAlloc", "UInt", 0x0042, "UPtr", byteLen, "Ptr")
-    if (hPng) {
-        pPng := DllCall("GlobalLock", "Ptr", hPng, "Ptr")
-        DllCall("RtlMoveMemory", "Ptr", pPng, "Ptr", buf.Ptr, "UPtr", byteLen)
-        DllCall("GlobalUnlock", "Ptr", hPng)
+    cfPng := 0
+    hPng := 0
+    if (isPngData) {
+        cfPng := DllCall("RegisterClipboardFormatW", "WStr", "PNG", "UInt")
+        hPng := DllCall("GlobalAlloc", "UInt", 0x0042, "UPtr", byteLen, "Ptr")
+        if (hPng) {
+            pPng := DllCall("GlobalLock", "Ptr", hPng, "Ptr")
+            if (pPng) {
+                DllCall("RtlMoveMemory", "Ptr", pPng, "Ptr", buf.Ptr, "UPtr", byteLen)
+                DllCall("GlobalUnlock", "Ptr", hPng)
+            } else {
+                DllCall("GlobalFree", "Ptr", hPng)
+                hPng := 0
+            }
+        }
     }
 
     opened := false
@@ -314,6 +330,8 @@ GetStickyNoteJsonPath() {
 }
 
 SN_SanitizeJsonRaw(raw) {
+    if (raw = "" || !RegExMatch(raw, '[\x00-\x1F]|\\[^"\\/bfnrtu]|\\u(?![0-9a-fA-F]{4})'))
+        return raw
     out := ""
     inStr := false
     esc := false
@@ -434,7 +452,14 @@ SN_CleanDriveEmailFromLabel(lbl) {
 SN_GetAllGoogleDriveAccounts() {
     list := []
     seen := Map()
-    for drv in StrSplit("DEFGHIJKLMNOPQRSTUVWXYZ") {
+    drives := ""
+    try drives := DriveGetList()
+    if (drives = "")
+        drives := "DEFGHIJKLMNOPQRSTUVWXYZ"
+    Loop Parse, drives {
+        drv := StrUpper(A_LoopField)
+        if (drv = "A" || drv = "B" || drv = "C")
+            continue
         for sub in ["My Drive", "Drive của tôi", "Google Drive"] {
             p := drv . ":\" . sub
             if (DirExist(p)) {
@@ -501,17 +526,21 @@ SN_FindOneDriveRoot() {
     return SN_FindOneDriveInfo().root
 }
 
-SN_GetBackupAccountInfo(dirPath) {
+SN_GetBackupAccountInfo(dirPath, gdList := "", odList := "") {
     if (dirPath = "")
         return { kind: "", provider: "", email: "", sub: "" }
     normDir := RTrim(dirPath, "\/")
-    for _, od in SN_GetAllOneDriveAccounts() {
+    if (!IsObject(odList))
+        odList := SN_GetAllOneDriveAccounts()
+    if (!IsObject(gdList))
+        gdList := SN_GetAllGoogleDriveAccounts()
+    for _, od in odList {
         r := RTrim(od.root, "\/")
         if (normDir = r || InStr(normDir, r . "\") = 1) {
             return { kind: "onedrive", provider: "OneDrive", email: od.email, sub: "OneDrive" }
         }
     }
-    for _, gd in SN_GetAllGoogleDriveAccounts() {
+    for _, gd in gdList {
         r := RTrim(gd.root, "\/")
         if (normDir = r || InStr(normDir, r . "\") = 1) {
             subTxt := "Google Drive" . (gd.drive != "" ? " (" . gd.drive . ")" : "")
@@ -702,6 +731,18 @@ SN_CountNotesInJson(dataJson) {
     return count
 }
 
+SN_CountImageFiles() {
+    imgCount := 0
+    imgDir := GetStickyNoteImagesDir()
+    if (DirExist(imgDir)) {
+        Loop Files, imgDir . "\*.*" {
+            if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
+                imgCount += 1
+        }
+    }
+    return imgCount
+}
+
 SN_RecordBackupMetadata(zipPath) {
     global SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     SN_BackupLastTime := FormatTime(, "HH:mm - dd/MM/yyyy")
@@ -711,15 +752,7 @@ SN_RecordBackupMetadata(zipPath) {
     SN_BackupLastSize := SN_FormatFileSize(sz)
     dataJson := LoadStickyNoteDataJson()
     SN_BackupLastNotes := SN_CountNotesInJson(dataJson)
-    imgCount := 0
-    imgDir := GetStickyNoteImagesDir()
-    if (DirExist(imgDir)) {
-        Loop Files, imgDir . "\*.*" {
-            if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
-                imgCount += 1
-        }
-    }
-    SN_BackupLastImages := imgCount
+    SN_BackupLastImages := SN_CountImageFiles()
     SaveStickyNoteBackupPrefs()
 }
 
@@ -746,15 +779,7 @@ SN_BackfillLastBackupMetadata() {
     if (SN_BackupLastNotes = 0 && SN_BackupLastImages = 0) {
         dataJson := LoadStickyNoteDataJson()
         SN_BackupLastNotes := SN_CountNotesInJson(dataJson)
-        imgCount := 0
-        imgDir := GetStickyNoteImagesDir()
-        if (DirExist(imgDir)) {
-            Loop Files, imgDir . "\*.*" {
-                if (RegExMatch(A_LoopFileName, "i)^[A-Za-z0-9_.-]+\.(?:webp|png|jpe?g)$"))
-                    imgCount += 1
-            }
-        }
-        SN_BackupLastImages := imgCount
+        SN_BackupLastImages := SN_CountImageFiles()
     }
     SaveStickyNoteBackupPrefs()
 }
@@ -961,11 +986,44 @@ SN_RestoreBackup() {
     }
 }
 
+SN_FindJsonArrayBounds(jsonStr, keyName, &arrStart, &arrEnd) {
+    arrStart := 0, arrEnd := 0
+    if (!RegExMatch(jsonStr, '"' . keyName . '"\s*:\s*\[', &m))
+        return false
+    arrStart := m.Pos + m.Len - 1
+    len := StrLen(jsonStr)
+    inStr := false, esc := false, depth := 0
+    pos := arrStart
+    while (pos <= len) {
+        ch := SubStr(jsonStr, pos, 1)
+        if (inStr) {
+            if (esc)
+                esc := false
+            else if (ch = "\")
+                esc := true
+            else if (ch = '"')
+                inStr := false
+        } else {
+            if (ch = '"')
+                inStr := true
+            else if (ch = "[" || ch = "{")
+                depth += 1
+            else if (ch = "]" || ch = "}") {
+                depth -= 1
+                if (depth = 0 && ch = "]") {
+                    arrEnd := pos
+                    return true
+                }
+            }
+        }
+        pos += 1
+    }
+    return false
+}
+
 SN_ExtractNotesArrayFromData(dataJson) {
-    if RegExMatch(dataJson, 's)"notes"\s*:\s*(\[.*?\])\s*,\s*"trash"\s*:', &m)
-        return m[1]
-    if RegExMatch(dataJson, 's)"notes"\s*:\s*(\[.*\])', &m)
-        return m[1]
+    if (SN_FindJsonArrayBounds(dataJson, "notes", &s, &e))
+        return SubStr(dataJson, s, e - s + 1)
     return "[]"
 }
 
@@ -995,21 +1053,20 @@ AppendToStickyNote(txt) {
         return
 
     dataJson := Trim(LoadStickyNoteDataJson(), " `t`r`n")
-    notesArr := SN_ExtractNotesArrayFromData(dataJson)
-    trashArr := "[]"
-    if RegExMatch(dataJson, 's)"trash"\s*:\s*(\[.*\])\s*\}$', &tm)
-        trashArr := tm[1]
-
+    nowMs := DateDiff(A_NowUTC, "19700101000000", "Seconds") * 1000 + Mod(A_TickCount, 1000)
     colorIdx := 0
-    if RegExMatch(notesArr, '"color"\s*:\s*(\d+)', &cm)
-        colorIdx := Mod(Integer(cm[1]) + 1, 4)
-    newItem := '{"id":"n' . A_TickCount . '","text":"' . EscapeJsonStr(trimmed) . '","color":' . colorIdx . '}'
-    if (notesArr = "" || notesArr = "[]")
-        updatedNotes := "[" . newItem . "]"
-    else
-        updatedNotes := "[" . newItem . "," . SubStr(notesArr, 2)
+    if (SN_FindJsonArrayBounds(dataJson, "notes", &arrStart, &arrEnd)) {
+        inner := Trim(SubStr(dataJson, arrStart + 1, arrEnd - arrStart - 1), " `t`r`n")
+        if (inner != "" && RegExMatch(inner, '^\{\s*.*?"color"\s*:\s*(\d+)', &cm))
+            colorIdx := Mod(Integer(cm[1]) + 1, 4)
+        newItem := '{"id":"n' . nowMs . '","updatedAt":' . nowMs . ',"text":"' . EscapeJsonStr(trimmed) . '","color":' . colorIdx . '}'
+        updatedJson := SubStr(dataJson, 1, arrStart) . newItem . (inner != "" ? "," : "") . SubStr(dataJson, arrStart + 1)
+    } else {
+        newItem := '{"id":"n' . nowMs . '","updatedAt":' . nowMs . ',"text":"' . EscapeJsonStr(trimmed) . '","color":0}'
+        updatedJson := '{"notes":[' . newItem . '],"trash":[]}'
+    }
 
-    SaveStickyNoteDataJson('{"notes":' . updatedNotes . ',"trash":' . trashArr . '}')
+    SaveStickyNoteDataJson(updatedJson)
 
     if (SN_IsVisible && SN_WebReady && IsObject(SN_WV))
         PushStickyNoteState()
@@ -1058,6 +1115,8 @@ ShowAddedToNoteToast() {
     }
     openNotesFromToast(*) {
         closeToast()
+    if (!SN_EnsureGdiplus())
+        return
         ShowStickyNote()
     }
     onToastClick(wParam, lParam, msg, hwnd) {
@@ -1091,6 +1150,8 @@ ShowAddedToNoteToast() {
     }
 
     closeToast()
+    if (!SN_EnsureGdiplus())
+        return
 
     scale := A_ScreenDPI / 96.0
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
@@ -1398,7 +1459,7 @@ ToggleStickyNotePin(*) {
         SN_Gui.Opt(SN_Pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
-    PushStickyNoteState()
+    PushStickyNoteState("flags")
 }
 
 SN_ApplyTaskbarWindowMode(reShow := false) {
@@ -1433,7 +1494,7 @@ ToggleStickyNoteAutoHide(*) {
         SetTimer(CheckStickyNoteFocus, 0)
     SN_ApplyTaskbarWindowMode(true)
     SaveStickyNoteWinState()
-    PushStickyNoteState()
+    PushStickyNoteState("flags")
 }
 
 ToggleStickyNoteView(*) {
@@ -1443,7 +1504,7 @@ ToggleStickyNoteView(*) {
     SN_ViewMode := (SN_ViewMode = "card") ? "list" : "card"
     CaptureStickyNoteGeometry()
     SaveStickyNoteWinState()
-    PushStickyNoteState()
+    PushStickyNoteState("flags")
 }
 
 ToggleStickyNoteTrash(*) {
@@ -1451,7 +1512,7 @@ ToggleStickyNoteTrash(*) {
     SN_TrashOpen := !SN_TrashOpen
     if (SN_TrashOpen)
         SN_SettingsOpen := false
-    PushStickyNoteState()
+    PushStickyNoteState("flags")
 }
 
 ToggleStickyNoteSettings(*) {
@@ -1459,7 +1520,7 @@ ToggleStickyNoteSettings(*) {
     SN_SettingsOpen := !SN_SettingsOpen
     if (SN_SettingsOpen)
         SN_TrashOpen := false
-    PushStickyNoteState()
+    PushStickyNoteState(SN_SettingsOpen ? "settings" : "flags")
 }
 
 ToggleStickyNoteCollapse(*) {
@@ -1479,7 +1540,7 @@ ToggleStickyNoteCollapse(*) {
         DllCall("SetWindowPos", "Ptr", SN_Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", cw, "Int", newH, "UInt", 0x0016)
         SN_AutoSizing := false
     }
-    PushStickyNoteState()
+    PushStickyNoteState("flags")
 }
 
 OnStickyNoteWebReady(wv) {
@@ -1531,7 +1592,7 @@ OnStickyNoteWebMessage(jsonStr) {
             global SN_AutoColor
             SN_AutoColor := JsonGetBool(jsonStr, "enabled")
             SaveStickyNoteWinState()
-            PushStickyNoteState()
+            PushStickyNoteState("flags")
             SyncAllStickyNotePopouts()
         case "openPopout":
             nid := SN_ExtractRawJsonStr(jsonStr, "noteId")
@@ -1579,31 +1640,51 @@ OnStickyNoteWebMessage(jsonStr) {
             return
         case "openUrl":
             u := SN_ExtractRawJsonStr(jsonStr, "url")
-            if (u != "")
+            if (RegExMatch(u, "i)^https?://"))
                 try Run(u)
         case "saveImage":
             fn := SN_ExtractRawJsonStr(jsonStr, "fileName")
             du := SN_ExtractRawJsonStr(jsonStr, "dataUrl")
-            if (fn != "" && du != "")
-                SN_SaveImageFromDataUrl(fn, du)
+            if (fn != "" && du != "" && SN_SaveImageFromDataUrl(fn, du) && IsObject(SN_WV))
+                try SN_WV.PostWebMessageAsJson('{"type":"saveImageDone","fileName":"' . EscapeJsonStr(fn) . '"}')
         case "gcImages":
             keep := SN_ExtractRawJsonStr(jsonStr, "keep")
             SN_GcStickyNoteImages(keep)
     }
 }
 
-PushStickyNoteState() {
+PushStickyNoteState(mode := "full") {
     global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_AutoColor, SN_Collapsed
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     global CurrentLang
+    static cachedGdList := "", cachedOdList := "", cloudScanned := false, lastSentLang := ""
     if (!SN_WebReady || !IsObject(SN_WV))
         return
-    SN_BackfillLastBackupMetadata()
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    if (mode = "flags") {
+        patch := '{"type":"statePatch"'
+            . ',"dark":' . (isDark ? "true" : "false")
+            . ',"pinned":' . (SN_Pinned ? "true" : "false")
+            . ',"autoHide":' . (SN_AutoHide ? "true" : "false")
+            . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
+            . ',"collapsed":' . (SN_Collapsed ? "true" : "false")
+            . ',"viewMode":"' . EscapeJsonStr(SN_ViewMode) . '"'
+            . ',"trashMode":' . (SN_TrashOpen ? "true" : "false")
+            . ',"settingsMode":' . (SN_SettingsOpen ? "true" : "false")
+            . '}'
+        try SN_WV.PostWebMessageAsJson(patch)
+        return
+    }
+    SN_BackfillLastBackupMetadata()
     dataJson := LoadStickyNoteDataJson()
-    gdList := SN_GetAllGoogleDriveAccounts()
-    odList := SN_GetAllOneDriveAccounts()
-    bkInfo := SN_GetBackupAccountInfo(SN_BackupDir)
+    if (!cloudScanned || mode = "settings" || mode = "full") {
+        cachedGdList := SN_GetAllGoogleDriveAccounts()
+        cachedOdList := SN_GetAllOneDriveAccounts()
+        cloudScanned := true
+    }
+    gdList := cachedGdList
+    odList := cachedOdList
+    bkInfo := SN_GetBackupAccountInfo(SN_BackupDir, gdList, odList)
     cloudArrJson := "["
     firstCloud := true
     for _, acc in gdList {
@@ -1615,10 +1696,12 @@ PushStickyNoteState() {
         firstCloud := false
     }
     cloudArrJson .= "]"
+    includeI18n := (mode = "full" || CurrentLang != lastSentLang)
+    if (includeI18n)
+        lastSentLang := CurrentLang
     payload := '{"type":"state"'
         . ',"lang":"' . EscapeJsonStr(CurrentLang) . '"'
         . ',"dark":' . (isDark ? "true" : "false")
-        . ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"pinned":' . (SN_Pinned ? "true" : "false")
         . ',"autoHide":' . (SN_AutoHide ? "true" : "false")
         . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
@@ -1640,6 +1723,8 @@ PushStickyNoteState() {
         . ',"backupProvider":"' . EscapeJsonStr(bkInfo.provider) . '"'
         . ',"backupEmail":"' . EscapeJsonStr(bkInfo.email) . '"'
         . ',"backupSub":"' . EscapeJsonStr(bkInfo.sub) . '"'
+    if (includeI18n) {
+        payload .= ',"title":"' . EscapeJsonStr(L("SN_ShortTitle")) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"searchTip":"' . EscapeJsonStr(L("SN_SearchTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PinTip")) . '"'
@@ -1703,8 +1788,8 @@ PushStickyNoteState() {
         . ',"backupOpenFolder":"' . EscapeJsonStr(L("SN_BackupOpenFolder")) . '"'
         . ',"backupNotesUnit":"' . EscapeJsonStr(L("SN_BackupNotesUnit")) . '"'
         . ',"backupImagesUnit":"' . EscapeJsonStr(L("SN_BackupImagesUnit")) . '"'
-        . ',"data":' . dataJson
-        . '}'
+    }
+    payload .= ',"data":' . dataJson . '}'
     try SN_WV.PostWebMessageAsJson(payload)
 }
 
@@ -1748,6 +1833,122 @@ HideStickyNote(*) {
     if (IsObject(SN_Gui))
         SN_Gui.Hide()
     SN_IsVisible := false
+}
+
+SN_GetSharedCtxMenuCss() {
+    return '
+(
+.sn-ctx-menu {
+  position: fixed;
+  min-width: 162px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  padding: 5px;
+  z-index: 95;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.sn-ctx-menu.open { display: flex; }
+.sn-ctx-fmt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 2px 2px 4px 2px;
+}
+.sn-ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 3px;
+}
+.sn-ctx-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.sn-ctx-item:hover:not(:disabled) { background: var(--hover); }
+.sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
+.sn-ctx-k { font-size: 10.5px; color: var(--muted); }
+)'
+}
+
+SN_GetSharedRichTextJs() {
+    return '
+(
+const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A"]);
+function sanitizeNode(node) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return document.createTextNode(node.nodeValue || "");
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  const tag = node.tagName.toUpperCase();
+  if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") return null;
+  if (!SAFE_TAGS.has(tag)) {
+    const frag = document.createDocumentFragment();
+    Array.from(node.childNodes).forEach(c => {
+      const sc = sanitizeNode(c);
+      if (sc) frag.appendChild(sc);
+    });
+    return frag;
+  }
+  const el = document.createElement(tag.toLowerCase());
+  if (tag === "A") {
+    const href = node.getAttribute("href") || "";
+    if (/^https?:\/\//i.test(href)) {
+      el.setAttribute("href", href);
+    }
+  }
+  Array.from(node.childNodes).forEach(c => {
+    const sc = sanitizeNode(c);
+    if (sc) el.appendChild(sc);
+  });
+  return el;
+}
+function sanitizeRichHtml(rawHtml) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = rawHtml || "";
+  const out = document.createElement("div");
+  Array.from(tmp.childNodes).forEach(c => {
+    const sc = sanitizeNode(c);
+    if (sc) out.appendChild(sc);
+  });
+  return out.innerHTML;
+}
+function hasRichFormatting(html) {
+  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
+}
+function htmlToPlainText(html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = sanitizeRichHtml(html);
+  tmp.querySelectorAll("li").forEach(li => {
+    li.insertBefore(document.createTextNode("• "), li.firstChild);
+  });
+  tmp.style.position = "fixed";
+  tmp.style.left = "-99999px";
+  tmp.style.whiteSpace = "pre-wrap";
+  document.body.appendChild(tmp);
+  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  tmp.remove();
+  return txt;
+}
+function plainTextToEditHtml(text) {
+  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+}
+)'
 }
 
 GetStickyNoteHtml() {
@@ -2139,54 +2340,12 @@ mark.search-hl {
 [data-theme="dark"] mark.search-hl {
   background: rgba(250, 204, 21, 0.30);
 }
-.sn-ctx-menu {
-  position: fixed;
-  min-width: 162px;
-  background: var(--menu-bg);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
-  padding: 5px;
-  z-index: 95;
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-}
-.sn-ctx-menu.open { display: flex; }
-.sn-ctx-fmt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  padding: 2px 2px 4px 2px;
-}
+)' . SN_GetSharedCtxMenuCss() . '
+(
 .sn-ctx-fmt .fmt-btn {
   flex: 1;
   height: 26px;
 }
-.sn-ctx-sep {
-  height: 1px;
-  background: var(--border);
-  margin: 2px 3px;
-}
-.sn-ctx-item {
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
-}
-.sn-ctx-item:hover:not(:disabled) { background: var(--hover); }
-.sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
-.sn-ctx-k { font-size: 10.5px; color: var(--muted); }
 .note-card.c0 { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.20); }
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
 .note-card.c2 { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.20); }
@@ -3383,6 +3542,14 @@ function getKeepRowSizes(count, maxPerRow = 3) {
   }
   return rows;
 }
+let masonryRafId = 0;
+function scheduleMasonryLayout() {
+  if (masonryRafId) return;
+  masonryRafId = requestAnimationFrame(() => {
+    masonryRafId = 0;
+    layoutCardMasonry();
+  });
+}
 function renderThumbs(container, images, editable, onRemove, maxPerRow) {
   container.innerHTML = "";
   if (!Array.isArray(images) || images.length === 0) return;
@@ -3402,9 +3569,7 @@ function renderThumbs(container, images, editable, onRemove, maxPerRow) {
       img.dataset.fn = fn;
       img.src = getNoteImgSrc(fn);
       img.alt = "";
-      img.addEventListener("load", () => {
-        requestAnimationFrame(layoutCardMasonry);
-      });
+      img.addEventListener("load", scheduleMasonryLayout);
       img.addEventListener("click", (e) => {
         e.stopPropagation();
         openLightbox(images, idx);
@@ -3566,6 +3731,10 @@ function getCloudServiceIcon(kind) {
 let lastCloudAccounts = [];
 let currentBackupDir = "";
 let labelBackupOtherFolder = "Choose another folder...";
+let labelBackupQuickGDrive = "Auto-backup to Google Drive";
+let labelBackupQuickOneDrive = "Use existing OneDrive folder";
+let labelBackupNotesUnit = "notes";
+let labelBackupImagesUnit = "images";
 function closeAccountSwitchMenu() {
   accountSwitchMenu.classList.remove("open");
 }
@@ -3735,66 +3904,8 @@ function performAppRedo() {
   return true;
 }
 
-const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A"]);
-function sanitizeNode(node) {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return document.createTextNode(node.nodeValue || "");
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
-  const tag = node.tagName.toUpperCase();
-  if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") return null;
-  if (!SAFE_TAGS.has(tag)) {
-    const frag = document.createDocumentFragment();
-    Array.from(node.childNodes).forEach(c => {
-      const sc = sanitizeNode(c);
-      if (sc) frag.appendChild(sc);
-    });
-    return frag;
-  }
-  const el = document.createElement(tag.toLowerCase());
-  if (tag === "A") {
-    const href = node.getAttribute("href") || "";
-    if (/^https?:\/\//i.test(href)) {
-      el.setAttribute("href", href);
-    }
-  }
-  Array.from(node.childNodes).forEach(c => {
-    const sc = sanitizeNode(c);
-    if (sc) el.appendChild(sc);
-  });
-  return el;
-}
-function sanitizeRichHtml(rawHtml) {
-  const tmp = document.createElement("div");
-  tmp.innerHTML = rawHtml || "";
-  const out = document.createElement("div");
-  Array.from(tmp.childNodes).forEach(c => {
-    const sc = sanitizeNode(c);
-    if (sc) out.appendChild(sc);
-  });
-  return out.innerHTML;
-}
-function hasRichFormatting(html) {
-  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
-}
-function htmlToPlainText(html) {
-  const tmp = document.createElement("div");
-  tmp.innerHTML = sanitizeRichHtml(html);
-  tmp.querySelectorAll("li").forEach(li => {
-    li.insertBefore(document.createTextNode("• "), li.firstChild);
-  });
-  tmp.style.position = "fixed";
-  tmp.style.left = "-99999px";
-  tmp.style.whiteSpace = "pre-wrap";
-  document.body.appendChild(tmp);
-  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  tmp.remove();
-  return txt;
-}
-function plainTextToEditHtml(text) {
-  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
-  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
-}
+)' . SN_GetSharedRichTextJs() . '
+(
 function applyFormat(cmd, editorEl, barEl) {
   if (!editorEl) return;
   editorEl.focus();
@@ -3879,7 +3990,8 @@ function setupRichEditor(editorEl, barEl, onImagePaste) {
 }
 function refreshComposerThumbs() {
   renderThumbs(composerThumbs, composerImages, true, (idx) => {
-    composerImages.splice(idx, 1);
+    const removedFn = composerImages.splice(idx, 1)[0];
+    if (removedFn) delete pendingImgUrls[removedFn];
     refreshComposerThumbs();
   });
   syncComposerLayout();
@@ -4181,6 +4293,7 @@ searchInput.addEventListener("focus", () => {
 composerClearBtn.addEventListener("mousedown", (e) => e.preventDefault());
 composerClearBtn.addEventListener("click", () => {
   composerInput.innerHTML = "";
+  composerImages.forEach(fn => { delete pendingImgUrls[fn]; });
   composerImages = [];
   refreshComposerThumbs();
   syncComposerLayout();
@@ -4417,7 +4530,8 @@ function createNoteCardElement(note, origIdx) {
   const refreshCardThumbs = (editable) => {
     renderThumbs(thumbsEl, note.images || [], editable, (idx) => {
       if (!Array.isArray(note.images)) return;
-      note.images.splice(idx, 1);
+      const removedFn = note.images.splice(idx, 1)[0];
+      if (removedFn) delete pendingImgUrls[removedFn];
       if (note.images.length === 0) delete note.images;
       note.updatedAt = Date.now();
       syncCardImgClasses();
@@ -4957,90 +5071,117 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     }
     return;
   }
+  if (msg.type === "saveImageDone") {
+    if (msg.fileName) delete pendingImgUrls[msg.fileName];
+    return;
+  }
   if (msg.type === "backupToast") {
     showBackupToast(msg.msg || "", !!msg.error);
     return;
   }
+  const applyFlagState = (m) => {
+    document.documentElement.setAttribute("data-theme", m.dark ? "dark" : "light");
+    appRoot.classList.toggle("collapsed", !!m.collapsed);
+    menuCollapseIcon.innerHTML = m.collapsed
+      ? "<polyline points='6 9 12 15 18 9'/>"
+      : "<polyline points='18 15 12 9 6 15'/>";
+    hdrPinBtn.classList.toggle("active", !!m.pinned);
+    menuAutoHideBtn.classList.toggle("checked", !!m.autoHide);
+    menuAutoHideBtn.classList.toggle("active", !!m.autoHide);
+    viewMode = (m.viewMode === "card") ? "card" : "list";
+    hdrViewBtn.classList.toggle("active", viewMode === "card");
+    hdrViewIcon.innerHTML = (viewMode === "card")
+      ? "<line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/>"
+      : "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";
+    const isAutoColor = (m.autoColor !== false);
+    appRoot.classList.toggle("no-color", !isAutoColor);
+    chkAutoColor.checked = isAutoColor;
+    trashMode = !!m.trashMode;
+    settingsMode = !!m.settingsMode;
+    syncModeVisibility();
+  };
+  if (msg.type === "statePatch") {
+    const prevView = viewMode;
+    const prevTrash = trashMode;
+    applyFlagState(msg);
+    if (viewMode !== prevView || trashMode !== prevTrash) renderNotes();
+    return;
+  }
   if (msg.type !== "state") return;
   currentLang = msg.lang || "en";
-  document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
-  snTitle.textContent = msg.title || "Notes";
-  appRoot.classList.toggle("collapsed", !!msg.collapsed);
-  menuCollapseIcon.innerHTML = msg.collapsed
-    ? "<polyline points='6 9 12 15 18 9'/>"
-    : "<polyline points='18 15 12 9 6 15'/>";
-  hdrPinBtn.classList.toggle("active", !!msg.pinned);
-  menuAutoHideBtn.classList.toggle("checked", !!msg.autoHide);
-  menuAutoHideBtn.classList.toggle("active", !!msg.autoHide);
-  viewMode = (msg.viewMode === "card") ? "card" : "list";
-  hdrViewBtn.classList.toggle("active", viewMode === "card");
-  hdrViewIcon.innerHTML = (viewMode === "card")
-    ? "<line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/>"
-    : "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";
-  hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
-  hdrPinBtn.title = msg.pinTip || "Pin on top";
-  menuAutoHideLbl.textContent = msg.autoHideTip || "Auto-hide when clicking outside";
-  hdrViewBtn.title = msg.viewTip || "Switch view";
-  menuTrashLbl.textContent = msg.trashTip || "Trash";
-  menuCollapseLbl.textContent = msg.collapseTip || "Collapse / Expand";
-  hdrCloseBtn.title = msg.closeTip || "Close";
-  composerInput.setAttribute("data-placeholder", msg.placeholder || "");
-  searchInput.placeholder = msg.searchPlaceholder || "Search...";
-  labelCopy = msg.cardCopy || "Copy";
-  labelDelete = msg.cardDelete || "Delete";
-  labelPin = msg.cardPin || "Pin to top";
-  labelUnpin = msg.cardUnpin || "Unpin";
-  labelPopout = msg.cardPopout || "Open in new window";
-  ctxLabels = {
-    cut: msg.ctxCut || "Cut",
-    copy: msg.ctxCopy || "Copy",
-    paste: msg.ctxPaste || "Paste",
-    insertImg: msg.ctxInsertImg || "Insert image...",
-    selectAll: msg.ctxSelectAll || "Select all",
-    edit: msg.ctxEdit || "Edit note"
-  };
-  labelDeletedToast = msg.deletedToast || "Moved to Trash";
-  labelUndo = msg.undoLabel || "Undo";
-  labelEmptySearch = msg.emptySearch || "No matching notes";
-  trashTitle.textContent = msg.trashTitle || "Trash";
-  labelTrashEmpty = msg.trashEmpty || "Trash is empty";
-  labelTrashRestore = msg.trashRestore || "Restore";
-  labelTrashDeletePerm = msg.trashDeletePerm || "Delete permanently";
-  btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
-  btnTrashBack.textContent = msg.trashBack || "Back";
-  composerImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
-  snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
-  menuSettingsLbl.textContent = msg.settingsMenu || "Settings & Backup";
-  settingsTitle.textContent = msg.settingsTitle || "Backup & Restore";
-  btnSettingsBack.textContent = msg.settingsBack || "Back";
-  backupManualTitle.textContent = msg.backupManualTitle || "Manual Backup & Restore";
-  backupManualDesc.textContent = msg.backupManualDesc || "";
-  btnBackupNowLbl.textContent = msg.backupNowBtn || "Backup Now (.zip)";
-  btnRestoreBackupLbl.textContent = msg.restoreBtn || "Restore from .zip";
-  backupAutoTitle.textContent = msg.backupAutoTitle || "Auto-Backup (Google Drive / Cloud)";
-  backupAutoDesc.textContent = msg.backupAutoDesc || "";
-  chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
-  driveGuideTitle.textContent = msg.driveGuideTitle || "Google Drive not installed?";
-  driveGuideStep1.textContent = msg.driveGuideStep1 || "Download & install Google Drive for Desktop:";
-  btnDriveDownload.textContent = msg.driveGuideLink || "Download";
-  driveGuideStep2.textContent = msg.driveGuideStep2 || "Sign in with Google (Drive will appear as a new drive).";
-  driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
-  backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
+  applyFlagState(msg);
+  if (msg.title !== undefined) {
+    snTitle.textContent = msg.title || "Notes";
+    hdrSearchBtn.title = msg.searchTip || "Search (Ctrl+F)";
+    hdrPinBtn.title = msg.pinTip || "Pin on top";
+    menuAutoHideLbl.textContent = msg.autoHideTip || "Auto-hide when clicking outside";
+    hdrViewBtn.title = msg.viewTip || "Switch view";
+    menuTrashLbl.textContent = msg.trashTip || "Trash";
+    menuCollapseLbl.textContent = msg.collapseTip || "Collapse / Expand";
+    hdrCloseBtn.title = msg.closeTip || "Close";
+    composerInput.setAttribute("data-placeholder", msg.placeholder || "");
+    searchInput.placeholder = msg.searchPlaceholder || "Search...";
+    labelCopy = msg.cardCopy || "Copy";
+    labelDelete = msg.cardDelete || "Delete";
+    labelPin = msg.cardPin || "Pin to top";
+    labelUnpin = msg.cardUnpin || "Unpin";
+    labelPopout = msg.cardPopout || "Open in new window";
+    ctxLabels = {
+      cut: msg.ctxCut || "Cut",
+      copy: msg.ctxCopy || "Copy",
+      paste: msg.ctxPaste || "Paste",
+      insertImg: msg.ctxInsertImg || "Insert image...",
+      selectAll: msg.ctxSelectAll || "Select all",
+      edit: msg.ctxEdit || "Edit note"
+    };
+    labelDeletedToast = msg.deletedToast || "Moved to Trash";
+    labelUndo = msg.undoLabel || "Undo";
+    labelEmptySearch = msg.emptySearch || "No matching notes";
+    trashTitle.textContent = msg.trashTitle || "Trash";
+    labelTrashEmpty = msg.trashEmpty || "Trash is empty";
+    labelTrashRestore = msg.trashRestore || "Restore";
+    labelTrashDeletePerm = msg.trashDeletePerm || "Delete permanently";
+    btnTrashClear.textContent = msg.trashClearAll || "Empty trash";
+    btnTrashBack.textContent = msg.trashBack || "Back";
+    composerImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
+    snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
+    menuSettingsLbl.textContent = msg.settingsMenu || "Settings & Backup";
+    settingsTitle.textContent = msg.settingsTitle || "Backup & Restore";
+    btnSettingsBack.textContent = msg.settingsBack || "Back";
+    backupManualTitle.textContent = msg.backupManualTitle || "Manual Backup & Restore";
+    backupManualDesc.textContent = msg.backupManualDesc || "";
+    btnBackupNowLbl.textContent = msg.backupNowBtn || "Backup Now (.zip)";
+    btnRestoreBackupLbl.textContent = msg.restoreBtn || "Restore from .zip";
+    backupAutoTitle.textContent = msg.backupAutoTitle || "Auto-Backup (Google Drive / Cloud)";
+    backupAutoDesc.textContent = msg.backupAutoDesc || "";
+    chkAutoBackupLbl.textContent = msg.backupAutoToggle || "Enable auto-backup";
+    driveGuideTitle.textContent = msg.driveGuideTitle || "Google Drive not installed?";
+    driveGuideStep1.textContent = msg.driveGuideStep1 || "Download & install Google Drive for Desktop:";
+    btnDriveDownload.textContent = msg.driveGuideLink || "Download";
+    driveGuideStep2.textContent = msg.driveGuideStep2 || "Sign in with Google (Drive will appear as a new drive).";
+    driveGuideStep3.textContent = msg.driveGuideStep3 || "Click Choose folder... above and select that Google Drive.";
+    backupLastLbl.textContent = msg.backupLastLbl || "Last backup:";
+    appearanceTitle.textContent = msg.appearanceTitle || "Note Appearance";
+    autoColorDesc.textContent = msg.autoColorDesc || "";
+    chkAutoColorLbl.textContent = msg.autoColorToggle || "Auto-assign colors to notes";
+    btnChooseBackupDir.textContent = msg.backupChooseBtn || "Choose folder...";
+    btnChangeBackupDir.textContent = msg.backupChangeBtn || "Change...";
+    backupFolderPath.textContent = msg.backupFolderEmpty || "No folder selected";
+    labelBackupOtherFolder = msg.backupOtherFolder || "Choose another folder...";
+    labelBackupQuickGDrive = msg.backupQuickGDrive || "Auto-backup to Google Drive";
+    labelBackupQuickOneDrive = msg.backupQuickOneDrive || "Use existing OneDrive folder";
+    labelBackupNotesUnit = msg.backupNotesUnit || "notes";
+    labelBackupImagesUnit = msg.backupImagesUnit || "images";
+    btnOpenBackupFolder.textContent = msg.backupOpenFolder || "Open folder";
+    backupLastEmptyLbl.textContent = msg.backupLastLbl || "Last backup:";
+    backupLastEmptyVal.textContent = msg.backupNever || "Never";
+  }
   chkAutoBackup.checked = !!msg.backupAuto;
-  const isAutoColor = (msg.autoColor !== false);
-  appRoot.classList.toggle("no-color", !isAutoColor);
-  appearanceTitle.textContent = msg.appearanceTitle || "Note Appearance";
-  autoColorDesc.textContent = msg.autoColorDesc || "";
-  chkAutoColorLbl.textContent = msg.autoColorToggle || "Auto-assign colors to notes";
-  chkAutoColor.checked = isAutoColor;
 
   const hasDir = !!(msg.backupDir && msg.backupDir.length > 0);
   autoBackupToggleRow.style.display = hasDir ? "flex" : "none";
   backupAccountCard.style.display = hasDir ? "flex" : "none";
   backupFolderBox.style.display = hasDir ? "none" : "flex";
-  btnChooseBackupDir.textContent = msg.backupChooseBtn || "Choose folder...";
-  btnChangeBackupDir.textContent = msg.backupChangeBtn || "Change...";
-  backupFolderPath.textContent = msg.backupFolderEmpty || "No folder selected";
 
   if (hasDir) {
     const kind = msg.backupKind || "local";
@@ -5058,7 +5199,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   const clouds = Array.isArray(msg.cloudAccounts) ? msg.cloudAccounts : [];
   lastCloudAccounts = clouds;
   currentBackupDir = msg.backupDir || "";
-  labelBackupOtherFolder = msg.backupOtherFolder || "Choose another folder...";
   closeAccountSwitchMenu();
   quickCloudBox.innerHTML = "";
   if (!hasDir && clouds.length > 0) {
@@ -5067,7 +5207,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "settings-btn" + (idx === 0 && acc.kind === "gdrive" ? " primary" : "");
-      let label = acc.kind === "gdrive" ? (msg.backupQuickGDrive || "Auto-backup to Google Drive") : (msg.backupQuickOneDrive || "Use existing OneDrive folder");
+      let label = acc.kind === "gdrive" ? labelBackupQuickGDrive : labelBackupQuickOneDrive;
       if (acc.email) label = (acc.kind === "gdrive" ? "Google Drive: " : "OneDrive: ") + acc.email;
       else if (acc.drive) label += " (" + acc.drive + ")";
       btn.innerHTML = getCloudServiceIcon(acc.kind) + "<span></span>";
@@ -5081,9 +5221,6 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   driveGuideBox.style.display = (!hasDir && !msg.hasGDrive) ? "flex" : "none";
   const lastFile = msg.backupLastFile || "";
   const lastTime = msg.backupLastTime || "";
-  btnOpenBackupFolder.textContent = msg.backupOpenFolder || "Open folder";
-  backupLastEmptyLbl.textContent = msg.backupLastLbl || "Last backup:";
-  backupLastEmptyVal.textContent = msg.backupNever || "Never";
   if (lastTime || lastFile) {
     backupLastBox.style.display = "flex";
     backupLastEmptyRow.style.display = "none";
@@ -5097,8 +5234,8 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     if (msg.backupLastSize) parts.push(msg.backupLastSize);
     const nNotes = Number(msg.backupLastNotes || 0);
     const nImgs = Number(msg.backupLastImages || 0);
-    parts.push(nNotes + " " + (msg.backupNotesUnit || "notes"));
-    parts.push(nImgs + " " + (msg.backupImagesUnit || "images"));
+    parts.push(nNotes + " " + labelBackupNotesUnit);
+    parts.push(nImgs + " " + labelBackupImagesUnit);
     backupLastStats.textContent = parts.join(" · ");
     btnOpenBackupFolder.style.display = lastFile ? "inline-flex" : "none";
   } else {
@@ -5292,7 +5429,7 @@ OnPopoutWebMessage(noteId, jsonStr) {
                 updatedData := SN_UpsertNoteInDataJson(curData, noteId, SN_SanitizeJsonRaw(nj))
                 if (updatedData != "") {
                     SaveStickyNoteDataJson(updatedData)
-                    PushStickyNoteState()
+                    PushStickyNoteState("data")
                     SyncAllStickyNotePopouts(noteId)
                 }
             }
@@ -5313,12 +5450,15 @@ PushPopoutState(noteId) {
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", info.hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
     dataJson := LoadStickyNoteDataJson()
+    nextColor := 0
+    noteJson := SN_ExtractSingleNoteJson(dataJson, noteId, &nextColor)
     payload := '{"type":"popoutState"'
         . ',"noteId":"' . EscapeJsonStr(noteId) . '"'
         . ',"isDraft":' . (info.isDraft ? "true" : "false")
         . ',"dark":' . (isDark ? "true" : "false")
         . ',"autoColor":' . (SN_AutoColor ? "true" : "false")
         . ',"pinned":' . (info.pinned ? "true" : "false")
+        . ',"nextColor":' . nextColor
         . ',"title":"' . EscapeJsonStr(L("SN_PopoutTitle")) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"pinTip":"' . EscapeJsonStr(L("SN_PopoutPinTip")) . '"'
@@ -5327,7 +5467,7 @@ PushPopoutState(noteId) {
         . ',"ctxCopy":"' . EscapeJsonStr(L("SN_CtxCopy")) . '"'
         . ',"ctxPaste":"' . EscapeJsonStr(L("SN_CtxPaste")) . '"'
         . ',"ctxSelectAll":"' . EscapeJsonStr(L("SN_CtxSelectAll")) . '"'
-        . ',"data":' . dataJson . '}'
+        . ',"note":' . (noteJson != "" ? noteJson : "null") . '}'
     try info.wv.PostWebMessageAsJson(payload)
 }
 
@@ -5356,6 +5496,49 @@ CloseStickyNotePopout(noteId) {
         try info.wv.Close()
     if (IsObject(info.gui))
         try info.gui.Destroy()
+}
+
+SN_ExtractSingleNoteJson(dataJson, noteId, &nextColor := 0) {
+    nextColor := 0
+    if (!SN_FindJsonArrayBounds(dataJson, "notes", &arrStart, &arrEnd))
+        return ""
+    pos := arrStart + 1
+    inStr := false, esc := false, depth := 0, objStart := 0
+    firstSeen := false
+    while (pos < arrEnd) {
+        ch := SubStr(dataJson, pos, 1)
+        if (inStr) {
+            if (esc)
+                esc := false
+            else if (ch = "\")
+                esc := true
+            else if (ch = '"')
+                inStr := false
+        } else {
+            if (ch = '"') {
+                inStr := true
+            } else if (ch = "{") {
+                if (depth = 0)
+                    objStart := pos
+                depth += 1
+            } else if (ch = "}") {
+                depth -= 1
+                if (depth = 0 && objStart > 0) {
+                    objStr := SubStr(dataJson, objStart, pos - objStart + 1)
+                    if (!firstSeen) {
+                        firstSeen := true
+                        if (RegExMatch(objStr, '"color"\s*:\s*(\d+)', &cm))
+                            nextColor := Mod(Integer(cm[1]) + 1, 4)
+                    }
+                    if (SN_ExtractRawJsonStr(objStr, "id") = noteId)
+                        return objStr
+                    objStart := 0
+                }
+            }
+        }
+        pos += 1
+    }
+    return ""
 }
 
 SN_UpsertNoteInDataJson(dataJson, noteId, newNoteJson) {
@@ -5521,26 +5704,16 @@ html, body {
   width: 100%; height: 84px; object-fit: cover; border-radius: 6px;
   border: 1px solid var(--border); display: block;
 }
+)' . SN_GetSharedCtxMenuCss() . '
+(
 .sn-ctx-menu {
-  position: fixed;
   min-width: 152px;
   max-height: calc(100vh - 8px);
   overflow-y: auto;
-  background: var(--menu-bg);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
   padding: 4px;
-  z-index: 95;
-  display: none;
-  flex-direction: column;
   gap: 1px;
 }
-.sn-ctx-menu.open { display: flex; }
 .sn-ctx-fmt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 2px;
   padding: 1px 2px 3px 2px;
 }
@@ -5564,25 +5737,11 @@ html, body {
 .fmt-btn:hover { background: var(--hover); color: var(--text); }
 .fmt-btn.active { background: var(--accent-bg); color: var(--accent); }
 .fmt-btn svg { width: 13px; height: 13px; }
-.sn-ctx-sep { height: 1px; background: var(--border); margin: 2px 3px; }
 .sn-ctx-item {
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
   font-size: 11.5px;
   padding: 4px 8px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
 }
-.sn-ctx-item:hover:not(:disabled) { background: var(--hover); }
-.sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
-.sn-ctx-k { font-size: 10px; color: var(--muted); }
+.sn-ctx-k { font-size: 10px; }
 </style>
 </head>
 <body>
@@ -5659,51 +5818,16 @@ popHdr.addEventListener("mousedown", (e) => {
 });
 popNewBtn.addEventListener("click", () => post({ action: "newPopoutNote" }));
 popPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
-popCloseBtn.addEventListener("click", () => post({ action: "closeWindow" }));
+popCloseBtn.addEventListener("click", () => {
+  if (saveTimer || isEditing) savePopoutNow();
+  post({ action: "closeWindow" });
+});
+window.addEventListener("beforeunload", () => {
+  if (saveTimer || isEditing) savePopoutNow();
+});
 
-function hasRichFormatting(html) {
-  return /<(?:b|strong|i|em|u|ul|ol|li)\b/i.test(html || "");
-}
-function sanitizeRichHtml(html) {
-  if (!html) return "";
-  const tmp = document.createElement("div");
-  tmp.innerHTML = html;
-  const allowed = new Set(["B", "STRONG", "I", "EM", "U", "BR", "UL", "OL", "LI", "DIV", "P", "SPAN"]);
-  const walk = (node) => {
-    for (const child of Array.from(node.childNodes)) {
-      if (child.nodeType === 3) continue;
-      if (child.nodeType !== 1) { child.remove(); continue; }
-      const tag = child.tagName;
-      if (!allowed.has(tag)) {
-        const frag = document.createDocumentFragment();
-        while (child.firstChild) frag.appendChild(child.firstChild);
-        child.replaceWith(frag);
-        walk(node);
-        return;
-      }
-      for (const attr of Array.from(child.attributes)) child.removeAttribute(attr.name);
-      walk(child);
-    }
-  };
-  walk(tmp);
-  return tmp.innerHTML;
-}
-function htmlToPlainText(html) {
-  const tmp = document.createElement("div");
-  tmp.innerHTML = sanitizeRichHtml(html);
-  tmp.querySelectorAll("li").forEach(li => li.insertBefore(document.createTextNode("• "), li.firstChild));
-  tmp.style.position = "fixed";
-  tmp.style.left = "-99999px";
-  tmp.style.whiteSpace = "pre-wrap";
-  document.body.appendChild(tmp);
-  const txt = (tmp.innerText || tmp.textContent || "").replace(/\r\n/g, "\n").replace(/\u00A0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  tmp.remove();
-  return txt;
-}
-function plainTextToEditHtml(text) {
-  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
-  return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
-}
+)' . SN_GetSharedRichTextJs() . '
+(
 function appendTextWithLinks(container, text) {
   const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
   let last = 0, m;
@@ -5748,6 +5872,30 @@ function renderPopout() {
   if (curNote.html && hasRichFormatting(curNote.html)) {
     const tmp = document.createElement("div");
     tmp.innerHTML = sanitizeRichHtml(curNote.html);
+    tmp.querySelectorAll("a").forEach(a => {
+      a.className = "pop-link";
+      const href = a.getAttribute("href") || a.textContent || "";
+      a.href = "#";
+      a.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (href) post({ action: "openUrl", url: href });
+      });
+    });
+    const walker = document.createTreeWalker(tmp, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let tn;
+    while ((tn = walker.nextNode())) {
+      if (!tn.parentElement || tn.parentElement.closest("a")) continue;
+      textNodes.push(tn);
+    }
+    textNodes.forEach(node => {
+      const val = node.nodeValue || "";
+      if (/(https?:\/\/[^\s<>"'\)]+)/i.test(val)) {
+        const frag = document.createDocumentFragment();
+        appendTextWithLinks(frag, val);
+        node.parentNode.replaceChild(frag, node);
+      }
+    });
     popView.appendChild(tmp);
     return;
   }
@@ -5977,10 +6125,9 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     selectAll: msg.ctxSelectAll || "Select all"
   };
 
-  const notesArr = Array.isArray(msg.data?.notes) ? msg.data.notes : [];
-  let found = notesArr.find((n) => n && n.id === curNoteId);
+  let found = msg.note && msg.note.id === curNoteId ? msg.note : null;
   if (!found && msg.isDraft) {
-    const nextColor = notesArr.length > 0 ? ((Number(notesArr[0].color || 0) + 1) % 4) : 0;
+    const nextColor = Number(msg.nextColor || 0) % 4;
     found = { id: curNoteId, updatedAt: Date.now(), text: "", color: nextColor };
   }
   if (!found) {
