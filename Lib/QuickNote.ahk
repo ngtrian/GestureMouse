@@ -5488,6 +5488,24 @@ OnPopoutWebMessage(noteId, jsonStr) {
                 A_Clipboard := txt
         case "requestPaste":
             PostWebCtxPaste(info.wv)
+        case "showCtxMenu":
+            kind := SN_ExtractRawJsonStr(jsonStr, "kind")
+            hasSel := JsonGetBool(jsonStr, "hasSel")
+            hasVal := JsonGetBool(jsonStr, "hasVal")
+            isPinned := JsonGetBool(jsonStr, "isPinned")
+            hasImg := JsonGetBool(jsonStr, "hasImg")
+            ShowWebCtxMenu(info.wv, kind, hasSel, hasVal, true, isPinned, hasImg)
+        case "trashPopoutNote":
+            if (!info.isDraft) {
+                curData := LoadStickyNoteDataJson()
+                updatedData := SN_TrashNoteInDataJson(curData, noteId)
+                if (updatedData != "") {
+                    SaveStickyNoteDataJson(updatedData)
+                    PushStickyNoteState("data")
+                    SyncAllStickyNotePopouts(noteId)
+                }
+            }
+            SetTimer(() => CloseStickyNotePopout(noteId), -1)
         case "savePopoutNote":
             enc := SN_ExtractRawJsonStr(jsonStr, "noteEnc")
             nj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "noteJson")
@@ -5611,6 +5629,21 @@ SN_ExtractSingleNoteJson(dataJson, noteId, &nextColor := 0) {
         pos += 1
     }
     return ""
+}
+
+SN_TrashNoteInDataJson(dataJson, noteId) {
+    nextColor := 0
+    noteStr := SN_ExtractSingleNoteJson(dataJson, noteId, &nextColor)
+    if (noteStr = "")
+        return ""
+    removedData := SN_DeleteNoteFromDataJson(dataJson, noteId)
+    if (removedData = "")
+        return ""
+    if (SN_FindJsonArrayBounds(removedData, "trash", &tStart, &tEnd)) {
+        inner := Trim(SubStr(removedData, tStart + 1, tEnd - tStart - 1), " `t`r`n")
+        return SubStr(removedData, 1, tStart) . noteStr . (inner != "" ? "," : "") . SubStr(removedData, tStart + 1)
+    }
+    return removedData
 }
 
 SN_DeleteNoteFromDataJson(dataJson, noteId) {
@@ -5927,7 +5960,10 @@ const popImgInput = document.getElementById("popImgInput");
 let curNoteId = "";
 let curNote = null;
 let isDraftNote = false;
+let isPopPinned = true;
 let pickingImageForEdit = false;
+let pendingCtxSel = "";
+let pendingCtxImg = null;
 let saveTimer = 0;
 let isEditing = false;
 let activeEditorEl = null;
@@ -6319,11 +6355,20 @@ document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   closePopCtxMenu();
   const selStr = window.getSelection()?.toString() || "";
+  const targetImg = e.target.closest(".sn-lightbox img, .note-thumbs img");
   if (isEditing && activeEditorEl) {
+    pendingCtxSel = "";
+    pendingCtxImg = null;
     const hasVal = (activeEditorEl.innerText || "").trim().length > 0;
     openPopCtxMenu(e.clientX, e.clientY, selStr.length > 0, hasVal);
-  } else if (curNote && (selStr.length > 0 || (curNote.text || "").trim().length > 0)) {
-    openPopCtxMenu(e.clientX, e.clientY, selStr.length > 0, (curNote.text || "").trim().length > 0);
+  } else if (targetImg && snLightbox.classList.contains("open")) {
+    pendingCtxSel = "";
+    pendingCtxImg = targetImg;
+    post({ action: "showCtxMenu", kind: "image" });
+  } else if (curNote) {
+    pendingCtxSel = selStr;
+    pendingCtxImg = targetImg || null;
+    post({ action: "showCtxMenu", kind: "card", hasSel: selStr.length > 0, hasVal: true, isPinned: isPopPinned, hasImg: !!targetImg });
   }
 });
 
@@ -6370,6 +6415,22 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     if (msg.fileName) delete pendingImgUrls[msg.fileName];
     return;
   }
+  if (msg.type === "ctxCmd") {
+    if (msg.cmd === "copySel" && pendingCtxSel) {
+      post({ action: "copyItem", text: pendingCtxSel });
+    } else if (msg.cmd === "copyImg" && pendingCtxImg) {
+      copyImageElementToClipboard(pendingCtxImg);
+    } else if (msg.cmd === "cardEdit") {
+      enterPopoutEdit();
+    } else if (msg.cmd === "cardPin") {
+      post({ action: "togglePin" });
+    } else if (msg.cmd === "cardCopy" && curNote) {
+      post({ action: "copyItem", text: curNote.text || "" });
+    } else if (msg.cmd === "cardDelete") {
+      post({ action: "trashPopoutNote" });
+    }
+    return;
+  }
   if (msg.type === "pasteText" && activeEditorEl) {
     activeEditorEl.focus();
     document.execCommand("insertText", false, msg.text || "");
@@ -6380,6 +6441,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   document.documentElement.setAttribute("data-theme", msg.dark ? "dark" : "light");
   curNoteId = msg.noteId || "";
   isDraftNote = !!msg.isDraft;
+  isPopPinned = !!msg.pinned;
   popNewBtn.title = msg.addTip || "New note";
   popCtxFmtImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
   snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
