@@ -4769,21 +4769,31 @@ function createNoteCardElement(note, origIdx) {
     };
     editor._onImageAdd = onCardImageAdd;
     setupRichEditor(editor, null, onCardImageAdd);
-    editor.focus({ preventScroll: true });
-    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
-      placeCaretAtPoint(editor, pt.x, pt.y);
-    } else {
-      const sel = window.getSelection();
-      if (sel) {
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
+    const applyInitialCaret = () => {
+      if (!editor.isConnected) return;
+      editor.focus({ preventScroll: true });
+      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        placeCaretAtPoint(editor, pt.x, pt.y);
+      } else {
+        const sel = window.getSelection();
+        if (sel) {
+          const range = document.createRange();
+          range.selectNodeContents(editor);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
       }
-    }
-    const initOff = getCaretOffsets(editor);
-    if (initOff) editor._savedCaret = initOff;
+      const initOff = getCaretOffsets(editor);
+      if (initOff) editor._savedCaret = initOff;
+    };
+    applyInitialCaret();
+    requestAnimationFrame(() => {
+      if (!editor.isConnected) return;
+      if (document.activeElement !== editor) {
+        applyInitialCaret();
+      }
+    });
 
     editor.addEventListener("input", () => {
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
