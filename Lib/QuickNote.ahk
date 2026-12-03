@@ -1948,8 +1948,34 @@ function htmlToPlainText(html) {
   return txt;
 }
 function plainTextToEditHtml(text) {
-  const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+  const lines = (text || "").replace(/\r\n?/g, "\n").split("\n");
   return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+}
+function insertPlainTextAtCaret(editorEl, rawText) {
+  if (!editorEl) return;
+  editorEl.focus({ preventScroll: true });
+  const norm = (rawText || "").replace(/\r\n?/g, "\n");
+  const html = norm.split("\n").map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0) {
+    const markerId = "_sn_paste_m_" + Date.now();
+    const ok = document.execCommand("insertHTML", false, html + '<span id="' + markerId + '"></span>');
+    const marker = document.getElementById(markerId);
+    if (marker) {
+      marker.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const r = document.createRange();
+      r.setStartBefore(marker);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      marker.remove();
+    } else if (!ok) {
+      document.execCommand("insertText", false, norm);
+    }
+  } else {
+    document.execCommand("insertText", false, norm);
+  }
+  editorEl.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function placeCaretAtPoint(containerEl, x, y) {
   if (!containerEl) return;
@@ -4161,7 +4187,7 @@ function setupRichEditor(editorEl, barEl, onImagePaste) {
     }
     e.preventDefault();
     const txt = e.clipboardData?.getData("text/plain") || "";
-    document.execCommand("insertText", false, txt);
+    insertPlainTextAtCaret(editorEl, txt);
   });
   const saveCaret = () => {
     const off = getCaretOffsets(editorEl);
@@ -4859,6 +4885,7 @@ function createNoteCardElement(note, origIdx) {
           sel.removeAllRanges();
           sel.addRange(range);
         }
+        if (note._editorScrollTop) editor.scrollTop = note._editorScrollTop;
       }
       const initOff = getCaretOffsets(editor);
       if (initOff) editor._savedCaret = initOff;
@@ -4886,6 +4913,7 @@ function createNoteCardElement(note, origIdx) {
       if (lastFocusedEditor === editor) lastFocusedEditor = null;
       if (!editor.parentNode) return;
       card.classList.remove("editing");
+      note._editorScrollTop = editor.scrollTop || 0;
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
       note.text = htmlToPlainText(cleanHtml);
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
@@ -5180,6 +5208,7 @@ notesScroll.addEventListener("scroll", () => {
 });
 
 function renderNotes() {
+  const prevScrollTop = notesScroll.scrollTop;
   closeCardMenu();
   lastLayoutCols = getEffectiveMaxCols();
   const isCard = !trashMode && viewMode === "card";
@@ -5228,6 +5257,9 @@ function renderNotes() {
     }
   }
   renderNextBatch();
+  if (prevScrollTop > 0) {
+    notesScroll.scrollTop = Math.min(prevScrollTop, Math.max(0, notesScroll.scrollHeight - notesScroll.clientHeight));
+  }
 }
 
 window.chrome?.webview?.addEventListener("message", (e) => {
@@ -5271,9 +5303,9 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   }
   if (msg.type === "pasteText" && pendingCtxEl) {
     const el = pendingCtxEl;
-    el.focus();
+    el.focus({ preventScroll: true });
     if (el.isContentEditable) {
-      document.execCommand("insertText", false, msg.text || "");
+      insertPlainTextAtCaret(el, msg.text || "");
     } else {
       const s = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
       el.setSelectionRange(s, end);
@@ -6599,7 +6631,7 @@ function enterPopoutEdit(pt, savedOffsets) {
     }
     e.preventDefault();
     const txt = e.clipboardData?.getData("text/plain") || "";
-    document.execCommand("insertText", false, txt);
+    insertPlainTextAtCaret(editorEl, txt);
   });
 
   ed.addEventListener("input", () => {
@@ -6845,9 +6877,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     return;
   }
   if (msg.type === "pasteText" && activeEditorEl) {
-    activeEditorEl.focus();
-    document.execCommand("insertText", false, msg.text || "");
-    activeEditorEl.dispatchEvent(new Event("input", { bubbles: true }));
+    insertPlainTextAtCaret(activeEditorEl, msg.text || "");
     return;
   }
   if (msg.type !== "popoutState") return;
