@@ -5936,7 +5936,12 @@ let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", insertImg: "Insert i
 
 const syncPopFocus = () => popApp.classList.toggle("focused", document.hasFocus());
 window.addEventListener("focus", syncPopFocus);
-window.addEventListener("blur", syncPopFocus);
+window.addEventListener("blur", () => {
+  syncPopFocus();
+  if (isEditing && !pickingImageForEdit && !popCtxMenu.classList.contains("open") && !snLightbox.classList.contains("open")) {
+    finishPopoutEdit();
+  }
+});
 syncPopFocus();
 
 popHdr.addEventListener("mousedown", (e) => {
@@ -6106,6 +6111,24 @@ function renderPopout() {
   });
 }
 
+function finishPopoutEdit() {
+  if (!isEditing || !activeEditorEl) return;
+  const ed = activeEditorEl;
+  const cleanHtml = sanitizeRichHtml(ed.innerHTML);
+  if (curNote) {
+    curNote.text = htmlToPlainText(cleanHtml);
+    if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
+    else delete curNote.html;
+    curNote.updatedAt = Date.now();
+  }
+  ed.remove();
+  activeEditorEl = null;
+  isEditing = false;
+  popView.style.display = "";
+  renderPopout();
+  savePopoutNow();
+}
+
 function enterPopoutEdit() {
   if (isEditing || !curNote) return;
   isEditing = true;
@@ -6170,17 +6193,7 @@ function enterPopoutEdit() {
         return;
       }
       e.stopPropagation();
-      const cleanHtml = sanitizeRichHtml(ed.innerHTML);
-      curNote.text = htmlToPlainText(cleanHtml);
-      if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
-      else delete curNote.html;
-      curNote.updatedAt = Date.now();
-      ed.remove();
-      activeEditorEl = null;
-      isEditing = false;
-      popView.style.display = "";
-      renderPopout();
-      savePopoutNow();
+      finishPopoutEdit();
     }
   });
 }
@@ -6223,7 +6236,7 @@ function openPopCtxMenu(x, y, hasSel, hasVal) {
   popCtxPasteLbl.textContent = ctxLabels.paste || "Paste";
   popCtxSelAllLbl.textContent = ctxLabels.selectAll || "Select all";
   popCtxCutBtn.disabled = !hasSel;
-  popCtxCopyBtn.disabled = (!hasSel && !hasVal);
+  popCtxCopyBtn.disabled = editingNow ? !hasSel : (!hasSel && !hasVal);
   popCtxSelAllBtn.disabled = !hasVal;
   if (editingNow) updatePopFmtState();
 
