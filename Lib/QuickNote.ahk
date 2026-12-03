@@ -6309,7 +6309,14 @@ let isEditing = false;
 let activeEditorEl = null;
 let savedPopCaret = null;
 let wasEditingBeforeBlur = false;
+let popPointerDown = false;
+let popPointerTimer = 0;
 let popEditSnap = "";
+document.addEventListener("mousedown", () => {
+  popPointerDown = true;
+  clearTimeout(popPointerTimer);
+  popPointerTimer = setTimeout(() => { popPointerDown = false; }, 250);
+}, true);
 let pendingCtxPoint = null;
 let lastPopCols = 0;
 let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", insertImg: "Insert image...", selectAll: "Select all" };
@@ -6323,12 +6330,13 @@ window.addEventListener("focus", () => {
     }, 250);
     return;
   }
-  if (wasEditingBeforeBlur && !isEditing && curNote) {
-    wasEditingBeforeBlur = false;
+  if (!popPointerDown && wasEditingBeforeBlur && !isEditing && curNote) {
     const saved = savedPopCaret;
     setTimeout(() => {
-      if (!isEditing && curNote && document.hasFocus()) enterPopoutEdit(null, saved);
-    }, 0);
+      if (popPointerDown || !wasEditingBeforeBlur || isEditing || !curNote || !document.hasFocus()) return;
+      wasEditingBeforeBlur = false;
+      enterPopoutEdit(null, saved);
+    }, 30);
   }
 });
 window.addEventListener("blur", () => {
