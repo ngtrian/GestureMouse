@@ -1045,7 +1045,15 @@ ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false, isPinned := false
     if (!IsObject(wv))
         return
     m := Menu()
-    if (kind = "input") {
+    if (kind = "input" || kind = "richInput") {
+        if (kind = "richInput") {
+            m.Add(L("SN_FmtBold"), (*) => PostWebCtxCmd(wv, "fmt:bold"))
+            m.Add(L("SN_FmtItalic"), (*) => PostWebCtxCmd(wv, "fmt:italic"))
+            m.Add(L("SN_FmtUnderline"), (*) => PostWebCtxCmd(wv, "fmt:underline"))
+            m.Add(L("SN_FmtList"), (*) => PostWebCtxCmd(wv, "fmt:insertUnorderedList"))
+            m.Add(L("SN_FmtCheckbox"), (*) => PostWebCtxCmd(wv, "fmt:insertCheckbox"))
+            m.Add()
+        }
         m.Add(L("SN_CtxCut"), (*) => PostWebCtxCmd(wv, "cut"))
         if (!hasSel)
             m.Disable(L("SN_CtxCut"))
