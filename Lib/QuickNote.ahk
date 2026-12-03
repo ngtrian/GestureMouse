@@ -1951,6 +1951,81 @@ function plainTextToEditHtml(text) {
   const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
   return lines.map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
 }
+function placeCaretAtPoint(containerEl, x, y) {
+  if (!containerEl) return;
+  const sel = window.getSelection();
+  if (!sel) return;
+  let range = null;
+  if (typeof document.caretRangeFromPoint === "function" && Number.isFinite(x) && Number.isFinite(y)) {
+    try {
+      const r = document.caretRangeFromPoint(x, y);
+      if (r && containerEl.contains(r.startContainer)) range = r;
+    } catch {}
+  }
+  if (!range) {
+    range = document.createRange();
+    range.selectNodeContents(containerEl);
+    range.collapse(false);
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+function getCaretOffsets(containerEl) {
+  if (!containerEl) return null;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  if (!containerEl.contains(range.startContainer) || !containerEl.contains(range.endContainer)) return null;
+  try {
+    const preStart = document.createRange();
+    preStart.selectNodeContents(containerEl);
+    preStart.setEnd(range.startContainer, range.startOffset);
+    const preEnd = document.createRange();
+    preEnd.selectNodeContents(containerEl);
+    preEnd.setEnd(range.endContainer, range.endOffset);
+    return { start: preStart.toString().length, end: preEnd.toString().length };
+  } catch {
+    return null;
+  }
+}
+function restoreCaretOffsets(containerEl, offsets) {
+  if (!containerEl || !offsets) return;
+  const sel = window.getSelection();
+  if (!sel) return;
+  const targetStart = Math.max(0, Number(offsets.start) || 0);
+  const targetEnd = Math.max(targetStart, Number(offsets.end) || targetStart);
+  const walker = document.createTreeWalker(containerEl, NodeFilter.SHOW_TEXT, null);
+  let pos = 0;
+  let startNode = null, startOff = 0, endNode = null, endOff = 0;
+  let lastNode = null;
+  let node;
+  while ((node = walker.nextNode())) {
+    lastNode = node;
+    const len = node.nodeValue ? node.nodeValue.length : 0;
+    if (!startNode && pos + len >= targetStart) {
+      startNode = node;
+      startOff = targetStart - pos;
+    }
+    if (!endNode && pos + len >= targetEnd) {
+      endNode = node;
+      endOff = targetEnd - pos;
+      break;
+    }
+    pos += len;
+  }
+  const range = document.createRange();
+  if (startNode) {
+    range.setStart(startNode, startOff);
+    if (endNode) range.setEnd(endNode, endOff);
+    else if (lastNode) range.setEnd(lastNode, lastNode.nodeValue ? lastNode.nodeValue.length : 0);
+    else range.collapse(true);
+  } else {
+    range.selectNodeContents(containerEl);
+    range.collapse(false);
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
 )'
 }
 
@@ -3898,6 +3973,8 @@ let labelTrashDeletePerm = "Delete permanently";
 let pendingCtxEl = null;
 let pendingCtxCard = null;
 let pendingCtxSel = "";
+let pendingCtxPoint = null;
+let lastFocusedEditor = null;
 let openMenuEl = null;
 let saveTimer = null;
 let undoTimer = null;
@@ -4013,10 +4090,22 @@ function setupRichEditor(editorEl, barEl, onImagePaste) {
     const txt = e.clipboardData?.getData("text/plain") || "";
     document.execCommand("insertText", false, txt);
   });
-  const syncBar = () => updateFmtBarState(barEl, editorEl);
+  const saveCaret = () => {
+    const off = getCaretOffsets(editorEl);
+    if (off) editorEl._savedCaret = off;
+  };
+  const syncBar = () => {
+    saveCaret();
+    updateFmtBarState(barEl, editorEl);
+  };
   editorEl.addEventListener("keyup", syncBar);
   editorEl.addEventListener("mouseup", syncBar);
-  editorEl.addEventListener("focus", syncBar);
+  editorEl.addEventListener("input", saveCaret);
+  editorEl.addEventListener("blur", saveCaret);
+  editorEl.addEventListener("focus", () => {
+    lastFocusedEditor = editorEl;
+    updateFmtBarState(barEl, editorEl);
+  });
   editorEl.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
@@ -4074,11 +4163,27 @@ composerImgInput.addEventListener("change", async () => {
   finishImagePicker();
 });
 composerImgInput.addEventListener("cancel", finishImagePicker);
+window.addEventListener("blur", () => {
+  if (lastFocusedEditor && lastFocusedEditor.isConnected) {
+    const off = getCaretOffsets(lastFocusedEditor);
+    if (off) lastFocusedEditor._savedCaret = off;
+  }
+});
 window.addEventListener("focus", () => {
   if (pickingImageForEdit) {
     setTimeout(() => {
       if (pickingImageForEdit) finishImagePicker();
     }, 250);
+    return;
+  }
+  if (lastFocusedEditor && lastFocusedEditor.isConnected && lastFocusedEditor._savedCaret) {
+    const ed = lastFocusedEditor;
+    const saved = ed._savedCaret;
+    setTimeout(() => {
+      if (!ed.isConnected) return;
+      ed.focus({ preventScroll: true });
+      restoreCaretOffsets(ed, saved);
+    }, 0);
   }
 });
 composerInput._onImageAdd = addComposerImageFile;
@@ -4348,7 +4453,7 @@ composerInput.addEventListener("blur", (e) => {
   const nextTarget = e.relatedTarget;
   if (nextTarget && composerBox.contains(nextTarget)) return;
   setTimeout(() => {
-    if (snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
+    if (!document.hasFocus() || snCtxMenu.classList.contains("open") || pickingImageForEdit) return;
     const ae = document.activeElement;
     if (ae && composerBox.contains(ae)) return;
     submitComposer();
@@ -4625,7 +4730,7 @@ function createNoteCardElement(note, origIdx) {
     return card;
   }
 
-  const enterEdit = () => {
+  const enterEdit = (pt) => {
     if (card.querySelector(".note-editor")) return;
     if (activeCardFinishEdit) activeCardFinishEdit();
     const beforeSnap = snapshotState();
@@ -4656,14 +4761,20 @@ function createNoteCardElement(note, origIdx) {
     editor._onImageAdd = onCardImageAdd;
     setupRichEditor(editor, null, onCardImageAdd);
     editor.focus();
-    const sel = window.getSelection();
-    if (sel) {
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      range.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(range);
+    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+      placeCaretAtPoint(editor, pt.x, pt.y);
+    } else {
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
     }
+    const initOff = getCaretOffsets(editor);
+    if (initOff) editor._savedCaret = initOff;
 
     editor.addEventListener("input", () => {
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
@@ -4676,6 +4787,7 @@ function createNoteCardElement(note, origIdx) {
     });
     const finishEdit = () => {
       if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
+      if (lastFocusedEditor === editor) lastFocusedEditor = null;
       if (!editor.parentNode) return;
       card.classList.remove("editing");
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
@@ -4751,7 +4863,9 @@ function createNoteCardElement(note, origIdx) {
   card.addEventListener("click", (e) => {
     if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
       return;
-    enterEdit();
+    if ((window.getSelection()?.toString() || "").length > 0)
+      return;
+    enterEdit({ x: e.clientX, y: e.clientY });
   });
 
   const moreBtn = document.createElement("button");
@@ -4880,8 +4994,15 @@ document.addEventListener("contextmenu", (e) => {
     pendingCtxCard = null;
     pendingCtxSel = "";
     pendingCtxImg = null;
+    pendingCtxPoint = { x: e.clientX, y: e.clientY };
     if (targetInput.isContentEditable) {
-      const selStr = window.getSelection()?.toString() || "";
+      let selStr = window.getSelection()?.toString() || "";
+      if (selStr.length === 0) {
+        targetInput.focus();
+        placeCaretAtPoint(targetInput, e.clientX, e.clientY);
+        const off = getCaretOffsets(targetInput);
+        if (off) targetInput._savedCaret = off;
+      }
       const hasVal = (targetInput.innerText || "").trim().length > 0;
       openEditorCtxMenu(e.clientX, e.clientY, targetInput, selStr.length > 0, hasVal);
     } else {
@@ -4893,12 +5014,14 @@ document.addEventListener("contextmenu", (e) => {
     pendingCtxCard = null;
     pendingCtxSel = "";
     pendingCtxImg = targetImg;
+    pendingCtxPoint = null;
     post({ action: "showCtxMenu", kind: "image" });
   } else if (targetCard && !trashMode) {
     pendingCtxEl = null;
     pendingCtxCard = targetCard;
     pendingCtxSel = window.getSelection()?.toString() || "";
     pendingCtxImg = targetImg || null;
+    pendingCtxPoint = { x: e.clientX, y: e.clientY };
     post({ action: "showCtxMenu", kind: "card", hasSel: pendingCtxSel.length > 0, hasVal: true, isPinned: !!targetCard._isPinned, hasImg: !!targetImg });
   } else {
     const selTxt = window.getSelection()?.toString() || "";
@@ -5104,7 +5227,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
-      pendingCtxCard._enterEdit && pendingCtxCard._enterEdit();
+      pendingCtxCard._enterEdit && pendingCtxCard._enterEdit(pendingCtxPoint);
     } else if (msg.cmd === "cardPin" && pendingCtxCard) {
       pendingCtxCard._togglePin && pendingCtxCard._togglePin();
     } else if (msg.cmd === "cardCopy" && pendingCtxCard) {
@@ -6076,14 +6199,37 @@ let pendingCtxImg = null;
 let saveTimer = 0;
 let isEditing = false;
 let activeEditorEl = null;
+let savedPopCaret = null;
+let wasEditingBeforeBlur = false;
+let pendingCtxPoint = null;
 let lastPopCols = 0;
 let ctxLabels = { cut: "Cut", copy: "Copy", paste: "Paste", insertImg: "Insert image...", selectAll: "Select all" };
 
 const syncPopFocus = () => popApp.classList.toggle("focused", document.hasFocus());
-window.addEventListener("focus", syncPopFocus);
+window.addEventListener("focus", () => {
+  syncPopFocus();
+  if (pickingImageForEdit) {
+    setTimeout(() => {
+      if (pickingImageForEdit) finishPopImagePicker();
+    }, 250);
+    return;
+  }
+  if (wasEditingBeforeBlur && !isEditing && curNote) {
+    wasEditingBeforeBlur = false;
+    const saved = savedPopCaret;
+    setTimeout(() => {
+      if (!isEditing && curNote && document.hasFocus()) enterPopoutEdit(null, saved);
+    }, 0);
+  }
+});
 window.addEventListener("blur", () => {
   syncPopFocus();
   if (isEditing && !pickingImageForEdit && !popCtxMenu.classList.contains("open") && !snLightbox.classList.contains("open")) {
+    if (activeEditorEl) {
+      const off = getCaretOffsets(activeEditorEl);
+      if (off) savedPopCaret = off;
+    }
+    wasEditingBeforeBlur = true;
     finishPopoutEdit();
   }
 });
@@ -6275,9 +6421,10 @@ function finishPopoutEdit() {
   savePopoutNow();
 }
 
-function enterPopoutEdit() {
+function enterPopoutEdit(pt, savedOffsets) {
   if (isEditing || !curNote) return;
   isEditing = true;
+  wasEditingBeforeBlur = false;
   popView.style.display = "none";
   renderPopThumbs();
   const ed = document.createElement("div");
@@ -6290,6 +6437,28 @@ function enterPopoutEdit() {
   popBody.appendChild(ed);
   activeEditorEl = ed;
   ed.focus();
+  if (savedOffsets) {
+    restoreCaretOffsets(ed, savedOffsets);
+  } else if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+    placeCaretAtPoint(ed, pt.x, pt.y);
+  } else {
+    const sel = window.getSelection();
+    if (sel) {
+      const range = document.createRange();
+      range.selectNodeContents(ed);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+  const syncPopCaret = () => {
+    const off = getCaretOffsets(ed);
+    if (off) savedPopCaret = off;
+  };
+  syncPopCaret();
+  ed.addEventListener("keyup", syncPopCaret);
+  ed.addEventListener("mouseup", syncPopCaret);
+  ed.addEventListener("blur", syncPopCaret);
 
   ed.addEventListener("paste", (e) => {
     const items = e.clipboardData?.items;
@@ -6318,6 +6487,7 @@ function enterPopoutEdit() {
     if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
     else delete curNote.html;
     curNote.updatedAt = Date.now();
+    syncPopCaret();
     schedulePopoutSave();
   });
   ed.addEventListener("keydown", (e) => {
@@ -6339,6 +6509,8 @@ function enterPopoutEdit() {
         return;
       }
       e.stopPropagation();
+      wasEditingBeforeBlur = false;
+      savedPopCaret = null;
       finishPopoutEdit();
     }
   });
@@ -6469,22 +6641,32 @@ document.addEventListener("contextmenu", (e) => {
   if (isEditing && activeEditorEl) {
     pendingCtxSel = "";
     pendingCtxImg = null;
+    pendingCtxPoint = { x: e.clientX, y: e.clientY };
+    if (selStr.length === 0) {
+      activeEditorEl.focus();
+      placeCaretAtPoint(activeEditorEl, e.clientX, e.clientY);
+      const off = getCaretOffsets(activeEditorEl);
+      if (off) savedPopCaret = off;
+    }
     const hasVal = (activeEditorEl.innerText || "").trim().length > 0;
     openPopCtxMenu(e.clientX, e.clientY, selStr.length > 0, hasVal);
   } else if (targetImg && snLightbox.classList.contains("open")) {
     pendingCtxSel = "";
     pendingCtxImg = targetImg;
+    pendingCtxPoint = null;
     post({ action: "showCtxMenu", kind: "image" });
   } else if (curNote) {
     pendingCtxSel = selStr;
     pendingCtxImg = targetImg || null;
+    pendingCtxPoint = { x: e.clientX, y: e.clientY };
     post({ action: "showCtxMenu", kind: "card", hasSel: selStr.length > 0, hasVal: true, isPinned: isPopPinned, hasImg: !!targetImg });
   }
 });
 
 popBody.addEventListener("click", (e) => {
   if (e.target.closest(".pop-check") || e.target.closest(".pop-link")) return;
-  enterPopoutEdit();
+  if ((window.getSelection()?.toString() || "").length > 0) return;
+  enterPopoutEdit({ x: e.clientX, y: e.clientY });
 });
 
 document.addEventListener("keydown", (e) => {
@@ -6531,7 +6713,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
     } else if (msg.cmd === "cardEdit") {
-      enterPopoutEdit();
+      enterPopoutEdit(pendingCtxPoint);
     } else if (msg.cmd === "cardPin") {
       post({ action: "togglePin" });
     } else if (msg.cmd === "cardCopy" && curNote) {
