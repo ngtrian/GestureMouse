@@ -5133,6 +5133,30 @@ post({ action: "ready" });
 ; QuickNote Pop-out Window (Cửa sổ riêng cho từng ghi chú)
 ; ========================================================
 
+SN_LoadPopoutSize(noteId, &outW, &outH) {
+    outW := 320
+    outH := 260
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
+    raw := ""
+    try raw := RegRead(regKey, noteId)
+    if (raw = "") {
+        try raw := RegRead(regKey, "_default")
+    }
+    if (RegExMatch(raw, "^(\d+),(\d+)$", &m)) {
+        outW := Max(260, Min(2000, Integer(m[1])))
+        outH := Max(180, Min(1600, Integer(m[2])))
+    }
+}
+
+SN_SavePopoutSize(noteId, w, h) {
+    if (noteId = "" || w < 260 || h < 180)
+        return
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
+    val := Integer(w) . "," . Integer(h)
+    try RegWrite(val, "REG_SZ", regKey, noteId)
+    try RegWrite(val, "REG_SZ", regKey, "_default")
+}
+
 OpenStickyNotePopout(noteId, isDraft := false) {
     global SN_PopoutMap
     if (noteId = "")
@@ -5160,7 +5184,9 @@ OpenStickyNotePopout(noteId, isDraft := false) {
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    w := 320, h := 260
+    SN_LoadPopoutSize(noteId, &w, &h)
+    w := Min(w, Max(260, waR - waL - 32))
+    h := Min(h, Max(180, waB - waT - 32))
     offset := Mod(SN_PopoutMap.Count, 6) * 24
     px := Min(Max(waL + 16, waL + ((waR - waL - w) // 2) + offset), waR - w - 16)
     py := Min(Max(waT + 16, waT + ((waB - waT - h) // 2) + offset), waB - h - 16)
@@ -5174,7 +5200,10 @@ OpenStickyNotePopout(noteId, isDraft := false) {
         wv: "",
         ready: false,
         pinned: pinned,
-        isDraft: isDraft
+        isDraft: isDraft,
+        w: w,
+        h: h,
+        canSaveSize: false
     }
     SN_PopoutMap[noteId] := info
 
@@ -5182,6 +5211,7 @@ OpenStickyNotePopout(noteId, isDraft := false) {
     g.OnEvent("Close", (*) => CloseStickyNotePopout(noteId))
 
     g.Show("x" . px . " y" . py . " w" . w . " h" . h)
+    info.canSaveSize := true
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
@@ -5197,6 +5227,11 @@ OnPopoutSize(noteId, minMax, width, height) {
     if (minMax = -1 || !SN_PopoutMap.Has(noteId))
         return
     info := SN_PopoutMap[noteId]
+    if (info.canSaveSize && width >= 260 && height >= 180) {
+        info.w := width
+        info.h := height
+        SN_SavePopoutSize(noteId, width, height)
+    }
     if (IsObject(info.host)) {
         info.host.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
         if (IsObject(info.wv))
@@ -5308,6 +5343,8 @@ CloseStickyNotePopout(noteId) {
     if (!SN_PopoutMap.Has(noteId))
         return
     info := SN_PopoutMap[noteId]
+    if (info.HasOwnProp("w") && info.HasOwnProp("h"))
+        SN_SavePopoutSize(noteId, info.w, info.h)
     SN_PopoutMap.Delete(noteId)
     if (IsObject(info.wv))
         try info.wv.Close()
