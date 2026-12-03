@@ -2518,6 +2518,186 @@ snLightbox.addEventListener("click", (e) => {
 )'
 }
 
+SN_GetSharedNoteEditorJs() {
+    return '
+(
+function createNoteEditorSession(opts) {
+  const note = opts.note;
+  const hostEl = opts.hostEl;
+  const viewEl = opts.viewEl;
+  const scrollEl = opts.scrollEl || null;
+  if (!note || !hostEl || !viewEl) return null;
+
+  const snapOf = (n) => (n.text || "") + "\0" + (n.html || "") + "\0" + JSON.stringify(n.images || []);
+  let beforeSnap = snapOf(note);
+  const prevScroll = scrollEl ? (scrollEl.scrollTop || opts.fallbackScrollTop || 0) : 0;
+
+  viewEl.style.display = "none";
+  const editor = document.createElement("div");
+  editor.className = opts.editorClass || "note-editor";
+  editor.contentEditable = "true";
+  editor.spellcheck = false;
+  editor.innerHTML = (note.html && hasRichFormatting(note.html))
+    ? sanitizeRichHtml(note.html)
+    : plainTextToEditHtml(note.text || "");
+
+  if (opts.beforeEl && opts.beforeEl.parentNode === hostEl) {
+    hostEl.insertBefore(editor, opts.beforeEl);
+  } else {
+    hostEl.appendChild(editor);
+  }
+
+  const syncCaret = () => {
+    const off = getCaretOffsets(editor);
+    if (off) {
+      editor._savedCaret = off;
+      if (opts.onCaretChange) opts.onCaretChange(off);
+    }
+  };
+
+  const applyInitialCaret = () => {
+    if (!editor.isConnected) return;
+    if (scrollEl && prevScroll > 0) scrollEl.scrollTop = prevScroll;
+    editor.focus({ preventScroll: true });
+    if (opts.savedOffsets) {
+      restoreCaretOffsets(editor, opts.savedOffsets);
+    } else if (opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y)) {
+      placeCaretAtPoint(editor, opts.point.x, opts.point.y);
+    } else {
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      if (!scrollEl && opts.editorScrollTop) editor.scrollTop = opts.editorScrollTop;
+    }
+    syncCaret();
+  };
+
+  applyInitialCaret();
+  requestAnimationFrame(() => {
+    if (!editor.isConnected || session.finished) return;
+    const selNow = window.getSelection();
+    if (document.activeElement !== editor || !selNow || selNow.rangeCount === 0 || !editor.contains(selNow.anchorNode)) {
+      applyInitialCaret();
+    }
+  });
+
+  editor.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items;
+    if (items && opts.onImagePaste) {
+      const imgFiles = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) imgFiles.push(f);
+        }
+      }
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        imgFiles.forEach(f => opts.onImagePaste(f));
+        return;
+      }
+    }
+    e.preventDefault();
+    const txt = e.clipboardData?.getData("text/plain") || "";
+    insertPlainTextAtCaret(editor, txt);
+  });
+
+  editor.addEventListener("input", () => {
+    const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+    note.text = htmlToPlainText(cleanHtml);
+    if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+    else delete note.html;
+    note.updatedAt = Date.now();
+    syncCaret();
+    if (opts.onChange) opts.onChange(note, editor);
+    if (opts.onSaveSchedule) opts.onSaveSchedule();
+  });
+
+  editor.addEventListener("keyup", syncCaret);
+  editor.addEventListener("mouseup", syncCaret);
+  editor.addEventListener("blur", syncCaret);
+  editor.addEventListener("focus", () => {
+    if (opts.onFocus) opts.onFocus(editor);
+  });
+
+  editor.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && k === "b") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("bold", editor);
+    } else if (mod && !e.shiftKey && k === "i") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("italic", editor);
+    } else if (mod && !e.shiftKey && k === "u") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("underline", editor);
+    } else if (mod && e.shiftKey && k === "l") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("insertUnorderedList", editor);
+    } else if (e.key === "Escape") {
+      if (opts.onEscapeBeforeClose && opts.onEscapeBeforeClose()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      e.stopPropagation();
+      session.finish({ fromEscape: true });
+    }
+  });
+
+  const session = {
+    editor,
+    note,
+    finished: false,
+    isDirty: () => (snapOf(note) !== beforeSnap),
+    syncFromNote: (newNote) => {
+      if (session.finished || !newNote) return;
+      note.text = newNote.text || "";
+      if (newNote.html) note.html = newNote.html;
+      else delete note.html;
+      if (Array.isArray(newNote.images)) note.images = [...newNote.images];
+      else delete note.images;
+      if (newNote.updatedAt) note.updatedAt = newNote.updatedAt;
+      beforeSnap = snapOf(note);
+      const saved = getCaretOffsets(editor);
+      editor.innerHTML = (note.html && hasRichFormatting(note.html))
+        ? sanitizeRichHtml(note.html)
+        : plainTextToEditHtml(note.text || "");
+      if (saved) restoreCaretOffsets(editor, saved);
+    },
+    finish: (finishOpts) => {
+      if (session.finished) return;
+      session.finished = true;
+      const curScroll = scrollEl ? scrollEl.scrollTop : (editor.scrollTop || 0);
+      if (opts.onBeforeFinish) opts.onBeforeFinish(editor);
+      const isAbort = !!(finishOpts && finishOpts.abort);
+      if (editor.parentNode) {
+        if (!isAbort) {
+          const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+          note.text = htmlToPlainText(cleanHtml);
+          if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+          else delete note.html;
+        }
+        editor.remove();
+      }
+      const changed = !isAbort && (snapOf(note) !== beforeSnap);
+      if (changed) note.updatedAt = Date.now();
+      viewEl.style.display = "";
+      if (opts.onFinish) opts.onFinish({ changed, empty: !hasNoteContent(note), scrollTop: curScroll, finishOpts });
+      if (scrollEl && curScroll > 0) scrollEl.scrollTop = curScroll;
+    }
+  };
+  return session;
+}
+)'
+}
+
 GetStickyNoteHtml() {
     return '
 (
@@ -3767,7 +3947,7 @@ const composerImgBtn = document.getElementById("composerImgBtn");
 const composerImgInput = document.getElementById("composerImgInput");
 const composerClearBtn = document.getElementById("composerClearBtn");
 
-)' . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . '
+)' . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . SN_GetSharedNoteEditorJs() . '
 (
 let composerImages = [];
 let pickingImageForEdit = false;
@@ -4057,6 +4237,8 @@ let pendingCtxCard = null;
 let pendingCtxSel = "";
 let pendingCtxPoint = null;
 let lastFocusedEditor = null;
+let wasEditingNoteId = "";
+let wasEditingCaret = null;
 let pointerDownInWindow = false;
 let pointerDownOnCard = false;
 let pointerDownTimer = 0;
@@ -4263,6 +4445,21 @@ composerImgInput.addEventListener("change", async () => {
 });
 composerImgInput.addEventListener("cancel", finishImagePicker);
 window.addEventListener("blur", () => {
+  if (saveTimer) saveNow();
+  if (activeCardFinishEdit && !pickingImageForEdit && !snCtxMenu.classList.contains("open") && !snLightbox.classList.contains("open")) {
+    const ed = document.activeElement;
+    if (ed && ed.classList && ed.classList.contains("note-editor")) {
+      const cardEl = ed.closest(".note-card");
+      wasEditingNoteId = cardEl?.dataset?.noteId || "";
+      wasEditingCaret = getCaretOffsets(ed) || ed._savedCaret || null;
+    } else {
+      wasEditingNoteId = "";
+      wasEditingCaret = null;
+    }
+    lastFocusedEditor = null;
+    activeCardFinishEdit(false);
+    return;
+  }
   const ae = document.activeElement;
   if (ae && ae.isContentEditable && ae.isConnected) {
     lastFocusedEditor = ae;
@@ -4279,6 +4476,20 @@ window.addEventListener("focus", () => {
     }, 250);
     return;
   }
+  if (!pointerDownInWindow && wasEditingNoteId) {
+    const nid = wasEditingNoteId;
+    const saved = wasEditingCaret;
+    wasEditingNoteId = "";
+    wasEditingCaret = null;
+    setTimeout(() => {
+      if (pointerDownInWindow) return;
+      const targetCard = Array.from(notesWrap.querySelectorAll(".note-card")).find(c => c.dataset.noteId === nid);
+      if (targetCard && targetCard._enterEdit) targetCard._enterEdit(null, saved);
+    }, 0);
+    return;
+  }
+  wasEditingNoteId = "";
+  wasEditingCaret = null;
   if (!pointerDownInWindow && lastFocusedEditor && lastFocusedEditor.isConnected && lastFocusedEditor._savedCaret) {
     const ed = lastFocusedEditor;
     const saved = ed._savedCaret;
@@ -4767,6 +4978,7 @@ function buildViewContent(note, viewEl, readOnly) {
 function createNoteCardElement(note, origIdx) {
   const card = document.createElement("div");
   card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4) + (!trashMode && note.pinned ? " pinned" : "");
+  card.dataset.noteId = note.id || "";
   card._isPinned = !!note.pinned;
 
   const viewEl = document.createElement("div");
@@ -4837,7 +5049,7 @@ function createNoteCardElement(note, origIdx) {
     return card;
   }
 
-  const enterEdit = (pt) => {
+  const enterEdit = (pt, savedOffsets) => {
     if (card.querySelector(".note-editor")) return;
     const beforeTop = card.getBoundingClientRect().top;
     if (activeCardFinishEdit) activeCardFinishEdit(true);
@@ -4848,15 +5060,6 @@ function createNoteCardElement(note, origIdx) {
     const beforeSnap = snapshotState();
     card.classList.add("editing");
     card.classList.remove("img-only");
-    viewEl.style.display = "none";
-    const editor = document.createElement("div");
-    editor.className = "note-editor";
-    editor.contentEditable = "true";
-    editor.spellcheck = false;
-    editor.innerHTML = (note.html && hasRichFormatting(note.html))
-      ? sanitizeRichHtml(note.html)
-      : plainTextToEditHtml(note.text || "");
-    card.insertBefore(editor, viewEl);
     const onCardImageAdd = async (file) => {
       if (Array.isArray(note.images) && note.images.length >= 6) return;
       const fn = await compressAndSaveImage(file);
@@ -4869,89 +5072,61 @@ function createNoteCardElement(note, origIdx) {
         layoutCardMasonry();
       }
     };
-    editor._onImageAdd = onCardImageAdd;
-    setupRichEditor(editor, null, onCardImageAdd);
-    const applyInitialCaret = () => {
-      if (!editor.isConnected) return;
-      editor.focus({ preventScroll: true });
-      if (adjPt && Number.isFinite(adjPt.x) && Number.isFinite(adjPt.y)) {
-        placeCaretAtPoint(editor, adjPt.x, adjPt.y);
-      } else {
-        const sel = window.getSelection();
-        if (sel) {
-          const range = document.createRange();
-          range.selectNodeContents(editor);
-          range.collapse(false);
-          sel.removeAllRanges();
-          sel.addRange(range);
+    let finishEdit = null;
+    const session = createNoteEditorSession({
+      note,
+      hostEl: card,
+      beforeEl: viewEl,
+      viewEl,
+      editorClass: "note-editor",
+      point: adjPt,
+      savedOffsets,
+      editorScrollTop: note._editorScrollTop || 0,
+      onImagePaste: onCardImageAdd,
+      onSaveSchedule: scheduleSave,
+      onChange: () => layoutCardMasonry(),
+      onFocus: (ed) => { lastFocusedEditor = ed; },
+      onFormat: (cmd, ed) => applyFormat(cmd, ed, null),
+      onBeforeFinish: (ed) => {
+        if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
+        if (lastFocusedEditor === ed) lastFocusedEditor = null;
+        card.classList.remove("editing");
+      },
+      onFinish: ({ empty, scrollTop, finishOpts }) => {
+        const skipRender = !!(finishOpts && finishOpts.skipRender);
+        const isAbort = !!(finishOpts && finishOpts.abort);
+        note._editorScrollTop = scrollTop || 0;
+        if (isAbort) return;
+        if (empty) {
+          pushUndoSnapshot(beforeSnap);
+          const curIdx = notes.indexOf(note);
+          if (curIdx !== -1) notes.splice(curIdx, 1);
+          saveNow();
+          if (!skipRender) renderNotes();
+          else card.remove();
+          return;
         }
-        if (note._editorScrollTop) editor.scrollTop = note._editorScrollTop;
-      }
-      const initOff = getCaretOffsets(editor);
-      if (initOff) editor._savedCaret = initOff;
-    };
-    applyInitialCaret();
-    requestAnimationFrame(() => {
-      if (!editor.isConnected) return;
-      const selNow = window.getSelection();
-      if (document.activeElement !== editor || !selNow || selNow.rangeCount === 0 || !editor.contains(selNow.anchorNode)) {
-        applyInitialCaret();
-      }
-    });
-
-    editor.addEventListener("input", () => {
-      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-      note.text = htmlToPlainText(cleanHtml);
-      if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-      else delete note.html;
-      note.updatedAt = Date.now();
-      scheduleSave();
-      layoutCardMasonry();
-    });
-    const finishEdit = (skipRender) => {
-      if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
-      if (lastFocusedEditor === editor) lastFocusedEditor = null;
-      if (!editor.parentNode) return;
-      card.classList.remove("editing");
-      note._editorScrollTop = editor.scrollTop || 0;
-      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-      note.text = htmlToPlainText(cleanHtml);
-      if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-      else delete note.html;
-      editor.remove();
-      if (!hasNoteContent(note)) {
-        pushUndoSnapshot(beforeSnap);
-        const curIdx = notes.indexOf(note);
-        if (curIdx !== -1) notes.splice(curIdx, 1);
+        const changed = snapshotState() !== beforeSnap;
+        if (changed) {
+          note.updatedAt = Date.now();
+          pushUndoSnapshot(beforeSnap);
+        }
+        buildViewContent(note, viewEl, false);
+        syncNoteViewTruncation(viewEl);
+        syncCardImgClasses();
         saveNow();
-        if (!skipRender) renderNotes();
-        else card.remove();
-        return;
-      }
-      const changed = snapshotState() !== beforeSnap;
-      if (changed) {
-        note.updatedAt = Date.now();
-        pushUndoSnapshot(beforeSnap);
-      }
-      buildViewContent(note, viewEl, false);
-      viewEl.style.display = "";
-      syncNoteViewTruncation(viewEl);
-      syncCardImgClasses();
-      saveNow();
-      if ((changed || pendingRenderOnIdle) && !skipRender) {
-        pendingRenderOnIdle = false;
-        renderNotes();
-      } else {
-        layoutCardMasonry();
-      }
-    };
-    activeCardFinishEdit = finishEdit;
-    editor.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        finishEdit();
+        if ((changed || pendingRenderOnIdle) && !skipRender) {
+          pendingRenderOnIdle = false;
+          renderNotes();
+        } else {
+          layoutCardMasonry();
+        }
       }
     });
+    if (!session) return;
+    session.editor._onImageAdd = onCardImageAdd;
+    finishEdit = (skipRender, abort) => session.finish({ skipRender: !!skipRender, abort: !!abort });
+    activeCardFinishEdit = finishEdit;
   };
 
   const deleteNoteObj = () => {
@@ -4989,8 +5164,12 @@ function createNoteCardElement(note, origIdx) {
   card.addEventListener("click", (e) => {
     if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
       return;
-    if ((window.getSelection()?.toString() || "").length > 0)
+    const selStr = window.getSelection()?.toString() || "";
+    if (selStr.length > 0) {
+      const off = getCaretOffsets(viewEl);
+      enterEdit(null, off);
       return;
+    }
     enterEdit({ x: e.clientX, y: e.clientY });
   });
 
@@ -5556,7 +5735,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   }
   if (dataChanged || trashMode !== prevTrash || viewMode !== prevView || !notesWrap.hasChildNodes()) {
     if (!document.hasFocus() && activeCardFinishEdit) {
-      activeCardFinishEdit(true);
+      activeCardFinishEdit(true, true);
     }
     if (trashMode === prevTrash && viewMode === prevView && (activeCardFinishEdit || openMenuEl || pointerDownInWindow)) {
       pendingRenderOnIdle = true;
@@ -6342,12 +6521,12 @@ let pendingCtxImg = null;
 let saveTimer = 0;
 let isEditing = false;
 let activeEditorEl = null;
+let activePopSession = null;
 let savedPopCaret = null;
 let savedPopScrollTop = 0;
 let wasEditingBeforeBlur = false;
 let popPointerDown = false;
 let popPointerTimer = 0;
-let popEditSnap = "";
 document.addEventListener("mousedown", () => {
   popPointerDown = true;
   clearTimeout(popPointerTimer);
@@ -6402,7 +6581,7 @@ window.addEventListener("beforeunload", () => {
   if (saveTimer || isEditing) savePopoutNow();
 });
 
-)' . SN_GetSharedRichTextJs() . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . '
+)' . SN_GetSharedRichTextJs() . SN_GetSharedImageJs() . SN_GetSharedLightboxJs() . SN_GetSharedNoteEditorJs() . '
 (
 function appendTextWithLinks(container, text) {
   const urlRe = /(https?:\/\/[^\s<>"'\)]+)/gi;
@@ -6515,6 +6694,7 @@ function renderPopout() {
       }
     });
     popView.appendChild(tmp);
+    if (prevScroll > 0) popBody.scrollTop = prevScroll;
     return;
   }
   const lines = (curNote.text || "").split("\n");
@@ -6559,125 +6739,49 @@ function renderPopout() {
 }
 
 function finishPopoutEdit() {
-  if (!isEditing || !activeEditorEl) return;
-  const prevScroll = popBody.scrollTop;
-  savedPopScrollTop = prevScroll;
-  const ed = activeEditorEl;
-  const cleanHtml = sanitizeRichHtml(ed.innerHTML);
-  let changed = !!saveTimer;
-  if (curNote) {
-    curNote.text = htmlToPlainText(cleanHtml);
-    if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
-    else delete curNote.html;
-    const nextSnap = (curNote.text || "") + "\0" + (curNote.html || "") + "\0" + JSON.stringify(curNote.images || []);
-    if (nextSnap !== popEditSnap) changed = true;
-    if (changed) curNote.updatedAt = Date.now();
-  }
-  ed.remove();
-  activeEditorEl = null;
-  isEditing = false;
-  popView.style.display = "";
-  renderPopout();
-  if (prevScroll > 0) popBody.scrollTop = prevScroll;
-  if (changed) savePopoutNow();
+  if (activePopSession) activePopSession.finish();
 }
 
 function enterPopoutEdit(pt, savedOffsets) {
   if (isEditing || !curNote) return;
-  const prevScroll = popBody.scrollTop || savedPopScrollTop || 0;
   isEditing = true;
   wasEditingBeforeBlur = false;
-  popEditSnap = (curNote.text || "") + "\0" + (curNote.html || "") + "\0" + JSON.stringify(curNote.images || []);
-  popView.style.display = "none";
   renderPopThumbs();
-  const ed = document.createElement("div");
-  ed.className = "pop-editor";
-  ed.contentEditable = "true";
-  ed.spellcheck = false;
-  ed.innerHTML = (curNote.html && hasRichFormatting(curNote.html))
-    ? sanitizeRichHtml(curNote.html)
-    : plainTextToEditHtml(curNote.text || "");
-  popBody.appendChild(ed);
-  activeEditorEl = ed;
-  if (prevScroll > 0) popBody.scrollTop = prevScroll;
-  ed.focus({ preventScroll: true });
-  if (savedOffsets) {
-    restoreCaretOffsets(ed, savedOffsets);
-  } else if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
-    placeCaretAtPoint(ed, pt.x, pt.y);
-  } else {
-    const sel = window.getSelection();
-    if (sel) {
-      const range = document.createRange();
-      range.selectNodeContents(ed);
-      range.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-  }
-  const syncPopCaret = () => {
-    const off = getCaretOffsets(ed);
-    if (off) savedPopCaret = off;
-  };
-  syncPopCaret();
-  ed.addEventListener("keyup", syncPopCaret);
-  ed.addEventListener("mouseup", syncPopCaret);
-  ed.addEventListener("blur", syncPopCaret);
-
-  ed.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items;
-    if (items) {
-      const imgFiles = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type && items[i].type.startsWith("image/")) {
-          const f = items[i].getAsFile();
-          if (f) imgFiles.push(f);
-        }
-      }
-      if (imgFiles.length > 0) {
-        e.preventDefault();
-        imgFiles.forEach(f => addPopImageFile(f));
-        return;
-      }
-    }
-    e.preventDefault();
-    const txt = e.clipboardData?.getData("text/plain") || "";
-    insertPlainTextAtCaret(ed, txt);
-  });
-
-  ed.addEventListener("input", () => {
-    const cleanHtml = sanitizeRichHtml(ed.innerHTML);
-    curNote.text = htmlToPlainText(cleanHtml);
-    if (hasRichFormatting(cleanHtml)) curNote.html = cleanHtml;
-    else delete curNote.html;
-    curNote.updatedAt = Date.now();
-    syncPopCaret();
-    schedulePopoutSave();
-  });
-  ed.addEventListener("keydown", (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (mod && !e.shiftKey && k === "b") {
-      e.preventDefault(); applyPopFormat("bold", ed);
-    } else if (mod && !e.shiftKey && k === "i") {
-      e.preventDefault(); applyPopFormat("italic", ed);
-    } else if (mod && !e.shiftKey && k === "u") {
-      e.preventDefault(); applyPopFormat("underline", ed);
-    } else if (mod && e.shiftKey && k === "l") {
-      e.preventDefault(); applyPopFormat("insertUnorderedList", ed);
-    } else if (e.key === "Escape") {
+  activePopSession = createNoteEditorSession({
+    note: curNote,
+    hostEl: popBody,
+    viewEl: popView,
+    scrollEl: popBody,
+    fallbackScrollTop: savedPopScrollTop,
+    editorClass: "pop-editor",
+    point: pt,
+    savedOffsets,
+    onImagePaste: addPopImageFile,
+    onSaveSchedule: schedulePopoutSave,
+    onCaretChange: (off) => { savedPopCaret = off; },
+    onFormat: (cmd, ed) => applyPopFormat(cmd, ed),
+    onEscapeBeforeClose: () => {
       if (popCtxMenu.classList.contains("open")) {
-        e.preventDefault();
-        e.stopPropagation();
         closePopCtxMenu();
-        return;
+        return true;
       }
-      e.stopPropagation();
-      wasEditingBeforeBlur = false;
-      savedPopCaret = null;
-      finishPopoutEdit();
+      return false;
+    },
+    onFinish: ({ changed, scrollTop, finishOpts }) => {
+      activePopSession = null;
+      activeEditorEl = null;
+      isEditing = false;
+      savedPopScrollTop = scrollTop || 0;
+      if (finishOpts && finishOpts.fromEscape) {
+        wasEditingBeforeBlur = false;
+        savedPopCaret = null;
+      }
+      renderPopout();
+      if (scrollTop > 0) popBody.scrollTop = scrollTop;
+      if (changed || saveTimer) savePopoutNow();
     }
   });
+  if (activePopSession) activeEditorEl = activePopSession.editor;
 }
 
 function closePopCtxMenu() {
@@ -6832,7 +6936,12 @@ popBody.addEventListener("scroll", () => {
 });
 popBody.addEventListener("click", (e) => {
   if (e.target.closest(".pop-check") || e.target.closest(".pop-link")) return;
-  if ((window.getSelection()?.toString() || "").length > 0) return;
+  const selStr = window.getSelection()?.toString() || "";
+  if (selStr.length > 0) {
+    const off = getCaretOffsets(popView);
+    enterPopoutEdit(null, off);
+    return;
+  }
   enterPopoutEdit({ x: e.clientX, y: e.clientY });
 });
 
@@ -6926,6 +7035,9 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   curNote = found;
   const colorIdx = Number(found.color || 0) % 4;
   popApp.className = "pop-app c" + colorIdx + (msg.autoColor === false ? " no-color" : "");
+  if (isEditing && activePopSession && !activePopSession.isDirty()) {
+    activePopSession.syncFromNote(found);
+  }
   renderPopout();
   if (msg.isDraft && !isEditing) enterPopoutEdit();
 });
