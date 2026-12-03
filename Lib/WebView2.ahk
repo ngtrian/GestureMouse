@@ -239,12 +239,18 @@ class WebView2Host {
             try ObjRelease(this.Env)
             this.Env := 0
         }
-        for h in this._handlers {
-            if (h.Has("cb"))
-                CallbackFree(h["cb"])
-        }
+        handlers := this._handlers
         this._handlers := []
+        if (handlers.Length > 0)
+            SetTimer(() => WebView2Host._FreeHandlers(handlers), -100)
         this._ready := false
+    }
+
+    static _FreeHandlers(handlers) {
+        for h in handlers {
+            if (h.Has("cb"))
+                try CallbackFree(h["cb"])
+        }
     }
 
     _MakeComHandler(fn) {
