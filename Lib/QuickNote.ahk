@@ -5474,12 +5474,18 @@ html, body {
 .pop-btn svg { width: 13px; height: 13px; }
 .pop-body {
   flex: 1; min-height: 0; overflow-y: auto;
-  padding: 24px 12px 10px 12px;
+  margin: 26px 5px 4px 0;
+  padding: 2px 7px 10px 12px;
   cursor: text;
 }
-.pop-body::-webkit-scrollbar { width: 4px; }
+.pop-body::-webkit-scrollbar { width: 7px; }
 .pop-body::-webkit-scrollbar-track { background: transparent; }
-.pop-body::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; }
+.pop-body::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
 .pop-view {
   font-size: 12.5px; line-height: 1.5; word-break: break-word; white-space: pre-wrap;
 }
