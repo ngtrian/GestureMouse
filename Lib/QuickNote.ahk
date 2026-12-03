@@ -2031,6 +2031,10 @@ function getCaretOffsets(containerEl) {
           total += 1;
           return;
         }
+        if (tag === "INPUT" && (node.classList.contains("note-check") || node.classList.contains("pop-check"))) {
+          total += 4;
+          return;
+        }
         const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
         if (isBlock && node !== containerEl && node.previousSibling) {
           total += 1;
@@ -2521,6 +2525,68 @@ snLightbox.addEventListener("click", (e) => {
 SN_GetSharedNoteEditorJs() {
     return '
 (
+function attachRichEditorBehavior(editor, opts) {
+  const syncCaret = () => {
+    const off = getCaretOffsets(editor);
+    if (off) {
+      editor._savedCaret = off;
+      if (opts.onCaretChange) opts.onCaretChange(off);
+    }
+    if (opts.onFmtState) opts.onFmtState(editor);
+  };
+
+  editor.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items;
+    if (items && opts.onImagePaste) {
+      const imgFiles = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) imgFiles.push(f);
+        }
+      }
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        imgFiles.forEach(f => opts.onImagePaste(f));
+        return;
+      }
+    }
+    e.preventDefault();
+    const txt = e.clipboardData?.getData("text/plain") || "";
+    insertPlainTextAtCaret(editor, txt);
+  });
+
+  editor.addEventListener("keyup", syncCaret);
+  editor.addEventListener("mouseup", syncCaret);
+  editor.addEventListener("blur", syncCaret);
+  editor.addEventListener("focus", () => {
+    if (opts.onFocus) opts.onFocus(editor);
+    if (opts.onFmtState) opts.onFmtState(editor);
+  });
+
+  editor.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && k === "b") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("bold", editor);
+    } else if (mod && !e.shiftKey && k === "i") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("italic", editor);
+    } else if (mod && !e.shiftKey && k === "u") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("underline", editor);
+    } else if (mod && e.shiftKey && k === "l") {
+      e.preventDefault();
+      if (opts.onFormat) opts.onFormat("insertUnorderedList", editor);
+    } else if (e.key === "Escape" && opts.onEscape) {
+      opts.onEscape(e);
+    }
+  });
+
+  return syncCaret;
+}
+
 function createNoteEditorSession(opts) {
   const note = opts.note;
   const hostEl = opts.hostEl;
@@ -2530,6 +2596,8 @@ function createNoteEditorSession(opts) {
 
   const snapOf = (n) => (n.text || "") + "\0" + (n.html || "") + "\0" + JSON.stringify(n.images || []);
   let beforeSnap = snapOf(note);
+  let dirty = false;
+  let syncTimer = 0;
   const prevScroll = scrollEl ? (scrollEl.scrollTop || opts.fallbackScrollTop || 0) : 0;
 
   viewEl.style.display = "none";
@@ -2547,13 +2615,32 @@ function createNoteEditorSession(opts) {
     hostEl.appendChild(editor);
   }
 
-  const syncCaret = () => {
-    const off = getCaretOffsets(editor);
-    if (off) {
-      editor._savedCaret = off;
-      if (opts.onCaretChange) opts.onCaretChange(off);
-    }
+  const flushModel = () => {
+    clearTimeout(syncTimer);
+    syncTimer = 0;
+    if (!editor.parentNode) return;
+    const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+    note.text = htmlToPlainText(cleanHtml);
+    if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+    else delete note.html;
+    if (snapOf(note) !== beforeSnap) note.updatedAt = Date.now();
   };
+
+  const syncCaret = attachRichEditorBehavior(editor, {
+    onImagePaste: opts.onImagePaste,
+    onCaretChange: opts.onCaretChange,
+    onFocus: opts.onFocus,
+    onFormat: opts.onFormat,
+    onEscape: (e) => {
+      if (opts.onEscapeBeforeClose && opts.onEscapeBeforeClose()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      e.stopPropagation();
+      session.finish({ fromEscape: true });
+    }
+  });
 
   const applyInitialCaret = () => {
     if (!editor.isConnected) return;
@@ -2586,78 +2673,25 @@ function createNoteEditorSession(opts) {
     }
   });
 
-  editor.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items;
-    if (items && opts.onImagePaste) {
-      const imgFiles = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type && items[i].type.startsWith("image/")) {
-          const f = items[i].getAsFile();
-          if (f) imgFiles.push(f);
-        }
-      }
-      if (imgFiles.length > 0) {
-        e.preventDefault();
-        imgFiles.forEach(f => opts.onImagePaste(f));
-        return;
-      }
-    }
-    e.preventDefault();
-    const txt = e.clipboardData?.getData("text/plain") || "";
-    insertPlainTextAtCaret(editor, txt);
-  });
-
   editor.addEventListener("input", () => {
-    const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-    note.text = htmlToPlainText(cleanHtml);
-    if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-    else delete note.html;
-    note.updatedAt = Date.now();
+    dirty = true;
     syncCaret();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(flushModel, 140);
     if (opts.onChange) opts.onChange(note, editor);
     if (opts.onSaveSchedule) opts.onSaveSchedule();
-  });
-
-  editor.addEventListener("keyup", syncCaret);
-  editor.addEventListener("mouseup", syncCaret);
-  editor.addEventListener("blur", syncCaret);
-  editor.addEventListener("focus", () => {
-    if (opts.onFocus) opts.onFocus(editor);
-  });
-
-  editor.addEventListener("keydown", (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (mod && !e.shiftKey && k === "b") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("bold", editor);
-    } else if (mod && !e.shiftKey && k === "i") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("italic", editor);
-    } else if (mod && !e.shiftKey && k === "u") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("underline", editor);
-    } else if (mod && e.shiftKey && k === "l") {
-      e.preventDefault();
-      if (opts.onFormat) opts.onFormat("insertUnorderedList", editor);
-    } else if (e.key === "Escape") {
-      if (opts.onEscapeBeforeClose && opts.onEscapeBeforeClose()) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      e.stopPropagation();
-      session.finish({ fromEscape: true });
-    }
   });
 
   const session = {
     editor,
     note,
     finished: false,
-    isDirty: () => (snapOf(note) !== beforeSnap),
+    isDirty: () => dirty || (snapOf(note) !== beforeSnap),
     syncFromNote: (newNote) => {
       if (session.finished || !newNote) return;
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+      dirty = false;
       note.text = newNote.text || "";
       if (newNote.html) note.html = newNote.html;
       else delete note.html;
@@ -2674,16 +2708,13 @@ function createNoteEditorSession(opts) {
     finish: (finishOpts) => {
       if (session.finished) return;
       session.finished = true;
+      clearTimeout(syncTimer);
+      syncTimer = 0;
       const curScroll = scrollEl ? scrollEl.scrollTop : (editor.scrollTop || 0);
       if (opts.onBeforeFinish) opts.onBeforeFinish(editor);
       const isAbort = !!(finishOpts && finishOpts.abort);
       if (editor.parentNode) {
-        if (!isAbort) {
-          const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-          note.text = htmlToPlainText(cleanHtml);
-          if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-          else delete note.html;
-        }
+        if (!isAbort) flushModel();
         editor.remove();
       }
       const changed = !isAbort && (snapOf(note) !== beforeSnap);
@@ -4351,55 +4382,13 @@ function wireFmtBar(barEl, editorEl) {
   });
 }
 function setupRichEditor(editorEl, barEl, onImagePaste) {
-  editorEl.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items;
-    if (items && onImagePaste) {
-      const imgFiles = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type && items[i].type.startsWith("image/")) {
-          const f = items[i].getAsFile();
-          if (f) imgFiles.push(f);
-        }
-      }
-      if (imgFiles.length > 0) {
-        e.preventDefault();
-        imgFiles.forEach(f => onImagePaste(f));
-        return;
-      }
-    }
-    e.preventDefault();
-    const txt = e.clipboardData?.getData("text/plain") || "";
-    insertPlainTextAtCaret(editorEl, txt);
+  const syncCaret = attachRichEditorBehavior(editorEl, {
+    onImagePaste,
+    onFmtState: (ed) => updateFmtBarState(barEl, ed),
+    onFocus: (ed) => { lastFocusedEditor = ed; },
+    onFormat: (cmd, ed) => applyFormat(cmd, ed, barEl)
   });
-  const saveCaret = () => {
-    const off = getCaretOffsets(editorEl);
-    if (off) editorEl._savedCaret = off;
-  };
-  const syncBar = () => {
-    saveCaret();
-    updateFmtBarState(barEl, editorEl);
-  };
-  editorEl.addEventListener("keyup", syncBar);
-  editorEl.addEventListener("mouseup", syncBar);
-  editorEl.addEventListener("input", saveCaret);
-  editorEl.addEventListener("blur", saveCaret);
-  editorEl.addEventListener("focus", () => {
-    lastFocusedEditor = editorEl;
-    updateFmtBarState(barEl, editorEl);
-  });
-  editorEl.addEventListener("keydown", (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (mod && !e.shiftKey && k === "b") {
-      e.preventDefault(); applyFormat("bold", editorEl, barEl);
-    } else if (mod && !e.shiftKey && k === "i") {
-      e.preventDefault(); applyFormat("italic", editorEl, barEl);
-    } else if (mod && !e.shiftKey && k === "u") {
-      e.preventDefault(); applyFormat("underline", editorEl, barEl);
-    } else if (mod && e.shiftKey && k === "l") {
-      e.preventDefault(); applyFormat("insertUnorderedList", editorEl, barEl);
-    }
-  });
+  editorEl.addEventListener("input", syncCaret);
 }
 function refreshComposerThumbs() {
   renderThumbs(composerThumbs, composerImages, true, (idx) => {
