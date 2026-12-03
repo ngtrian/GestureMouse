@@ -4808,8 +4808,8 @@ function createNoteCardElement(note, origIdx) {
     });
 
     menu.appendChild(itemPin);
-    menu.appendChild(itemCopy);
     menu.appendChild(itemPopout);
+    menu.appendChild(itemCopy);
     menu.appendChild(itemDel);
     card.appendChild(menu);
     openMenuEl = menu;
@@ -5524,6 +5524,8 @@ OnPopoutWebMessage(noteId, jsonStr) {
             info.isDraft := true
         case "closeWindow":
             SetTimer(() => CloseStickyNotePopout(noteId), -1)
+        case "openMainNotes":
+            SetTimer(() => ShowStickyNote(), -1)
         case "newPopoutNote":
             nowMs := DateDiff(A_NowUTC, "19700101000000", "Seconds") * 1000 + Mod(A_TickCount, 1000)
             while (SN_PopoutMap.Has("n" . nowMs))
@@ -5599,6 +5601,7 @@ PushPopoutState(noteId) {
         . ',"pinned":' . (info.pinned ? "true" : "false")
         . ',"nextColor":' . nextColor
         . ',"title":"' . EscapeJsonStr(L("SN_PopoutTitle")) . '"'
+        . ',"listTip":"' . EscapeJsonStr(L("SN_Title")) . '"'
         . ',"addTip":"' . EscapeJsonStr(L("SN_AddTip")) . '"'
         . ',"addImageTip":"' . EscapeJsonStr(L("SN_AddImageTip")) . '"'
         . ',"copyImgTip":"' . EscapeJsonStr(L("SN_CtxCopyImg")) . '"'
@@ -5948,9 +5951,14 @@ html, body {
 <body>
 <div class="pop-app" id="popApp">
   <div class="pop-hdr" id="popHdr">
-    <button type="button" class="pop-btn" id="popNewBtn" title="New note">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    </button>
+    <div class="pop-actions">
+      <button type="button" class="pop-btn" id="popListBtn" title="Quick Note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      </button>
+      <button type="button" class="pop-btn" id="popNewBtn" title="New note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
     <div class="pop-actions">
       <button type="button" class="pop-btn" id="popPinBtn" title="Pin on top">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
@@ -5988,6 +5996,7 @@ html, body {
 const post = (obj) => window.chrome?.webview?.postMessage(obj);
 const popApp = document.getElementById("popApp");
 const popHdr = document.getElementById("popHdr");
+const popListBtn = document.getElementById("popListBtn");
 const popNewBtn = document.getElementById("popNewBtn");
 const popPinBtn = document.getElementById("popPinBtn");
 const popCloseBtn = document.getElementById("popCloseBtn");
@@ -6034,6 +6043,7 @@ syncPopFocus();
 popHdr.addEventListener("mousedown", (e) => {
   if (e.button === 0 && !e.target.closest("button")) post({ action: "dragWindow" });
 });
+popListBtn.addEventListener("click", () => post({ action: "openMainNotes" }));
 popNewBtn.addEventListener("click", () => post({ action: "newPopoutNote" }));
 popPinBtn.addEventListener("click", () => post({ action: "togglePin" }));
 popCloseBtn.addEventListener("click", () => {
@@ -6493,6 +6503,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
   curNoteId = msg.noteId || "";
   isDraftNote = !!msg.isDraft;
   isPopPinned = !!msg.pinned;
+  popListBtn.title = msg.listTip || "Quick Note";
   popNewBtn.title = msg.addTip || "New note";
   popCtxFmtImgBtn.title = msg.addImageTip || "Add image (or paste Ctrl+V)";
   snLightboxCopyBtn.title = msg.copyImgTip || "Copy image";
