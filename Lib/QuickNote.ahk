@@ -3,6 +3,7 @@
 ; ========================================================
 global SN_PickingFile := false
 global SN_PopoutMap := Map()
+global SN_ShuttingDown := false
 global SN_IconBig := 0
 global SN_IconSmall := 0
 
@@ -5310,31 +5311,114 @@ post({ action: "ready" });
 ; QuickNote Pop-out Window (Cửa sổ riêng cho từng ghi chú)
 ; ========================================================
 
-SN_LoadPopoutSize(noteId, &outW, &outH) {
+SN_LoadPopoutState(noteId, &outX, &outY, &outW, &outH, &outPinned) {
+    outX := ""
+    outY := ""
     outW := 320
     outH := 260
+    outPinned := true
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
     raw := ""
     try raw := RegRead(regKey, noteId)
     if (raw = "") {
         try raw := RegRead(regKey, "_default")
     }
-    if (RegExMatch(raw, "^(\d+),(\d+)$", &m)) {
+    if (RegExMatch(raw, "^(-?\d+),(-?\d+),(\d+),(\d+),([01])$", &m)) {
+        outX := Integer(m[1])
+        outY := Integer(m[2])
+        outW := Max(260, Min(2000, Integer(m[3])))
+        outH := Max(180, Min(1600, Integer(m[4])))
+        outPinned := (m[5] = "1")
+    } else if (RegExMatch(raw, "^(\d+),(\d+)$", &m)) {
         outW := Max(260, Min(2000, Integer(m[1])))
         outH := Max(180, Min(1600, Integer(m[2])))
     }
 }
 
-SN_SavePopoutSize(noteId, w, h) {
+SN_SavePopoutState(noteId, x, y, w, h, pinned := true) {
     if (noteId = "" || w < 260 || h < 180)
         return
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
-    val := Integer(w) . "," . Integer(h)
+    val := Integer(x) . "," . Integer(y) . "," . Integer(w) . "," . Integer(h) . "," . (pinned ? "1" : "0")
     try RegWrite(val, "REG_SZ", regKey, noteId)
-    try RegWrite(val, "REG_SZ", regKey, "_default")
+    try RegWrite(Integer(w) . "," . Integer(h), "REG_SZ", regKey, "_default")
 }
 
-OpenStickyNotePopout(noteId, isDraft := false) {
+SN_CapturePopoutGeometry(noteId) {
+    global SN_PopoutMap
+    if (!SN_PopoutMap.Has(noteId))
+        return
+    info := SN_PopoutMap[noteId]
+    if (!info.hwnd || !DllCall("IsWindow", "Ptr", info.hwnd))
+        return
+    rc := Buffer(16, 0)
+    if (DllCall("GetWindowRect", "Ptr", info.hwnd, "Ptr", rc.Ptr)) {
+        wl := NumGet(rc, 0, "Int"), wt := NumGet(rc, 4, "Int")
+        wr := NumGet(rc, 8, "Int"), wb := NumGet(rc, 12, "Int")
+        dpiScale := A_ScreenDPI / 96.0
+        logW := Max(260, Round((wr - wl) / dpiScale))
+        logH := Max(180, Round((wb - wt) / dpiScale))
+        info.x := wl
+        info.y := wt
+        info.w := logW
+        info.h := logH
+        SN_SavePopoutState(noteId, wl, wt, logW, logH, info.pinned)
+    }
+}
+
+SN_SaveOpenPopouts() {
+    global SN_PopoutMap, SN_ShuttingDown
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
+    idsStr := ""
+    for nid, info in SN_PopoutMap {
+        if (!info.isDraft && nid != "")
+            idsStr .= (idsStr != "" ? "|" : "") . nid
+    }
+    try RegWrite(idsStr, "REG_SZ", regKey, "_openIds")
+}
+
+SN_RestoreOpenPopouts() {
+    static restored := false
+    if (restored)
+        return
+    restored := true
+    regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
+    rawIds := ""
+    try rawIds := RegRead(regKey, "_openIds")
+    if (rawIds = "")
+        return
+    dataJson := LoadStickyNoteDataJson()
+    validIds := ""
+    for _, nid in StrSplit(rawIds, "|") {
+        nid := Trim(nid)
+        if (nid = "")
+            continue
+        if (SN_ExtractSingleNoteJson(dataJson, nid) != "") {
+            validIds .= (validIds != "" ? "|" : "") . nid
+            OpenStickyNotePopout(nid, false, true)
+        }
+    }
+    if (validIds != rawIds) {
+        try RegWrite(validIds, "REG_SZ", regKey, "_openIds")
+    }
+}
+
+SN_ShutdownPopouts() {
+    global SN_PopoutMap, SN_ShuttingDown
+    SN_ShuttingDown := true
+    for nid, _ in SN_PopoutMap
+        SN_CapturePopoutGeometry(nid)
+    SN_SaveOpenPopouts()
+    for _, info in SN_PopoutMap {
+        if (IsObject(info.wv))
+            try info.wv.Close()
+        if (IsObject(info.gui))
+            try info.gui.Destroy()
+    }
+    SN_PopoutMap.Clear()
+}
+
+OpenStickyNotePopout(noteId, isDraft := false, noActivate := false) {
     global SN_PopoutMap
     if (noteId = "")
         return
@@ -5342,10 +5426,12 @@ OpenStickyNotePopout(noteId, isDraft := false) {
     if (SN_PopoutMap.Has(noteId)) {
         info := SN_PopoutMap[noteId]
         if (info.hwnd && DllCall("IsWindow", "Ptr", info.hwnd)) {
-            try info.gui.Show()
-            try WinActivate("ahk_id " . info.hwnd)
-            if (IsObject(info.wv))
-                info.wv.Focus()
+            if (!noActivate) {
+                try info.gui.Show()
+                try WinActivate("ahk_id " . info.hwnd)
+                if (IsObject(info.wv))
+                    info.wv.Focus()
+            }
             return
         }
         SN_PopoutMap.Delete(noteId)
@@ -5353,20 +5439,25 @@ OpenStickyNotePopout(noteId, isDraft := false) {
 
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
-    pinned := true
+
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    SN_LoadPopoutState(noteId, &savedX, &savedY, &w, &h, &pinned)
+    w := Min(w, Max(260, waR - waL - 32))
+    h := Min(h, Max(180, waB - waT - 32))
 
     g := Gui((pinned ? "+AlwaysOnTop " : "") . "-Caption +Resize +MinSize260x180", L("SN_PopoutTitle"))
     g.MarginX := 0
     g.MarginY := 0
     g.BackColor := isDark ? "1E2028" : "FFFFFF"
 
-    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    SN_LoadPopoutSize(noteId, &w, &h)
-    w := Min(w, Max(260, waR - waL - 32))
-    h := Min(h, Max(180, waB - waT - 32))
-    offset := Mod(SN_PopoutMap.Count, 6) * 24
-    px := Min(Max(waL + 16, waL + ((waR - waL - w) // 2) + offset), waR - w - 16)
-    py := Min(Max(waT + 16, waT + ((waB - waT - h) // 2) + offset), waB - h - 16)
+    if (IsInteger(savedX) && IsInteger(savedY) && savedX >= waL - 40 && savedX <= waR - 80 && savedY >= waT - 20 && savedY <= waB - 60) {
+        px := savedX
+        py := savedY
+    } else {
+        offset := Mod(SN_PopoutMap.Count, 6) * 24
+        px := Min(Max(waL + 16, waL + ((waR - waL - w) // 2) + offset), waR - w - 16)
+        py := Min(Max(waT + 16, waT + ((waB - waT - h) // 2) + offset), waB - h - 16)
+    }
 
     host := g.AddText("x3 y3 w" . (w - 6) . " h" . (h - 6) . " Background" . (isDark ? "1E2028" : "FFFFFF"), "")
     info := {
@@ -5378,6 +5469,8 @@ OpenStickyNotePopout(noteId, isDraft := false) {
         ready: false,
         pinned: pinned,
         isDraft: isDraft,
+        x: px,
+        y: py,
         w: w,
         h: h,
         canSaveSize: false
@@ -5387,8 +5480,10 @@ OpenStickyNotePopout(noteId, isDraft := false) {
     g.OnEvent("Size", (guiObj, minMax, width, height) => OnPopoutSize(noteId, minMax, width, height))
     g.OnEvent("Close", (*) => CloseStickyNotePopout(noteId))
 
-    g.Show("x" . px . " y" . py . " w" . w . " h" . h)
+    g.Show((noActivate ? "NoActivate " : "") . "x" . px . " y" . py . " w" . w . " h" . h)
     info.canSaveSize := true
+    if (!isDraft)
+        SN_SaveOpenPopouts()
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
@@ -5405,9 +5500,7 @@ OnPopoutSize(noteId, minMax, width, height) {
         return
     info := SN_PopoutMap[noteId]
     if (info.canSaveSize && width >= 260 && height >= 180) {
-        info.w := width
-        info.h := height
-        SN_SavePopoutSize(noteId, width, height)
+        SN_CapturePopoutGeometry(noteId)
     }
     if (IsObject(info.host)) {
         info.host.Move(3, 3, Max(1, width - 6), Max(1, height - 6))
@@ -5440,6 +5533,7 @@ OnPopoutWebMessage(noteId, jsonStr) {
         case "togglePin":
             info.pinned := !info.pinned
             try info.gui.Opt(info.pinned ? "+AlwaysOnTop" : "-AlwaysOnTop")
+            SN_CapturePopoutGeometry(noteId)
             PushPopoutState(noteId)
         case "pickingFile":
             global SN_PickingFile
@@ -5511,11 +5605,14 @@ OnPopoutWebMessage(noteId, jsonStr) {
             nj := (enc != "") ? QT_UrlDecode(enc) : SN_ExtractRawJsonStr(jsonStr, "noteJson")
             nj := Trim(nj, " `t`r`n")
             if (SubStr(nj, 1, 1) = "{") {
+                wasDraft := info.isDraft
                 info.isDraft := false
                 curData := LoadStickyNoteDataJson()
                 updatedData := SN_UpsertNoteInDataJson(curData, noteId, SN_SanitizeJsonRaw(nj))
                 if (updatedData != "") {
                     SaveStickyNoteDataJson(updatedData)
+                    if (wasDraft)
+                        SN_SaveOpenPopouts()
                     PushStickyNoteState("data")
                     SyncAllStickyNotePopouts(noteId)
                 }
@@ -5575,13 +5672,14 @@ SyncAllStickyNotePopouts(skipNoteId := "") {
 }
 
 CloseStickyNotePopout(noteId) {
-    global SN_PopoutMap
+    global SN_PopoutMap, SN_ShuttingDown
     if (!SN_PopoutMap.Has(noteId))
         return
+    SN_CapturePopoutGeometry(noteId)
     info := SN_PopoutMap[noteId]
-    if (info.HasOwnProp("w") && info.HasOwnProp("h"))
-        SN_SavePopoutSize(noteId, info.w, info.h)
     SN_PopoutMap.Delete(noteId)
+    if (!SN_ShuttingDown)
+        SN_SaveOpenPopouts()
     if (IsObject(info.wv))
         try info.wv.Close()
     if (IsObject(info.gui))

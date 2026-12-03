@@ -180,6 +180,8 @@ InitQuickTextTransform() {
 
     if (QuickTextEnabled && SN_Pinned)
         SetTimer(() => ShowStickyNote(true), -450)
+    if (QuickTextEnabled && IsSet(SN_RestoreOpenPopouts))
+        SetTimer(SN_RestoreOpenPopouts, -550)
 }
 
 SaveTranslatePrefs() {
@@ -1104,6 +1106,8 @@ CleanupQuickTextTransform(*) {
     SaveStickyNoteWinState()
     if (IsSet(SN_FlushPendingBackup))
         SN_FlushPendingBackup()
+    if (IsSet(SN_ShutdownPopouts))
+        SN_ShutdownPopouts()
     if (IsObject(TR_WV)) {
         try TR_WV.Close()
         TR_WV := ""
