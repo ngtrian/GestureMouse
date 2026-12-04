@@ -132,12 +132,12 @@ html, body {
 }
 
 .form-panel {
-  padding: 11px 14px;
+  padding: 12px 14px;
   background: #ffffff;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .form-panel.hidden {
@@ -145,7 +145,7 @@ html, body {
 }
 
 .form-title {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #0f172a;
 }
@@ -166,8 +166,8 @@ html, body {
 }
 
 .form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -175,6 +175,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .form-row label {
@@ -184,11 +185,12 @@ html, body {
 }
 
 .form-row input {
+  width: 100%;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   color: #0f172a;
-  padding: 6px 9px;
+  padding: 7px 10px;
   font-size: 12px;
   outline: none;
   user-select: text;
@@ -201,15 +203,16 @@ html, body {
 
 .form-bottom {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  margin-top: 2px;
 }
 
 .checkbox-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 11.5px;
   color: #334155;
   cursor: pointer;
@@ -217,7 +220,8 @@ html, body {
 
 .form-footer {
   display: flex;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 7px;
 }
 
 .btn-primary-sm {

@@ -742,6 +742,9 @@ InitLanguage() {
     v["MA_UrlRequired"]         := "Vui lòng nhập URL hợp lệ"
     v["MA_DeleteConfirm"]       := "Xác nhận xóa?"
     v["MA_StatusOpen"]          := "Đang mở"
+    v["MA_TrayDashTip"]         := "Mini Apps Dashboard"
+    v["MA_TrayOpenDash"]        := "Mở Mini Apps Dashboard"
+    v["MA_TrayCloseAll"]        := "Đóng tất cả Mini App"
 
 
     ; =============================================
@@ -1469,6 +1472,9 @@ InitLanguage() {
     e["MA_UrlRequired"]         := "Please enter a valid URL"
     e["MA_DeleteConfirm"]       := "Confirm delete?"
     e["MA_StatusOpen"]          := "Open"
+    e["MA_TrayDashTip"]         := "Mini Apps Dashboard"
+    e["MA_TrayOpenDash"]        := "Open Mini Apps Dashboard"
+    e["MA_TrayCloseAll"]        := "Close All Mini Apps"
 
 }
 

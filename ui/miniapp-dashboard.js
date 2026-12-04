@@ -198,16 +198,16 @@
           '<div class="presets"></div>';
         const presetsWrap = empty.querySelector(".presets");
         const presets = [
-          { name: "YouTube", url: "https://m.youtube.com" },
-          { name: "ChatGPT", url: "https://chatgpt.com" },
-          { name: "Messenger", url: "https://www.messenger.com" }
+          { name: "YouTube", url: "https://www.youtube.com", mobileUA: false },
+          { name: "ChatGPT", url: "https://chatgpt.com", mobileUA: true },
+          { name: "Messenger", url: "https://www.messenger.com", mobileUA: true }
         ];
         presets.forEach((p) => {
           const chip = document.createElement("button");
           chip.className = "preset-chip";
           chip.textContent = "+ " + p.name;
           chip.addEventListener("click", () => {
-            post({ action: "save", id: "", name: p.name, url: p.url, mobileUA: true, openAfter: true });
+            post({ action: "save", id: "", name: p.name, url: p.url, mobileUA: p.mobileUA, openAfter: true });
           });
           presetsWrap.appendChild(chip);
         });

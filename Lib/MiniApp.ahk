@@ -19,6 +19,8 @@ global MiniApp_Initialized := false
 global MiniApp_HooksInstalled := false
 global MiniApp_MobileUA := "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 global MiniApp_WM_TRAY := 0x8101
+global MiniApp_DASH_TRAY_UID := 5099
+global MiniApp_DashTrayAdded := false
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -238,7 +240,7 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
                 MiniApp_UpdateHeaderTitle(win)
                 if (IsObject(win.wv) && win.wv._ready) {
                     if (uaChanged)
-                        MiniApp_ApplyUserAgent(win.wv, app.mobileUA)
+                        MiniApp_ApplyUserAgent(win.wv, app.mobileUA, app.url)
                     if (urlChanged || uaChanged)
                         win.wv.Navigate(app.url)
                 }
@@ -417,15 +419,35 @@ MiniApp_CheckDashBlurHide() {
 ; ========================================================
 ; CỬA SỔ MINI APP (PHONE VIEWPORT + AUTO-HIDE HEADER)
 ; ========================================================
-MiniApp_ApplyUserAgent(wv, isMobile) {
+MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
         return
-    if (isMobile) {
+    ; YouTube trong WebView2 bị lỗi phát video nếu dùng Android Mobile UA do lệch Client Hints Windows
+    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be)\b"))
+    if (useMobile) {
         wv.SetUserAgent(MiniApp_MobileUA)
     } else {
         wv.SetUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
     }
+}
+
+MiniApp_OpenOrFocusWindow(id) {
+    global MiniApp_Windows
+    InitMiniApp()
+    if (MiniApp_Windows.Has(id)) {
+        win := MiniApp_Windows[id]
+        app := win.app
+        app.lastOpened := A_Now
+        MiniApp_SaveData()
+        if (DllCall("IsIconic", "Ptr", win.gui.Hwnd))
+            WinRestore("ahk_id " . win.gui.Hwnd)
+        MiniApp_ShowWindow(id)
+        if (!app.pinDesktop)
+            try WinActivate("ahk_id " . win.gui.Hwnd)
+        return
+    }
+    MiniApp_OpenWindow(id)
 }
 
 MiniApp_ToggleWindow(id) {
@@ -483,16 +505,8 @@ MiniApp_OpenWindow(id) {
         gui: g,
         wv: "",
         headerGui: "",
-        backBtn: "",
-        fwdBtn: "",
-        refBtn: "",
-        dragZone: "",
-        iconCtrl: "",
-        titleCtrl: "",
-        moreBtn: "",
-        hideBtn: "",
-        closeBtn: "",
-        hoveredBtn: "",
+        headerWV: "",
+        headerReady: false,
         headerVisible: false,
         menuOpen: false,
         leaveTicks: 0,
@@ -526,14 +540,14 @@ MiniApp_OpenWindow(id) {
     win.hoverTimerFn := hoverFn
     SetTimer(hoverFn, 90)
 
-    MiniApp_EnsureFaviconAsync(app.url, (favPath) => MiniApp_TryUpdateHeaderIcon(win, favPath))
+    MiniApp_EnsureFaviconAsync(app.url, (favPath) => MiniApp_PushHeaderState(win))
     MiniApp_ShowHeaderBar(win)
     win.autoHideTicks := 12
     MiniApp_PushDashboardState()
 }
 
 MiniApp_OnWebViewReady(win, host) {
-    MiniApp_ApplyUserAgent(host, win.app.mobileUA)
+    MiniApp_ApplyUserAgent(host, win.app.mobileUA, win.app.url)
     ; Bơm script theo dõi cuộn lên/xuống và phím F11/Esc trên mọi trang web
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
@@ -601,6 +615,8 @@ MiniApp_CloseWindow(id) {
         try SetTimer(win.hoverTimerFn, 0)
     if (win.saveTimerFn)
         try SetTimer(win.saveTimerFn, 0)
+    if (IsObject(win.headerWV))
+        try win.headerWV.Close()
     if (IsObject(win.headerGui))
         try win.headerGui.Destroy()
     if (IsObject(win.wv))
@@ -709,77 +725,69 @@ MiniApp_OnHotkeyF11() {
 }
 
 ; ========================================================
-; THANH TIÊU ĐỀ HIỆN ĐẠI (ẨN MẶC ĐỊNH, HIỆN KHI CUỘN LÊN)
+; THANH TIÊU ĐỀ HIỆN ĐẠI (WEBVIEW2 PILL BAR)
 ; ========================================================
 MiniApp_CreateHeaderBar(win) {
     hg := Gui("-Caption +ToolWindow +Owner" . win.gui.Hwnd)
-    hg.BackColor := "1C1E26"
+    hg.BackColor := "E3E9F4"
     hg.MarginX := 0
     hg.MarginY := 0
-    hg.SetFont("s10 cE2E8F0", "Segoe UI")
 
-    backBtn := hg.AddText("x6 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "←")
-    fwdBtn := hg.AddText("x32 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "→")
-    refBtn := hg.AddText("x58 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "↻")
-    dragZone := hg.AddText("x90 y0 w100 h36 BackgroundTrans", "")
-
-    favPath := MiniApp_GetCachedFaviconPath(win.app.url)
-    if (favPath != "" && FileExist(favPath)) {
-        iconCtrl := hg.AddPicture("x110 y10 w16 h16 BackgroundTrans", favPath)
-    } else {
-        iconCtrl := hg.AddText("x110 y9 w16 h18 Center BackgroundTrans c60A5FA", "●")
-    }
-    titleCtrl := hg.AddText("x130 y9 w120 h18 +0x8000 BackgroundTrans cF8FAFC", win.app.name) ; SS_ENDELLIPSIS = 0x8000
-    titleCtrl.SetFont("s9.5 w600", "Segoe UI")
-
-    moreBtn := hg.AddText("x230 y5 w26 h26 Center +0x200 BackgroundTrans cE2E8F0", "⋯")
-    moreBtn.SetFont("s12 Bold", "Segoe UI")
-    hideBtn := hg.AddText("x258 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "—")
-    closeBtn := hg.AddText("x286 y5 w28 h26 Center +0x200 BackgroundTrans cCBD5E1", "✕")
-
-    backBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.back()") : 0))
-    fwdBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.forward()") : 0))
-    refBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.Reload() : 0))
-    dragZone.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
-    iconCtrl.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
-    titleCtrl.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
-    moreBtn.OnEvent("Click", (*) => MiniApp_ShowHeaderMenu(win))
-    hideBtn.OnEvent("Click", (*) => MiniApp_HideWindow(win.id))
-    closeBtn.OnEvent("Click", (*) => MiniApp_CloseWindow(win.id))
+    headerWV := WebView2Host(hg, "", (wv) => MiniApp_OnHeaderReady(win, wv), 0xFFE3E9F4, false)
+    headerWV.OnMessage := (jsonStr) => MiniApp_OnHeaderMessage(win, jsonStr)
 
     win.headerGui := hg
-    win.backBtn := backBtn
-    win.fwdBtn := fwdBtn
-    win.refBtn := refBtn
-    win.dragZone := dragZone
-    win.iconCtrl := iconCtrl
-    win.titleCtrl := titleCtrl
-    win.moreBtn := moreBtn
-    win.hideBtn := hideBtn
-    win.closeBtn := closeBtn
+    win.headerWV := headerWV
 }
 
-MiniApp_TryUpdateHeaderIcon(win, favPath) {
-    if (!IsObject(win.headerGui) || !FileExist(favPath))
+MiniApp_OnHeaderReady(win, wv) {
+    uiDir := A_ScriptDir . "\ui"
+    if (wv.SetVirtualHostNameToFolderMapping("miniapp.gm.local", uiDir, 1)) {
+        wv.Navigate("https://miniapp.gm.local/miniapp-header.html")
+    } else {
+        htmlPath := uiDir . "\miniapp-header.html"
+        if (FileExist(htmlPath))
+            wv.Navigate("file:///" . StrReplace(htmlPath, "\", "/"))
+    }
+}
+
+MiniApp_PushHeaderState(win) {
+    if (!IsObject(win.headerWV) || !win.headerReady)
         return
-    try {
-        if (win.iconCtrl is Gui.Pic) {
-            win.iconCtrl.Value := favPath
-        } else {
-            win.iconCtrl.Visible := false
-            newPic := win.headerGui.AddPicture("x110 y10 w16 h16 BackgroundTrans", favPath)
-            newPic.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
-            win.iconCtrl := newPic
-            MiniApp_SyncHeaderPosition(win)
-        }
+    favUrl := MiniApp_GetFaviconUrl(win.app.url)
+    payload := '{"type":"headerState"'
+        . ',"title":"' . EscapeJsonStr(win.app.name) . '"'
+        . ',"favicon":"' . EscapeJsonStr(favUrl) . '"'
+        . ',"alwaysOnTop":' . (win.app.alwaysOnTop ? "true" : "false") . "}"
+    try win.headerWV.PostWebMessageAsJson(payload)
+}
+
+MiniApp_OnHeaderMessage(win, jsonStr) {
+    action := JsonGetStr(jsonStr, "action")
+    switch action {
+        case "ready":
+            win.headerReady := true
+            MiniApp_PushHeaderState(win)
+        case "back":
+            if (IsObject(win.wv))
+                win.wv.ExecuteScript("history.back()")
+        case "forward":
+            if (IsObject(win.wv))
+                win.wv.ExecuteScript("history.forward()")
+        case "reload":
+            if (IsObject(win.wv))
+                win.wv.Reload()
+        case "togglePin":
+            MiniApp_ToggleAlwaysOnTop(win)
+        case "menu":
+            SetTimer(() => MiniApp_ShowHeaderMenu(win), -10)
+        case "drag":
+            MiniApp_StartDragWindow(win)
     }
 }
 
 MiniApp_UpdateHeaderTitle(win) {
-    if (IsObject(win.titleCtrl)) {
-        try win.titleCtrl.Text := win.app.name
-        MiniApp_SyncHeaderPosition(win)
-    }
+    MiniApp_PushHeaderState(win)
     try win.gui.Title := win.app.name
 }
 
@@ -787,6 +795,7 @@ MiniApp_StartDragWindow(win) {
     if (win.isFullscreen)
         return
     try {
+        DllCall("ReleaseCapture")
         PostMessage(0x00A1, 2, 0, , "ahk_id " . win.gui.Hwnd) ; WM_NCLBUTTONDOWN HTCAPTION
         SetTimer(() => MiniApp_SyncHeaderPosition(win), -30)
     }
@@ -799,24 +808,11 @@ MiniApp_SyncHeaderPosition(win) {
         win.gui.GetPos(&wx, &wy, &ww, &wh)
         pad := win.isFullscreen ? 0 : 4
         hw := Max(200, ww - pad * 2)
-        win.headerGui.Show("NoActivate x" . (wx + pad) . " y" . (wy + pad) . " w" . hw . " h36")
-
-        ; Bên trái: Back, Forward, Refresh; Bên phải: More, Hide, Close; Giữa: Icon + Tên app
-        win.backBtn.Move(6, 5, 26, 26)
-        win.fwdBtn.Move(32, 5, 26, 26)
-        win.refBtn.Move(58, 5, 26, 26)
-        win.moreBtn.Move(hw - 90, 5, 26, 26)
-        win.hideBtn.Move(hw - 62, 5, 26, 26)
-        win.closeBtn.Move(hw - 34, 5, 28, 26)
-
-        centerAvail := Max(40, hw - 184)
-        win.dragZone.Move(88, 0, centerAvail + 4, 36)
-        estTextW := Min(centerAvail - 22, Max(44, StrLen(win.app.name) * 7 + 8))
-        groupW := 22 + estTextW
-        startX := 90 + Max(0, Round((centerAvail - groupW) / 2))
-        win.iconCtrl.Move(startX, 10, 16, 16)
-        win.titleCtrl.Move(startX + 22, 9, estTextW, 18)
-
+        win.headerGui.Show("NoActivate x" . (wx + pad) . " y" . (wy + pad) . " w" . hw . " h38")
+        if (IsObject(win.headerWV)) {
+            win.headerWV.SetVisible(true)
+            win.headerWV.Resize()
+        }
         MiniApp_ApplyRoundedCorners(win.headerGui.Hwnd, win.isFullscreen ? 1 : 3)
     }
 }
@@ -835,6 +831,8 @@ MiniApp_HideHeaderBar(win) {
     if (!win.headerVisible)
         return
     win.headerVisible := false
+    if (IsObject(win.headerWV))
+        try win.headerWV.SetVisible(false)
     try win.headerGui.Hide()
 }
 
@@ -845,38 +843,8 @@ MiniApp_IsCursorInHeader(win) {
     try WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " . win.gui.Hwnd)
     catch
         return false
-    hdrH := Round(42 * (A_ScreenDPI / 96.0))
+    hdrH := Round(44 * (A_ScreenDPI / 96.0))
     return (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + hdrH)
-}
-
-MiniApp_UpdateHeaderHoverVisual(win, hoveredKey) {
-    if (win.hoveredBtn = hoveredKey)
-        return
-    prevKey := win.hoveredBtn
-    win.hoveredBtn := hoveredKey
-    btns := Map(
-        "back", win.backBtn,
-        "fwd", win.fwdBtn,
-        "ref", win.refBtn,
-        "more", win.moreBtn,
-        "hide", win.hideBtn,
-        "close", win.closeBtn
-    )
-    if (prevKey != "" && btns.Has(prevKey)) {
-        try {
-            btns[prevKey].Opt("Background1C1E26 cCBD5E1")
-            btns[prevKey].Redraw()
-        }
-    }
-    if (hoveredKey != "" && btns.Has(hoveredKey)) {
-        try {
-            if (hoveredKey = "close")
-                btns[hoveredKey].Opt("BackgroundDC2626 cFFFFFF")
-            else
-                btns[hoveredKey].Opt("Background2E3342 cFFFFFF")
-            btns[hoveredKey].Redraw()
-        }
-    }
 }
 
 MiniApp_PollHeaderHover(win) {
@@ -893,7 +861,7 @@ MiniApp_PollHeaderHover(win) {
         return
     dpi := A_ScreenDPI / 96.0
     trigH := Round(12 * dpi)
-    hdrH := Round(42 * dpi)
+    hdrH := Round(44 * dpi)
 
     if (win.headerVisible && GetKeyState("LButton", "P")) {
         MiniApp_SyncHeaderPosition(win)
@@ -911,24 +879,7 @@ MiniApp_PollHeaderHover(win) {
         if (inHeaderBar) {
             win.leaveTicks := 0
             win.autoHideTicks := 0
-            ; Cập nhật hiệu ứng hover cho các nút trên header
-            MouseGetPos(, , , &ctrlHwnd, 2)
-            hKey := ""
-            if (ctrlHwnd = win.backBtn.Hwnd)
-                hKey := "back"
-            else if (ctrlHwnd = win.fwdBtn.Hwnd)
-                hKey := "fwd"
-            else if (ctrlHwnd = win.refBtn.Hwnd)
-                hKey := "ref"
-            else if (ctrlHwnd = win.moreBtn.Hwnd)
-                hKey := "more"
-            else if (ctrlHwnd = win.hideBtn.Hwnd)
-                hKey := "hide"
-            else if (ctrlHwnd = win.closeBtn.Hwnd)
-                hKey := "close"
-            MiniApp_UpdateHeaderHoverVisual(win, hKey)
         } else {
-            MiniApp_UpdateHeaderHoverVisual(win, "")
             win.autoHideTicks += 1
             if (win.autoHideTicks >= 32) { ; ~2.9s không tương tác ngoài header -> tự ẩn
                 win.autoHideTicks := 0
@@ -976,7 +927,7 @@ MiniApp_ToggleMobileUA(win) {
     win.app.mobileUA := !win.app.mobileUA
     MiniApp_SaveData()
     if (IsObject(win.wv) && win.wv._ready) {
-        MiniApp_ApplyUserAgent(win.wv, win.app.mobileUA)
+        MiniApp_ApplyUserAgent(win.wv, win.app.mobileUA, win.app.url)
         win.wv.Navigate(win.app.url)
     }
     MiniApp_PushDashboardState()
@@ -988,6 +939,7 @@ MiniApp_ToggleAlwaysOnTop(win) {
         win.app.pinDesktop := false
     MiniApp_SaveData()
     MiniApp_ApplyPinState(win)
+    MiniApp_PushHeaderState(win)
     MiniApp_PushDashboardState()
 }
 
@@ -1041,10 +993,98 @@ MiniApp_TogglePinTray(id) {
 
 MiniApp_SyncAllTrayIcons() {
     global MiniApp_List
+    MiniApp_AddDashboardTrayIcon()
     for app in MiniApp_List {
         if (app.pinTray)
             MiniApp_AddTrayIcon(app.id)
     }
+}
+
+MiniApp_CreateDashboardTrayHIcon() {
+    if (SN_EnsureGdiplus()) {
+        pBmp := 0
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", 16, "Int", 16, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &pBmp)
+        if (pBmp) {
+            pGfx := 0
+            DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &pGfx)
+            if (pGfx) {
+                DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGfx, "Int", 4)
+                pBrush := 0
+                DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFF2563EB, "Ptr*", &pBrush)
+                if (pBrush) {
+                    ; Vẽ 4 ô lưới 2x2 biểu tượng Dashboard Mini Apps
+                    DllCall("gdiplus\GdipFillRectangle", "Ptr", pGfx, "Ptr", pBrush, "Float", 1.5, "Float", 1.5, "Float", 5.5, "Float", 5.5)
+                    DllCall("gdiplus\GdipFillRectangle", "Ptr", pGfx, "Ptr", pBrush, "Float", 9.0, "Float", 1.5, "Float", 5.5, "Float", 5.5)
+                    DllCall("gdiplus\GdipFillRectangle", "Ptr", pGfx, "Ptr", pBrush, "Float", 1.5, "Float", 9.0, "Float", 5.5, "Float", 5.5)
+                    DllCall("gdiplus\GdipFillRectangle", "Ptr", pGfx, "Ptr", pBrush, "Float", 9.0, "Float", 9.0, "Float", 5.5, "Float", 5.5)
+                    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
+                }
+                DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGfx)
+            }
+            hIcon := 0
+            DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBmp, "Ptr*", &hIcon)
+            DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
+            if (hIcon)
+                return hIcon
+        }
+    }
+    icoPath := A_IsCompiled ? A_ScriptFullPath : (A_ScriptDir . "\image\logo.ico")
+    if (FileExist(icoPath)) {
+        hIcon := DllCall("LoadImageW", "Ptr", 0, "WStr", icoPath, "UInt", 1, "Int", 16, "Int", 16, "UInt", 0x0010, "Ptr")
+        if (hIcon)
+            return hIcon
+    }
+    return DllCall("LoadIconW", "Ptr", 0, "Ptr", 32512, "Ptr")
+}
+
+MiniApp_AddDashboardTrayIcon() {
+    global MiniApp_TrayMsgGui, MiniApp_DASH_TRAY_UID, MiniApp_DashTrayAdded
+    if (MiniApp_DashTrayAdded)
+        return
+    MiniApp_EnsureTrayMsgGui()
+    hIcon := MiniApp_CreateDashboardTrayHIcon()
+    nid := MiniApp_BuildNotifyIconData(MiniApp_TrayMsgGui.Hwnd, MiniApp_DASH_TRAY_UID, 0x07, hIcon, L("MA_TrayDashTip"))
+    if (DllCall("shell32\Shell_NotifyIconW", "UInt", 0, "Ptr", nid.Ptr, "Int"))
+        MiniApp_DashTrayAdded := true
+    if (hIcon)
+        try DllCall("DestroyIcon", "Ptr", hIcon)
+}
+
+MiniApp_RemoveDashboardTrayIcon() {
+    global MiniApp_TrayMsgGui, MiniApp_DASH_TRAY_UID, MiniApp_DashTrayAdded
+    if (!MiniApp_DashTrayAdded || !MiniApp_TrayMsgGui)
+        return
+    nid := MiniApp_BuildNotifyIconData(MiniApp_TrayMsgGui.Hwnd, MiniApp_DASH_TRAY_UID, 0)
+    try DllCall("shell32\Shell_NotifyIconW", "UInt", 2, "Ptr", nid.Ptr, "Int")
+    MiniApp_DashTrayAdded := false
+}
+
+MiniApp_ShowDashTrayContextMenu() {
+    global MiniApp_List, MiniApp_Windows
+    m := Menu()
+    m.Add(L("MA_TrayOpenDash"), (*) => ShowMiniAppDashboard())
+    if (MiniApp_List.Length > 0) {
+        m.Add()
+        for app in MiniApp_List {
+            appId := app.id
+            m.Add(app.name, ((id, *) => MiniApp_OpenOrFocusWindow(id)).Bind(appId))
+        }
+    }
+    if (MiniApp_Windows.Count > 0) {
+        m.Add()
+        m.Add(L("MA_TrayCloseAll"), (*) => MiniApp_CloseAllWindows())
+    }
+    DllCall("SetForegroundWindow", "Ptr", A_ScriptHwnd)
+    m.Show()
+}
+
+MiniApp_CloseAllWindows() {
+    global MiniApp_Windows
+    winIds := []
+    for id, _ in MiniApp_Windows
+        winIds.Push(id)
+    for id in winIds
+        MiniApp_CloseWindow(id)
 }
 
 MiniApp_CreateTrayHIcon(app) {
@@ -1137,14 +1177,24 @@ MiniApp_RemoveTrayIcon(id) {
 }
 
 MiniApp_OnTrayCallback(wParam, lParam, msg, hwnd) {
-    global MiniApp_TrayMsgGui, MiniApp_TrayMap
+    global MiniApp_TrayMsgGui, MiniApp_TrayMap, MiniApp_DASH_TRAY_UID
     if (!MiniApp_TrayMsgGui || hwnd != MiniApp_TrayMsgGui.Hwnd)
         return
     uID := wParam & 0xFFFFFFFF
+    eventId := lParam & 0xFFFF
+    if (uID = MiniApp_DASH_TRAY_UID) {
+        if (eventId = 0x0202) { ; WM_LBUTTONUP
+            SetTimer(() => ToggleMiniAppDashboard(), -10)
+            return 0
+        } else if (eventId = 0x0205) { ; WM_RBUTTONUP
+            SetTimer(() => MiniApp_ShowDashTrayContextMenu(), -10)
+            return 0
+        }
+        return
+    }
     if (!MiniApp_TrayMap.Has(uID))
         return
     id := MiniApp_TrayMap[uID]
-    eventId := lParam & 0xFFFF
     if (eventId = 0x0202) { ; WM_LBUTTONUP
         SetTimer(() => MiniApp_ToggleWindow(id), -10)
         return 0
@@ -1174,6 +1224,7 @@ MiniApp_ShowTrayContextMenu(id) {
 
 MiniApp_OnExit(exitReason, exitCode) {
     global MiniApp_IdToTray, MiniApp_Windows
+    MiniApp_RemoveDashboardTrayIcon()
     ids := []
     for id, _ in MiniApp_IdToTray
         ids.Push(id)
@@ -1305,7 +1356,7 @@ MiniApp_OnDashMessage(jsonStr) {
             id := JsonGetStr(jsonStr, "id")
             if (id != "") {
                 MiniApp_HideDashboard()
-                SetTimer(() => MiniApp_ToggleWindow(id), -20)
+                SetTimer(() => MiniApp_OpenOrFocusWindow(id), -20)
             }
         case "save":
             id := JsonGetStr(jsonStr, "id")
