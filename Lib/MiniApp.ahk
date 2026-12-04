@@ -350,6 +350,8 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
         pinTray: autoTray,
         lastOpened: ""
     }
+    if (isAutoTitle)
+        app.pendingUrlSync := true
     MiniApp_List.Push(app)
     MiniApp_SaveData()
     if (autoTray)
@@ -612,7 +614,7 @@ MiniApp_GetEffectiveMobileUA(win, w := 0, h := 0) {
 
 MiniApp_ComputeAutoZoom(w, h) {
     if (w > 0 && w < h && w <= 420)
-        return Round(Max(0.72, Min(1.0, (w - 8) / 408.0)), 2)
+        return Round(Max(0.72, Min(0.96, (w - 8) / 420.0)), 2)
     return 1.0
 }
 
@@ -628,7 +630,7 @@ MiniApp_ApplyZoom(win) {
         w := Integer(win.app.width)
         h := Integer(win.app.height)
         try {
-            win.gui.GetPos(, , &pw, &ph)
+            WinGetPos(, , &pw, &ph, "ahk_id " . win.gui.Hwnd)
             dpi := A_ScreenDPI / 96.0
             if (pw > 0 && ph > 0) {
                 w := Round(pw / dpi)
@@ -763,7 +765,8 @@ MiniApp_OpenWindow(id) {
     ; Tạo thanh tiêu đề overlay (ẩn mặc định, hiện khi rê chuột vào vùng header)
     MiniApp_CreateHeaderBar(win)
 
-    g.Show("x" . x . " y" . y . " w" . w . " h" . h)
+    g.Show("Hide w" . w . " h" . h)
+    DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
     MiniApp_SetWindowAppId(g.Hwnd)
     MiniApp_ApplyWindowIcon(g.Hwnd)
     MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
@@ -796,17 +799,17 @@ MiniApp_OnWebViewReady(win, host) {
     ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom, tự động nhận tiêu đề trang và làm mảnh thanh cuộn
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
-        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='html,body{overflow-x:clip!important;max-width:100%!important;}::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
+        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
         . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
-        . "var lastY=window.scrollY||0,lastT=0,lastTitle='';"
-        . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra)msg.title=extra;window.chrome.webview.postMessage(msg);}catch(e){}}"
-        . "function pushTitle(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',t);}}"
+        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',lastUrl='';"
+        . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
+        . "function pushMeta(){var t=(document.title||'').trim();var u=location.href||'';if((t&&t!==lastTitle)||(u&&u!==lastUrl&&u.indexOf('http')===0)){if(t)lastTitle=t;if(u)lastUrl=u;send('meta',{title:t,url:u});}}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}}},true);"
-        . "window.addEventListener('DOMContentLoaded',pushTitle);"
-        . "window.addEventListener('load',pushTitle);"
-        . "setTimeout(pushTitle,600);setTimeout(pushTitle,1800);"
+        . "window.addEventListener('DOMContentLoaded',pushMeta);"
+        . "window.addEventListener('load',pushMeta);"
+        . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
@@ -837,11 +840,24 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         MiniApp_AdjustZoom(win, -0.1)
     } else if (ev = "zoomReset") {
         MiniApp_SetZoom(win, 0.0)
-    } else if (ev = "title") {
+    } else if (ev = "meta" || ev = "title") {
         newTitle := Trim(JsonGetStr(jsonStr, "title"))
+        newUrl := Trim(JsonGetStr(jsonStr, "url"))
+        changed := false
         if (newTitle != "" && win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != newTitle) {
             win.app.name := newTitle
+            changed := true
+        }
+        if (newUrl != "" && RegExMatch(newUrl, "i)^https?://") && win.app.HasOwnProp("pendingUrlSync") && win.app.pendingUrlSync) {
+            win.app.pendingUrlSync := false
+            if (win.app.url != newUrl) {
+                win.app.url := newUrl
+                changed := true
+            }
+        }
+        if (changed) {
             MiniApp_SaveData()
+            MiniApp_EnsureFaviconAsync(win.app.url, (favPath) => MiniApp_PushHeaderState(win))
             MiniApp_UpdateHeaderTitle(win)
             MiniApp_SyncTrayTip(win.id)
             MiniApp_PushDashboardState()
@@ -934,7 +950,10 @@ MiniApp_SaveWindowBounds(win) {
     if (win.isFullscreen)
         return
     try {
-        win.gui.GetPos(&x, &y, &w, &h)
+        WinGetPos(&x, &y, &pw, &ph, "ahk_id " . win.gui.Hwnd)
+        dpi := A_ScreenDPI / 96.0
+        w := Round(pw / dpi)
+        h := Round(ph / dpi)
         if (w >= 280 && h >= 260) {
             win.app.x := x
             win.app.y := y
@@ -967,10 +986,10 @@ MiniApp_ApplySizePreset(win, w, h) {
     physW := Round(tw * dpi)
     physH := Round(th * dpi)
     try {
-        win.gui.GetPos(&cx, &cy)
+        WinGetPos(&cx, &cy, , , "ahk_id " . hwnd)
         nx := Max(waL + 8, Min(waR - physW - 8, cx))
         ny := Max(waT + 8, Min(waB - physH - 8, cy))
-        win.gui.Show("x" . nx . " y" . ny . " w" . tw . " h" . th)
+        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", nx, "Int", ny, "Int", physW, "Int", physH, "UInt", 0x0044)
     } catch {
         win.gui.Show("w" . tw . " h" . th)
     }
@@ -1355,7 +1374,7 @@ MiniApp_ShowHeaderMenu(win) {
     win.menuOpen := true
 
     dpi := A_ScreenDPI / 96.0
-    w := 228
+    w := 268
     h := 312
     physW := Round(w * dpi)
     physH := Round(h * dpi)
@@ -1436,7 +1455,7 @@ MiniApp_OnMenuMessage(jsonStr) {
                 try {
                     dpi := A_ScreenDPI / 96.0
                     logicalH := Max(180, Round(h / dpi) + 2)
-                    MiniApp_MenuGui.Show("w228 h" . logicalH . " NoActivate")
+                    MiniApp_MenuGui.Show("w268 h" . logicalH . " NoActivate")
                     if (MiniApp_MenuWV)
                         MiniApp_MenuWV.Resize()
                 }

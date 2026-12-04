@@ -148,13 +148,13 @@
     }
     applyStrings();
     el.formPanel.classList.remove("hidden");
-    el.btnToggleAdd.classList.add("active");
+    if (el.btnToggleAdd) el.btnToggleAdd.classList.add("active");
     (app && el.inpUrl.value ? el.inpName : el.inpUrl).focus();
   }
 
   function closeForm() {
     el.formPanel.classList.add("hidden");
-    el.btnToggleAdd.classList.remove("active");
+    if (el.btnToggleAdd) el.btnToggleAdd.classList.remove("active");
     el.editId.value = "";
     clearFormError();
   }
@@ -393,7 +393,7 @@
       const badge = document.createElement("span");
       badge.className = "tray-badge";
       badge.title = "System Tray";
-      badge.innerHTML = '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
+      badge.innerHTML = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="3" y1="14" x2="21" y2="14"/></svg>';
       iconBox.appendChild(badge);
     }
   }
@@ -416,7 +416,7 @@
       const val = el.inpOmni.value.trim();
       if (looksLikeUrl(val)) {
         const useMobile = state.settings && state.settings.defaultMobileUA !== undefined ? !!state.settings.defaultMobileUA : true;
-        post({ action: "save", id: "", name: "", url: val, mobileUA: useMobile, openAfter: false });
+        post({ action: "save", id: "", name: "", url: val, mobileUA: useMobile, openAfter: true });
         el.inpOmni.value = "";
         el.btnClearOmni.classList.add("hidden");
       }
@@ -449,10 +449,12 @@
     el.inpOmni.focus();
   });
 
-  el.btnToggleAdd.addEventListener("click", () => {
-    if (el.formPanel.classList.contains("hidden")) openForm(null);
-    else closeForm();
-  });
+  if (el.btnToggleAdd) {
+    el.btnToggleAdd.addEventListener("click", () => {
+      if (el.formPanel.classList.contains("hidden")) openForm(null);
+      else closeForm();
+    });
+  }
   el.btnSettings.addEventListener("click", () => {
     if (el.settingsPanel.classList.contains("hidden")) {
       closeForm();
