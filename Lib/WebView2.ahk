@@ -8,6 +8,9 @@ class WebView2Host {
         this.OnReady := onReady
         this.OnMessage := ""
         this.OnFullScreenChanged := ""
+        this.OnHistoryChanged := ""
+        this.OnDocumentTitleChanged := ""
+        this.OnAudioStateChanged := ""
         this.BlockPopups := false
         this.BgColor := bgColor
         this.AllowBrowserFeatures := allowBrowserFeatures
@@ -20,6 +23,10 @@ class WebView2Host {
         this.NewWinToken := 0
         this.FsToken := 0
         this.WebResToken := 0
+        this.HistToken := 0
+        this.TitleToken := 0
+        this.MutedToken := 0
+        this.AudioToken := 0
         this.BlockAds := false
         this._adBlockHosts := ""
         this._defaultUA := ""
@@ -134,20 +141,55 @@ class WebView2Host {
         ComCall(34, this.Core, "Ptr", msgHandler, "Int64*", &token)
         this.MsgToken := token
 
-        ; Đăng ký ContainsFullScreenElementChanged (vtable index 41) để đồng bộ fullscreen video (YouTube...)
+        ; Đăng ký ContainsFullScreenElementChanged (vtable index 52) để đồng bộ fullscreen video (YouTube...)
         fsHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnFullScreenElementChanged())
         fsTok := 0
         try {
-            ComCall(41, this.Core, "Ptr", fsHandler, "Int64*", &fsTok)
+            ComCall(52, this.Core, "Ptr", fsHandler, "Int64*", &fsTok)
             this.FsToken := fsTok
         }
 
-        ; Đăng ký NewWindowRequested (vtable index 43) để chặn popup khi bật BlockPopups
+        ; Đăng ký NewWindowRequested (vtable index 44) để chặn popup khi bật BlockPopups
         newWinHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnNewWindowRequested(argsPtr))
         nwToken := 0
         try {
-            ComCall(43, this.Core, "Ptr", newWinHandler, "Int64*", &nwToken)
+            ComCall(44, this.Core, "Ptr", newWinHandler, "Int64*", &nwToken)
             this.NewWinToken := nwToken
+        }
+
+        ; Đăng ký HistoryChanged (vtable index 13) để cập nhật trạng thái nút Back/Forward
+        histHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnHistoryChanged())
+        hTok := 0
+        try {
+            ComCall(13, this.Core, "Ptr", histHandler, "Int64*", &hTok)
+            this.HistToken := hTok
+        }
+
+        ; Đăng ký DocumentTitleChanged (vtable index 46) để nhận tiêu đề trang trực tiếp từ COM
+        titleHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnDocumentTitleChanged())
+        tTok := 0
+        try {
+            ComCall(46, this.Core, "Ptr", titleHandler, "Int64*", &tTok)
+            this.TitleToken := tTok
+        }
+
+        ; Đăng ký IsMutedChanged (81) & IsDocumentPlayingAudioChanged (85) trên ICoreWebView2_8
+        try {
+            if (core8 := this._QueryInterface(this.Core, "{E9632730-6E1E-43AB-B7B8-7B2C9E62E094}")) {
+                mutedHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnAudioStateChanged())
+                mTok := 0
+                try {
+                    ComCall(81, core8, "Ptr", mutedHandler, "Int64*", &mTok)
+                    this.MutedToken := mTok
+                }
+                audioHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnAudioStateChanged())
+                aTok := 0
+                try {
+                    ComCall(85, core8, "Ptr", audioHandler, "Int64*", &aTok)
+                    this.AudioToken := aTok
+                }
+                ObjRelease(core8)
+            }
         }
 
         if (this.BlockAds)
@@ -213,13 +255,13 @@ class WebView2Host {
             webResHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnWebResourceRequested(argsPtr))
             wrToken := 0
             try {
-                ComCall(55, this.Core, "WStr", "*", "Int", 0) ; AddWebResourceRequestedFilter("*", ALL)
-                ComCall(53, this.Core, "Ptr", webResHandler, "Int64*", &wrToken)
+                ComCall(57, this.Core, "WStr", "*", "Int", 0) ; AddWebResourceRequestedFilter("*", ALL)
+                ComCall(55, this.Core, "Ptr", webResHandler, "Int64*", &wrToken) ; add_WebResourceRequested
                 this.WebResToken := wrToken
             }
         } else if (!this.BlockAds && this.WebResToken) {
-            try ComCall(54, this.Core, "Int64", this.WebResToken) ; remove_WebResourceRequested
-            try ComCall(56, this.Core, "WStr", "*", "Int", 0)    ; RemoveWebResourceRequestedFilter
+            try ComCall(56, this.Core, "Int64", this.WebResToken) ; remove_WebResourceRequested
+            try ComCall(58, this.Core, "WStr", "*", "Int", 0)    ; RemoveWebResourceRequestedFilter
             this.WebResToken := 0
         }
     }
@@ -293,10 +335,118 @@ class WebView2Host {
             return 0
         isFs := 0
         try {
-            if (ComCall(40, this.Core, "Int*", &isFs) >= 0) ; ICoreWebView2::get_ContainsFullScreenElement
+            if (ComCall(54, this.Core, "Int*", &isFs) >= 0) ; ICoreWebView2::get_ContainsFullScreenElement
                 (this.OnFullScreenChanged)(isFs != 0)
         }
         return 0
+    }
+
+    _OnHistoryChanged() {
+        if (this.OnHistoryChanged && this.Core) {
+            try (this.OnHistoryChanged)(this.CanGoBack(), this.CanGoForward())
+        }
+        return 0
+    }
+
+    _OnDocumentTitleChanged() {
+        if (this.OnDocumentTitleChanged && this.Core) {
+            try (this.OnDocumentTitleChanged)(this.GetDocumentTitle())
+        }
+        return 0
+    }
+
+    _OnAudioStateChanged() {
+        if (this.OnAudioStateChanged && this.Core) {
+            try (this.OnAudioStateChanged)(this.IsDocumentPlayingAudio(), this.IsMuted())
+        }
+        return 0
+    }
+
+    CanGoBack() {
+        if (!this.Core)
+            return false
+        val := 0
+        try {
+            if (ComCall(38, this.Core, "Int*", &val) >= 0)
+                return val != 0
+        }
+        return false
+    }
+
+    CanGoForward() {
+        if (!this.Core)
+            return false
+        val := 0
+        try {
+            if (ComCall(39, this.Core, "Int*", &val) >= 0)
+                return val != 0
+        }
+        return false
+    }
+
+    GoBack() {
+        if (this.Core)
+            try ComCall(40, this.Core)
+    }
+
+    GoForward() {
+        if (this.Core)
+            try ComCall(41, this.Core)
+    }
+
+    GetDocumentTitle() {
+        if (!this.Core)
+            return ""
+        strPtr := 0
+        try {
+            if (ComCall(48, this.Core, "Ptr*", &strPtr) >= 0 && strPtr) {
+                t := StrGet(strPtr, "UTF-16")
+                DllCall("Ole32\CoTaskMemFree", "Ptr", strPtr)
+                return t
+            }
+        }
+        return ""
+    }
+
+    IsMuted() {
+        if (!this.Core)
+            return false
+        try {
+            if (core8 := this._QueryInterface(this.Core, "{E9632730-6E1E-43AB-B7B8-7B2C9E62E094}")) {
+                val := 0
+                ok := (ComCall(83, core8, "Int*", &val) >= 0 && val != 0)
+                ObjRelease(core8)
+                return ok
+            }
+        }
+        return false
+    }
+
+    SetMuted(muted) {
+        if (!this.Core)
+            return false
+        try {
+            if (core8 := this._QueryInterface(this.Core, "{E9632730-6E1E-43AB-B7B8-7B2C9E62E094}")) {
+                hr := ComCall(84, core8, "Int", muted ? 1 : 0, "Int")
+                ObjRelease(core8)
+                return hr >= 0
+            }
+        }
+        return false
+    }
+
+    IsDocumentPlayingAudio() {
+        if (!this.Core)
+            return false
+        try {
+            if (core8 := this._QueryInterface(this.Core, "{E9632730-6E1E-43AB-B7B8-7B2C9E62E094}")) {
+                val := 0
+                ok := (ComCall(87, core8, "Int*", &val) >= 0 && val != 0)
+                ObjRelease(core8)
+                return ok
+            }
+        }
+        return false
     }
 
     Resize() {
@@ -514,15 +664,38 @@ class WebView2Host {
             this.MsgToken := 0
         }
         if (this.Core && this.FsToken) {
-            try ComCall(42, this.Core, "Int64", this.FsToken)
+            try ComCall(53, this.Core, "Int64", this.FsToken) ; remove_ContainsFullScreenElementChanged
             this.FsToken := 0
         }
         if (this.Core && this.NewWinToken) {
-            try ComCall(44, this.Core, "Int64", this.NewWinToken)
+            try ComCall(45, this.Core, "Int64", this.NewWinToken) ; remove_NewWindowRequested
             this.NewWinToken := 0
         }
+        if (this.Core && this.HistToken) {
+            try ComCall(14, this.Core, "Int64", this.HistToken) ; remove_HistoryChanged
+            this.HistToken := 0
+        }
+        if (this.Core && this.TitleToken) {
+            try ComCall(47, this.Core, "Int64", this.TitleToken) ; remove_DocumentTitleChanged
+            this.TitleToken := 0
+        }
+        if (this.Core && (this.MutedToken || this.AudioToken)) {
+            try {
+                if (core8 := this._QueryInterface(this.Core, "{E9632730-6E1E-43AB-B7B8-7B2C9E62E094}")) {
+                    if (this.MutedToken) {
+                        try ComCall(82, core8, "Int64", this.MutedToken)
+                        this.MutedToken := 0
+                    }
+                    if (this.AudioToken) {
+                        try ComCall(86, core8, "Int64", this.AudioToken)
+                        this.AudioToken := 0
+                    }
+                    ObjRelease(core8)
+                }
+            }
+        }
         if (this.Core && this.WebResToken) {
-            try ComCall(54, this.Core, "Int64", this.WebResToken)
+            try ComCall(56, this.Core, "Int64", this.WebResToken) ; remove_WebResourceRequested
             this.WebResToken := 0
         }
         if (this.Controller) {

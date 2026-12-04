@@ -84,6 +84,7 @@ InitMiniApp() {
         OnMessage(0x0083, MiniApp_OnNcCalcSize)        ; WM_NCCALCSIZE
         OnMessage(0x0084, MiniApp_OnNcHitTest)         ; WM_NCHITTEST
         OnMessage(0x0214, MiniApp_OnSizing)            ; WM_SIZING (khóa tỷ lệ điện thoại)
+        OnMessage(0x02E0, MiniApp_OnDpiChanged)        ; WM_DPICHANGED (đa màn hình DPI)
         OnMessage(0x0006, MiniApp_OnActivate)          ; WM_ACTIVATE
         OnMessage(0x0014, MiniApp_OnHeaderEraseBkgnd)  ; WM_ERASEBKGND
         OnMessage(0x000F, MiniApp_OnHeaderPaint)       ; WM_PAINT
@@ -213,13 +214,42 @@ MiniApp_EnsureFaviconAsync(url, onDone := "") {
     favUrl := MiniApp_GetFaviconUrl(url)
     if (favUrl = "")
         return
-    ; Tải nhẹ qua PowerShell ẩn để không chặn luồng UI chính
-    q := Chr(39)
-    psCmd := 'powershell.exe -NoProfile -WindowStyle Hidden -Command "try { Invoke-WebRequest -Uri ' . q . StrReplace(favUrl, q, q . q) . q . ' -OutFile ' . q . StrReplace(cachePath, q, q . q) . q . ' -TimeoutSec 5 } catch {}"'
-    try Run(psCmd, , "Hide")
-    if (onDone) {
-        SetTimer(() => (FileExist(cachePath) ? (onDone)(cachePath) : 0), -1800)
+    ; Tải bất đồng bộ qua WinHTTP COM (không spawn PowerShell)
+    try {
+        whr := ComObject("WinHttp.WinHttpRequest.5.1")
+        whr.SetTimeouts(2000, 2000, 3000, 3000)
+        whr.Open("GET", favUrl, true)
+        whr.Send()
+        state := { whr: whr, path: cachePath, onDone: onDone, tries: 0 }
+        pollFn := ""
+        pollFn := () => MiniApp_PollFaviconDownload(state, pollFn)
+        SetTimer(pollFn, 120)
     }
+}
+
+MiniApp_PollFaviconDownload(state, pollFn) {
+    state.tries += 1
+    try {
+        if (state.whr.WaitForResponse(0)) {
+            SetTimer(pollFn, 0)
+            if (state.whr.Status = 200) {
+                stm := ComObject("ADODB.Stream")
+                stm.Type := 1 ; adTypeBinary
+                stm.Open()
+                stm.Write(state.whr.ResponseBody)
+                stm.SaveToFile(state.path, 2) ; adSaveCreateOverWrite
+                stm.Close()
+                if (state.onDone && FileExist(state.path))
+                    (state.onDone)(state.path)
+            }
+            return
+        }
+    } catch {
+        SetTimer(pollFn, 0)
+        return
+    }
+    if (state.tries >= 25)
+        SetTimer(pollFn, 0)
 }
 
 MiniApp_LoadData() {
@@ -562,9 +592,59 @@ MiniApp_GetWindowRect(hwnd, &x := 0, &y := 0, &w := 0, &h := 0) {
     return true
 }
 
+MiniApp_GetDpiScale(hwnd := 0) {
+    if (hwnd) {
+        try {
+            dpi := DllCall("User32\GetDpiForWindow", "Ptr", hwnd, "UInt")
+            if (dpi > 0)
+                return dpi / 96.0
+        }
+    }
+    return A_ScreenDPI / 96.0
+}
+
 MiniApp_ApplyRoundedCorners(hwnd, cornerPref := 2) {
     ; DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 33, "Int*", cornerPref, "UInt", 4)
+}
+
+MiniApp_ApplyDwmStyling(hwnd, isDark := -1, borderColor := -1) {
+    if (!hwnd)
+        return
+    if (isDark = -1)
+        isDark := MiniApp_IsDarkTheme()
+    darkVal := isDark ? 1 : 0
+    ; DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 20, "Int*", darkVal, "UInt", 4)
+    ; DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
+    MiniApp_ApplyRoundedCorners(hwnd, 2)
+    ; DWMWA_BORDER_COLOR = 34 (COLORREF 0x00BBGGRR)
+    if (borderColor = -1)
+        borderColor := isDark ? 0x003D322B : 0x00E1D5CB
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 34, "UInt*", borderColor, "UInt", 4)
+}
+
+MiniApp_OnDpiChanged(wParam, lParam, msg, hwnd) {
+    global MiniApp_HwndToId, MiniApp_Windows
+    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows) || !MiniApp_HwndToId.Has(hwnd))
+        return
+    id := MiniApp_HwndToId[hwnd]
+    if (!MiniApp_Windows.Has(id))
+        return
+    win := MiniApp_Windows[id]
+    if (win.isFullscreen || !lParam)
+        return
+    l := NumGet(lParam, 0, "Int"), t := NumGet(lParam, 4, "Int")
+    r := NumGet(lParam, 8, "Int"), b := NumGet(lParam, 12, "Int")
+    DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", l, "Int", t, "Int", r - l, "Int", b - t, "UInt", 0x0014)
+    if (IsObject(win.wv))
+        win.wv.Resize()
+    MiniApp_SyncHeaderPosition(win)
+    MiniApp_ApplyZoom(win)
+    if (!win.saveTimerFn)
+        win.saveTimerFn := (*) => MiniApp_SaveWindowBounds(win)
+    SetTimer(win.saveTimerFn, -350)
+    return 0
 }
 
 MiniApp_OnNcCalcSize(wParam, lParam, msg, hwnd) {
@@ -587,7 +667,7 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return
     left := NumGet(rc, 0, "Int"), top := NumGet(rc, 4, "Int")
     right := NumGet(rc, 8, "Int"), bottom := NumGet(rc, 12, "Int")
-    grip := Round(9 * (A_ScreenDPI / 96.0))
+    grip := Round(9 * MiniApp_GetDpiScale(hwnd))
     onLeft := (x >= left && x < left + grip)
     onRight := (x <= right && x > right - grip)
     onTop := (y >= top && y < top + grip)
@@ -618,7 +698,7 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
     id := MiniApp_HwndToId[hwnd]
     if (!MiniApp_Windows.Has(id) || MiniApp_Windows[id].isFullscreen)
         return
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(hwnd)
     minW := Round(280 * dpi)
     minH := Round(260 * dpi)
     left := NumGet(lParam, 0, "Int")
@@ -708,7 +788,7 @@ MiniApp_ApplyZoom(win) {
         h := Integer(win.app.height)
         try {
             if (MiniApp_GetWindowRect(win.gui.Hwnd, , , &pw, &ph)) {
-                dpi := A_ScreenDPI / 96.0
+                dpi := MiniApp_GetDpiScale(win.gui.Hwnd)
                 if (pw > 0 && ph > 0) {
                     w := Round(pw / dpi)
                     h := Round(ph / dpi)
@@ -791,7 +871,7 @@ MiniApp_OpenWindow(id) {
 
     ; Tính vị trí mặc định nếu chưa lưu (tính theo DPI thực tế)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(0)
     maxLogicalW := Max(360, Round((waR - waL) / dpi) - 32)
     maxLogicalH := Max(360, Round((waB - waT) / dpi) - 32)
     w := Min(maxLogicalW, Max(280, Integer(app.width)))
@@ -831,6 +911,10 @@ MiniApp_OpenWindow(id) {
         headerBtns: Map(),
         menuOpen: false,
         menuClosedTick: 0,
+        canGoBack: false,
+        canGoForward: false,
+        isPlayingAudio: false,
+        isMuted: false,
         lastAutoMobile: MiniApp_GetEffectiveMobileUA({ app: app }, w, h),
         leaveTicks: 0,
         autoHideTicks: 0,
@@ -854,7 +938,7 @@ MiniApp_OpenWindow(id) {
     DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
     MiniApp_SetWindowAppId(g.Hwnd)
     MiniApp_ApplyWindowIcon(g.Hwnd)
-    MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
+    MiniApp_ApplyDwmStyling(g.Hwnd, isDark)
     MiniApp_ApplyPinState(win)
 
     ; Khởi tạo WebView2 với allowBrowserFeatures = true và padding = 4px cho viền resize
@@ -865,6 +949,9 @@ MiniApp_OpenWindow(id) {
     wv.BlockAds := MiniApp_Settings.blockAds
     wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
     wv.OnFullScreenChanged := (isFs) => SetTimer(() => MiniApp_OnWebFullScreenChanged(win, isFs), -10)
+    wv.OnHistoryChanged := (canBack, canFwd) => (win.canGoBack := canBack, win.canGoForward := canFwd, SetTimer(() => MiniApp_InvalidateHeader(win), -1))
+    wv.OnDocumentTitleChanged := (title) => SetTimer(() => MiniApp_OnNativeTitleChanged(win, title), -1)
+    wv.OnAudioStateChanged := (playing, muted) => (win.isPlayingAudio := playing, win.isMuted := muted, SetTimer(() => MiniApp_InvalidateHeader(win), -1))
     win.wv := wv
 
     hoverFn := (*) => MiniApp_PollHeaderHover(win)
@@ -988,6 +1075,19 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
             MiniApp_SyncTrayTip(win.id)
             MiniApp_PushDashboardState()
         }
+    }
+}
+
+MiniApp_OnNativeTitleChanged(win, newTitle) {
+    t := Trim(newTitle)
+    if (t = "" || !IsObject(win) || !IsObject(win.app))
+        return
+    if (win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != t) {
+        win.app.name := t
+        MiniApp_SaveData()
+        MiniApp_UpdateHeaderTitle(win)
+        MiniApp_SyncTrayTip(win.id)
+        MiniApp_PushDashboardState()
     }
 }
 
@@ -1122,7 +1222,7 @@ MiniApp_SaveWindowBounds(win) {
     try {
         if (!MiniApp_GetWindowRect(win.gui.Hwnd, &x, &y, &pw, &ph))
             return
-        dpi := A_ScreenDPI / 96.0
+        dpi := MiniApp_GetDpiScale(win.gui.Hwnd)
         w := Round(pw / dpi)
         h := Round(ph / dpi)
         if (w >= 280 && h >= 260) {
@@ -1149,7 +1249,7 @@ MiniApp_ApplySizePreset(win, w, h) {
     } else {
         MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     }
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(hwnd)
     maxLogicalW := Max(280, Round((waR - waL) / dpi) - 24)
     maxLogicalH := Max(260, Round((waB - waT) / dpi) - 24)
     tw := Min(maxLogicalW, Max(280, Integer(w)))
@@ -1338,14 +1438,20 @@ MiniApp_PushHeaderState(win) {
 MiniApp_ExecuteHeaderAction(win, action) {
     switch action {
         case "back":
-            if (IsObject(win.wv))
-                win.wv.ExecuteScript("history.back()")
+            if (IsObject(win.wv) && win.canGoBack)
+                win.wv.GoBack()
         case "forward":
-            if (IsObject(win.wv))
-                win.wv.ExecuteScript("history.forward()")
+            if (IsObject(win.wv) && win.canGoForward)
+                win.wv.GoForward()
         case "reload":
             if (IsObject(win.wv))
                 win.wv.Reload()
+        case "mute":
+            if (IsObject(win.wv)) {
+                win.wv.SetMuted(!win.isMuted)
+                win.isMuted := win.wv.IsMuted()
+                MiniApp_InvalidateHeader(win)
+            }
         case "menu":
             global MiniApp_MenuVisible, MiniApp_MenuLastHideTick
             if (MiniApp_MenuVisible) {
@@ -1419,7 +1525,7 @@ MiniApp_OnHeaderPaint(wParam, lParam, msg, hwnd) {
 }
 
 MiniApp_DrawHeaderContent(win, pG, w, h) {
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(IsObject(win.gui) ? win.gui.Hwnd : 0)
     isDark := MiniApp_IsDarkTheme()
 
     ; Trạng thái thu gọn (thanh mỏng 6px với grabber ở giữa)
@@ -1474,16 +1580,22 @@ MiniApp_DrawHeaderContent(win, pG, w, h) {
     btns["close"] := { x: xR, y: by, w: btnSz, h: btnSz }
     xR -= (btnSz + gap)
     btns["menu"] := { x: xR, y: by, w: btnSz, h: btnSz }
+    if (win.isPlayingAudio || win.isMuted) {
+        xR -= (btnSz + gap)
+        btns["mute"] := { x: xR, y: by, w: btnSz, h: btnSz }
+    }
     win.headerBtns := btns
 
     iconCol := isDark ? 0xFF94A3B8 : 0xFF475569
+    iconDisabledCol := isDark ? 0x4D94A3B8 : 0x4D475569
     iconHovCol := isDark ? 0xFFF1F5F9 : 0xFF0F172A
     hoverBg := isDark ? 0x1AFFFFFF : 0x120F172A
     pressBg := isDark ? 0x2BFFFFFF : 0x1E0F172A
 
     for name, rc in btns {
-        isHov := (win.headerHoverBtn = name)
-        isPrs := (win.headerPressedBtn = name)
+        isDisabled := (name = "back" && !win.canGoBack) || (name = "forward" && !win.canGoForward)
+        isHov := (!isDisabled && win.headerHoverBtn = name)
+        isPrs := (!isDisabled && win.headerPressedBtn = name)
         if (isHov || isPrs) {
             if (name = "close")
                 fill := isDark ? (isPrs ? 0x44EF4444 : 0x2EEF4444) : (isPrs ? 0x38EF4444 : 0x26EF4444)
@@ -1497,8 +1609,16 @@ MiniApp_DrawHeaderContent(win, pG, w, h) {
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
             DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
         }
-        col := (name = "close" && (isHov || isPrs)) ? (isDark ? 0xFFF87171 : 0xFFDC2626) : ((isHov || isPrs) ? iconHovCol : iconCol)
-        MiniApp_DrawHeaderButtonIcon(pG, name, rc.x, rc.y, rc.w, rc.h, col, dpi)
+        if (isDisabled)
+            col := iconDisabledCol
+        else if (name = "close" && (isHov || isPrs))
+            col := isDark ? 0xFFF87171 : 0xFFDC2626
+        else if (name = "mute" && win.isMuted)
+            col := isDark ? 0xFFF87171 : 0xFFDC2626
+        else
+            col := (isHov || isPrs) ? iconHovCol : iconCol
+        iconName := (name = "mute" && win.isMuted) ? "muted" : name
+        MiniApp_DrawHeaderButtonIcon(pG, iconName, rc.x, rc.y, rc.w, rc.h, col, dpi)
     }
 
     ; Vẽ Title Pill ở giữa (gap 6px, max-width 320px giống CSS)
@@ -1590,6 +1710,23 @@ MiniApp_DrawHeaderButtonIcon(pG, name, x, y, w, h, argb, dpi) {
             cs := 3.6 * dpi
             DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx - cs, "Float", cy - cs, "Float", cx + cs, "Float", cy + cs)
             DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx + cs, "Float", cy - cs, "Float", cx - cs, "Float", cy + cs)
+        case "mute", "muted":
+            ; Biểu tượng loa (nhỏ gọn 14px)
+            pts := Buffer(40, 0)
+            NumPut("Float", cx - 5.0 * s, "Float", cy - 3.0 * s
+                 , "Float", cx - 2.0 * s, "Float", cy - 3.0 * s
+                 , "Float", cx + 2.0 * s, "Float", cy - 6.0 * s
+                 , "Float", cx + 2.0 * s, "Float", cy + 6.0 * s
+                 , "Float", cx - 2.0 * s, "Float", cy + 3.0 * s, pts)
+            DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 5)
+            DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx - 5.0 * s, "Float", cy - 3.0 * s, "Float", cx - 5.0 * s, "Float", cy + 3.0 * s)
+            DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx - 5.0 * s, "Float", cy + 3.0 * s, "Float", cx - 2.0 * s, "Float", cy + 3.0 * s)
+            if (name = "mute") {
+                DllCall("gdiplus\GdipDrawArc", "Ptr", pG, "Ptr", pPen, "Float", cx + 2.5 * s, "Float", cy - 3.5 * s, "Float", 5.0 * s, "Float", 7.0 * s, "Float", -60.0, "Float", 120.0)
+            } else {
+                DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx + 4.0 * s, "Float", cy - 3.0 * s, "Float", cx + 8.0 * s, "Float", cy + 3.0 * s)
+                DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx + 8.0 * s, "Float", cy - 3.0 * s, "Float", cx + 4.0 * s, "Float", cy + 3.0 * s)
+            }
     }
     DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
 }
@@ -1721,7 +1858,7 @@ MiniApp_StartDragWindow(win) {
 MiniApp_SyncHeaderPosition(win) {
     if (!IsObject(win.headerGui))
         return
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(IsObject(win.gui) ? win.gui.Hwnd : 0)
     hh := Round(38 * dpi)
     pad := win.isFullscreen ? 0 : 4
     if (!win.headerVisible && win.headerOffset <= -hh) {
@@ -1773,7 +1910,7 @@ MiniApp_AnimateHeaderStep(win) {
             try SetTimer(win.headerAnimFn, 0)
         return
     }
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(IsObject(win.gui) ? win.gui.Hwnd : 0)
     hh := Round(38 * dpi)
     pad := win.isFullscreen ? 0 : 4
     target := win.headerTargetOffset
@@ -1813,7 +1950,7 @@ MiniApp_ShowHeaderBar(win) {
 }
 
 MiniApp_HideHeaderBar(win) {
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(IsObject(win.gui) ? win.gui.Hwnd : 0)
     hh := Round(38 * dpi)
     if (!win.headerVisible && win.headerTargetOffset <= -hh)
         return
@@ -1842,7 +1979,7 @@ MiniApp_PollHeaderHover(win) {
     MouseGetPos(&mx, &my)
     if (!MiniApp_GetWindowRect(win.gui.Hwnd, &wx, &wy, &ww, &wh))
         return
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(win.gui.Hwnd)
     trigH := Round(12 * dpi)
     hdrH := Round(44 * dpi)
 
@@ -1916,7 +2053,7 @@ MiniApp_ShowHeaderMenu(win) {
     MiniApp_MenuWin := win
     win.menuOpen := true
 
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(IsObject(win.gui) ? win.gui.Hwnd : 0)
     w := 232
     h := 304
     physW := Round(w * dpi)
@@ -1943,7 +2080,7 @@ MiniApp_ShowHeaderMenu(win) {
         g.MarginY := 0
         g.Show("Hide w" . w . " h" . h)
         DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
-        MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
+        MiniApp_ApplyDwmStyling(g.Hwnd, isDark)
         MiniApp_MenuGui := g
         MiniApp_MenuVisible := true
         wv := WebView2Host(g, "", MiniApp_OnMenuReady, isDark ? 0xFF222631 : 0xFFFFFFFF, false)
@@ -1961,7 +2098,7 @@ MiniApp_ShowHeaderMenu(win) {
         MiniApp_MenuWV.SetBackgroundColor(isDark ? 0xFF222631 : 0xFFFFFFFF)
         MiniApp_MenuWV.SetVisible(true)
     }
-    MiniApp_ApplyRoundedCorners(MiniApp_MenuGui.Hwnd, 2)
+    MiniApp_ApplyDwmStyling(MiniApp_MenuGui.Hwnd, isDark)
     MiniApp_PushMenuState()
     try WinActivate("ahk_id " . MiniApp_MenuGui.Hwnd)
     if (MiniApp_MenuWV)
@@ -2006,7 +2143,7 @@ MiniApp_OnMenuMessage(jsonStr) {
             h := JsonGetInt(jsonStr, "height", 0)
             if (h > 100 && MiniApp_MenuGui) {
                 try {
-                    dpi := A_ScreenDPI / 96.0
+                    dpi := MiniApp_GetDpiScale(MiniApp_MenuGui.Hwnd)
                     logicalH := Max(180, Integer(h) + 2)
                     physW := Round(232 * dpi)
                     physH := Round(logicalH * dpi)
@@ -2410,7 +2547,7 @@ ShowMiniAppDashboard() {
     InitMiniApp()
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    dpi := A_ScreenDPI / 96.0
+    dpi := MiniApp_GetDpiScale(MiniApp_DashGui ? MiniApp_DashGui.Hwnd : 0)
     w := 360
     h := 500
     physW := Round(w * dpi)
@@ -2425,7 +2562,7 @@ ShowMiniAppDashboard() {
         g.MarginX := 0
         g.MarginY := 0
         g.Show("x" . x . " y" . y . " w" . w . " h" . h)
-        MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
+        MiniApp_ApplyDwmStyling(g.Hwnd, isDark)
         MiniApp_DashGui := g
         MiniApp_DashVisible := true
 
@@ -2440,7 +2577,7 @@ ShowMiniAppDashboard() {
     MiniApp_DashGui.Show("x" . x . " y" . y . " w" . w . " h" . h)
     if (MiniApp_DashWV)
         MiniApp_DashWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F6FB)
-    MiniApp_ApplyRoundedCorners(MiniApp_DashGui.Hwnd, 2)
+    MiniApp_ApplyDwmStyling(MiniApp_DashGui.Hwnd, isDark)
     if (MiniApp_DashWV)
         MiniApp_DashWV.SetVisible(true)
     MiniApp_PushDashboardState()
