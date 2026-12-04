@@ -164,7 +164,7 @@ _WorkerIPC_OnCopyData(wParam, lParam, msg, hwnd) {
 }
 
 _WorkerIPC_HandleInCore(cmd, payload) {
-    global GM_WorkerUIHwnd, GM_WorkerPendingQueue, GM_WorkerSettingsReady, GM_WorkerSettingsHwnd, PendingWebModalMsg, hSettingsGui
+    global GM_WorkerUIHwnd, GM_WorkerUIPid, GM_WorkerPendingQueue, GM_WorkerSettingsReady, GM_WorkerSettingsHwnd, PendingWebModalMsg, hSettingsGui
     switch cmd {
         case "WORKER_READY":
             GM_WorkerUIHwnd := Integer(payload)
