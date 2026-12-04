@@ -1195,6 +1195,7 @@ MiniApp_ToggleFullscreen(win) {
             win.wv.Padding := 0
         MiniApp_ApplyRoundedCorners(hwnd, 1) ; DWMWCP_DONOTROUND
         DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", mL, "Int", mT, "Int", mR - mL, "Int", mB - mT, "UInt", 0x0044) ; SWP_NOZORDER | SWP_SHOWWINDOW
+        MiniApp_HideHeaderBar(win)
     } else {
         win.isFullscreen := false
         if (IsObject(win.wv))
@@ -1206,6 +1207,8 @@ MiniApp_ToggleFullscreen(win) {
         } else {
             win.gui.Show("w" . win.app.width . " h" . win.app.height)
         }
+        if (!MiniApp_Settings.autoHideHeader)
+            MiniApp_ShowHeaderBar(win)
     }
     if (IsObject(win.wv))
         win.wv.Resize()
@@ -1707,6 +1710,14 @@ MiniApp_SyncHeaderPosition(win) {
     hh := Round(38 * dpi)
     pad := win.isFullscreen ? 0 : 4
     if (!win.headerVisible && win.headerOffset <= -hh) {
+        if (win.isFullscreen) {
+            if (IsObject(win.wv)) {
+                win.wv.PaddingTop := 0
+                win.wv.Resize()
+            }
+            try win.headerGui.Hide()
+            return
+        }
         thinH := Round(6 * dpi)
         try {
             rc := Buffer(16, 0)
@@ -1831,6 +1842,12 @@ MiniApp_PollHeaderHover(win) {
     } else if (win.headerVisible && inHeaderBar) {
         win.leaveTicks := 0
         win.autoHideTicks := 0
+    } else if (win.isFullscreen && win.headerVisible) {
+        win.leaveTicks += 1
+        if (win.leaveTicks >= 8) {
+            win.leaveTicks := 0
+            MiniApp_HideHeaderBar(win)
+        }
     }
 }
 
