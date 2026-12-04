@@ -14,6 +14,7 @@ class WebView2Host {
         this.Controller := 0
         this.Core := 0
         this.MsgToken := 0
+        this._defaultUA := ""
         this._handlers := []
         this._ready := false
 
@@ -126,6 +127,7 @@ class WebView2Host {
         this.MsgToken := token
 
         this._ready := true
+        this._defaultUA := this.GetUserAgent()
         this.SetBackgroundColor(this.BgColor)
         this.Resize()
 
@@ -195,6 +197,35 @@ class WebView2Host {
             r := NumGet(rc, 8, "Int"), b := NumGet(rc, 12, "Int")
             ComCall(6, this.Controller, "Int", l, "Int", t, "Int", r, "Int", b)
         }
+    }
+
+    GetUserAgent() {
+        if (!this.Core)
+            return ""
+        try {
+            settingsPtr := 0
+            ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
+            if (settingsPtr) {
+                ua := ""
+                if (settings2 := this._QueryInterface(settingsPtr, "{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")) { ; ICoreWebView2Settings2
+                    uaPtr := 0
+                    if (ComCall(21, settings2, "Ptr*", &uaPtr) >= 0 && uaPtr) { ; get_UserAgent
+                        ua := StrGet(uaPtr, "UTF-16")
+                        DllCall("Ole32\CoTaskMemFree", "Ptr", uaPtr)
+                    }
+                    ObjRelease(settings2)
+                }
+                ObjRelease(settingsPtr)
+                return ua
+            }
+        }
+        return ""
+    }
+
+    ResetUserAgent() {
+        if (this._defaultUA != "")
+            return this.SetUserAgent(this._defaultUA)
+        return false
     }
 
     SetUserAgent(ua) {

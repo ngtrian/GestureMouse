@@ -17,6 +17,7 @@
     formTitle: document.getElementById("formTitle"),
     formError: document.getElementById("formError"),
     editId: document.getElementById("editId"),
+    nameRow: document.getElementById("nameRow"),
     lblName: document.getElementById("lblName"),
     inpName: document.getElementById("inpName"),
     lblUrl: document.getElementById("lblUrl"),
@@ -92,11 +93,13 @@
     clearFormError();
     if (app) {
       el.editId.value = app.id;
+      el.nameRow.style.display = "flex";
       el.inpName.value = app.name || "";
       el.inpUrl.value = app.url || "";
       el.chkMobileUA.checked = !!app.mobileUA;
     } else {
       el.editId.value = "";
+      el.nameRow.style.display = "none";
       el.inpName.value = "";
       el.inpUrl.value = looksLikeUrl(el.inpOmni.value) ? el.inpOmni.value.trim() : "";
       el.chkMobileUA.checked = true;
@@ -104,7 +107,7 @@
     applyStrings();
     el.formPanel.classList.remove("hidden");
     el.btnToggleAdd.classList.add("active");
-    (el.inpUrl.value ? el.inpName : el.inpUrl).focus();
+    (app && el.inpUrl.value ? el.inpName : el.inpUrl).focus();
   }
 
   function closeForm() {
@@ -124,7 +127,7 @@
       return;
     }
     const id = el.editId.value;
-    const name = el.inpName.value.trim();
+    const name = id ? el.inpName.value.trim() : "";
     post({
       action: "save",
       id,

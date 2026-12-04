@@ -162,9 +162,10 @@ MiniApp_LoadData() {
         item := {
             id: id,
             name: name,
+            autoTitle: JsonGetBool(objStr, "autoTitle"),
             url: url,
-            width: Max(280, JsonGetInt(objStr, "width", 390)),
-            height: Max(360, JsonGetInt(objStr, "height", 844)),
+            width: Max(280, JsonGetInt(objStr, "width", 414)),
+            height: Max(360, JsonGetInt(objStr, "height", 896)),
             x: JsonGetInt(objStr, "x", -1),
             y: JsonGetInt(objStr, "y", -1),
             mobileUA: RegExMatch(objStr, '"mobileUA"\s*:') ? JsonGetBool(objStr, "mobileUA") : true,
@@ -185,6 +186,7 @@ MiniApp_SaveData() {
             out .= ","
         out .= '{"id":"' . EscapeJsonStr(app.id) . '"'
             . ',"name":"' . EscapeJsonStr(app.name) . '"'
+            . ',"autoTitle":' . ((app.HasOwnProp("autoTitle") && app.autoTitle) ? "true" : "false")
             . ',"url":"' . EscapeJsonStr(app.url) . '"'
             . ',"width":' . Integer(app.width)
             . ',"height":' . Integer(app.height)
@@ -222,7 +224,8 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     if (normUrl = "")
         return ""
     cleanName := Trim(name)
-    if (cleanName = "")
+    isAutoTitle := (cleanName = "")
+    if (isAutoTitle)
         cleanName := MiniApp_ExtractHost(normUrl)
 
     if (id != "") {
@@ -231,6 +234,7 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
             urlChanged := (app.url != normUrl)
             uaChanged := (app.mobileUA != mobileUA)
             app.name := cleanName
+            app.autoTitle := isAutoTitle
             app.url := normUrl
             app.mobileUA := mobileUA
             MiniApp_SaveData()
@@ -257,9 +261,10 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     app := {
         id: newId,
         name: cleanName,
+        autoTitle: isAutoTitle,
         url: normUrl,
-        width: 390,
-        height: 844,
+        width: 414,
+        height: 896,
         x: -1,
         y: -1,
         mobileUA: mobileUA,
@@ -360,7 +365,7 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
     bottom := NumGet(lParam, 12, "Int")
     w := Max(minW, right - left)
     if (MiniApp_Windows[id].app.mobileUA) {
-        h := Max(minH, Round(w * 844 / 390))
+        h := Max(minH, Round(w * 896 / 414))
     } else {
         h := Max(minH, bottom - top)
     }
@@ -423,12 +428,13 @@ MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
         return
-    ; YouTube trong WebView2 bị lỗi phát video nếu dùng Android Mobile UA do lệch Client Hints Windows
+    ; YouTube trong WebView2 bị lỗi phát video nếu dùng UA giả lập lệch Client Hints (Sec-CH-UA-Platform)
     useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be)\b"))
     if (useMobile) {
         wv.SetUserAgent(MiniApp_MobileUA)
     } else {
-        wv.SetUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        if (!wv.ResetUserAgent())
+            wv.SetUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
     }
 }
 
@@ -508,6 +514,9 @@ MiniApp_OpenWindow(id) {
         headerWV: "",
         headerReady: false,
         headerVisible: false,
+        headerOffset: -Round(38 * (A_ScreenDPI / 96.0)),
+        headerTargetOffset: -Round(38 * (A_ScreenDPI / 96.0)),
+        headerAnimFn: "",
         menuOpen: false,
         leaveTicks: 0,
         autoHideTicks: 0,
@@ -548,14 +557,18 @@ MiniApp_OpenWindow(id) {
 
 MiniApp_OnWebViewReady(win, host) {
     MiniApp_ApplyUserAgent(host, win.app.mobileUA, win.app.url)
-    ; Bơm script theo dõi cuộn lên/xuống và phím F11/Esc trên mọi trang web
+    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc và tự động nhận tiêu đề trang
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
-        . "var lastY=window.scrollY||0,lastT=0;"
-        . "function send(ev){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{window.chrome.webview.postMessage({__gmMiniApp:true,event:ev});}catch(e){}}"
+        . "var lastY=window.scrollY||0,lastT=0,lastTitle='';"
+        . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra)msg.title=extra;window.chrome.webview.postMessage(msg);}catch(e){}}"
+        . "function pushTitle(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',t);}}"
         . "window.addEventListener('wheel',function(e){if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}},true);"
+        . "window.addEventListener('DOMContentLoaded',pushTitle);"
+        . "window.addEventListener('load',pushTitle);"
+        . "setTimeout(pushTitle,600);setTimeout(pushTitle,1800);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
@@ -577,6 +590,15 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
     } else if (ev = "esc") {
         if (win.isFullscreen)
             SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
+    } else if (ev = "title") {
+        newTitle := Trim(JsonGetStr(jsonStr, "title"))
+        if (newTitle != "" && win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != newTitle) {
+            win.app.name := newTitle
+            MiniApp_SaveData()
+            MiniApp_UpdateHeaderTitle(win)
+            MiniApp_SyncTrayTip(win.id)
+            MiniApp_PushDashboardState()
+        }
     }
 }
 
@@ -613,6 +635,8 @@ MiniApp_CloseWindow(id) {
     MiniApp_SaveWindowBounds(win)
     if (win.hoverTimerFn)
         try SetTimer(win.hoverTimerFn, 0)
+    if (win.headerAnimFn)
+        try SetTimer(win.headerAnimFn, 0)
     if (win.saveTimerFn)
         try SetTimer(win.saveTimerFn, 0)
     if (IsObject(win.headerWV))
@@ -725,10 +749,10 @@ MiniApp_OnHotkeyF11() {
 }
 
 ; ========================================================
-; THANH TIÊU ĐỀ HIỆN ĐẠI (WEBVIEW2 PILL BAR)
+; THANH TIÊU ĐỀ HIỆN ĐẠI (WEBVIEW2 PILL BAR - CHILD WINDOW)
 ; ========================================================
 MiniApp_CreateHeaderBar(win) {
-    hg := Gui("-Caption +ToolWindow +Owner" . win.gui.Hwnd)
+    hg := Gui("-Caption +Parent" . win.gui.Hwnd)
     hg.BackColor := "E3E9F4"
     hg.MarginX := 0
     hg.MarginY := 0
@@ -797,43 +821,86 @@ MiniApp_StartDragWindow(win) {
     try {
         DllCall("ReleaseCapture")
         PostMessage(0x00A1, 2, 0, , "ahk_id " . win.gui.Hwnd) ; WM_NCLBUTTONDOWN HTCAPTION
-        SetTimer(() => MiniApp_SyncHeaderPosition(win), -30)
     }
 }
 
 MiniApp_SyncHeaderPosition(win) {
-    if (!IsObject(win.headerGui) || !win.headerVisible)
+    if (!IsObject(win.headerGui))
+        return
+    dpi := A_ScreenDPI / 96.0
+    hh := Round(38 * dpi)
+    if (!win.headerVisible && win.headerOffset <= -hh)
         return
     try {
-        win.gui.GetPos(&wx, &wy, &ww, &wh)
+        rc := Buffer(16, 0)
+        if (!DllCall("GetClientRect", "Ptr", win.gui.Hwnd, "Ptr", rc.Ptr))
+            return
+        cw := NumGet(rc, 8, "Int")
         pad := win.isFullscreen ? 0 : 4
-        hw := Max(200, ww - pad * 2)
-        win.headerGui.Show("NoActivate x" . (wx + pad) . " y" . (wy + pad) . " w" . hw . " h38")
+        hw := Max(200, cw - pad * 2)
+        yPos := pad + win.headerOffset
+        ; Đặt HWND_TOP (0) trên WebView2 con với tọa độ client vật lý để không trễ khi kéo cửa sổ
+        DllCall("SetWindowPos", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", pad, "Int", yPos, "Int", hw, "Int", hh, "UInt", 0x0050) ; SWP_NOACTIVATE | SWP_SHOWWINDOW
         if (IsObject(win.headerWV)) {
             win.headerWV.SetVisible(true)
             win.headerWV.Resize()
         }
-        MiniApp_ApplyRoundedCorners(win.headerGui.Hwnd, win.isFullscreen ? 1 : 3)
     }
+}
+
+MiniApp_AnimateHeaderStep(win) {
+    if (!IsObject(win.headerGui)) {
+        if (win.headerAnimFn)
+            try SetTimer(win.headerAnimFn, 0)
+        return
+    }
+    dpi := A_ScreenDPI / 96.0
+    hh := Round(38 * dpi)
+    target := win.headerTargetOffset
+    diff := target - win.headerOffset
+    if (Abs(diff) <= 2) {
+        win.headerOffset := target
+        if (win.headerAnimFn)
+            try SetTimer(win.headerAnimFn, 0)
+        if (target <= -hh) {
+            win.headerVisible := false
+            if (IsObject(win.headerWV))
+                try win.headerWV.SetVisible(false)
+            try DllCall("ShowWindow", "Ptr", win.headerGui.Hwnd, "Int", 0) ; SW_HIDE
+            return
+        }
+    } else {
+        step := Round(diff * 0.35)
+        if (step = 0)
+            step := (diff > 0) ? 2 : -2
+        win.headerOffset += step
+    }
+    MiniApp_SyncHeaderPosition(win)
+}
+
+MiniApp_StartHeaderAnim(win, targetOffset) {
+    win.headerTargetOffset := targetOffset
+    if (!win.headerAnimFn)
+        win.headerAnimFn := (*) => MiniApp_AnimateHeaderStep(win)
+    SetTimer(win.headerAnimFn, 16)
 }
 
 MiniApp_ShowHeaderBar(win) {
     win.autoHideTicks := 0
-    if (win.headerVisible) {
-        MiniApp_SyncHeaderPosition(win)
+    if (win.headerVisible && win.headerTargetOffset = 0)
         return
-    }
     win.headerVisible := true
     MiniApp_SyncHeaderPosition(win)
+    MiniApp_StartHeaderAnim(win, 0)
 }
 
 MiniApp_HideHeaderBar(win) {
-    if (!win.headerVisible)
+    dpi := A_ScreenDPI / 96.0
+    hh := Round(38 * dpi)
+    if (!win.headerVisible && win.headerTargetOffset <= -hh)
         return
     win.headerVisible := false
-    if (IsObject(win.headerWV))
-        try win.headerWV.SetVisible(false)
-    try win.headerGui.Hide()
+    MiniApp_StartHeaderAnim(win, -hh)
 }
 
 MiniApp_IsCursorInHeader(win) {
@@ -917,8 +984,9 @@ MiniApp_ShowHeaderMenu(win) {
 
     win.menuOpen := true
     try {
-        win.headerGui.GetPos(&hx, &hy, &hw, &hh)
-        m.Show(hx + hw - 170, hy + hh)
+        dpi := A_ScreenDPI / 96.0
+        WinGetPos(&hx, &hy, &hw, &hh, "ahk_id " . win.headerGui.Hwnd)
+        m.Show(hx + hw - Round(175 * dpi), hy + hh)
     }
     win.menuOpen := false
 }
@@ -954,16 +1022,16 @@ MiniApp_TogglePinDesktop(win) {
 
 MiniApp_ApplyPinState(win) {
     hwnd := win.gui.Hwnd
-    if (win.app.alwaysOnTop) {
-        WinSetAlwaysOnTop(1, "ahk_id " . hwnd)
-        if (IsObject(win.headerGui))
-            WinSetAlwaysOnTop(1, "ahk_id " . win.headerGui.Hwnd)
-    } else if (win.app.pinDesktop) {
-        WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
-        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_BOTTOM
-    } else {
-        WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
-        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_NOTOPMOST
+    try {
+        if (win.app.alwaysOnTop) {
+            WinSetAlwaysOnTop(1, "ahk_id " . hwnd)
+        } else if (win.app.pinDesktop) {
+            WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
+            DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_BOTTOM
+        } else {
+            WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
+            DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_NOTOPMOST
+        }
     }
 }
 
