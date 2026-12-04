@@ -357,7 +357,7 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
             app.url := normUrl
             app.mobileUA := mobileUA
             MiniApp_SaveData()
-            MiniApp_EnsureFaviconAsync(normUrl)
+            MiniApp_EnsureFaviconAsync(normUrl, (*) => (MiniApp_SyncTrayIcon(id), (MiniApp_Windows.Has(id) ? MiniApp_PushHeaderState(MiniApp_Windows[id]) : 0), MiniApp_PushDashboardState()))
             if (MiniApp_Windows.Has(id)) {
                 win := MiniApp_Windows[id]
                 MiniApp_UpdateHeaderTitle(win)
@@ -368,7 +368,10 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
                         win.wv.Navigate(app.url)
                 }
             }
-            MiniApp_SyncTrayTip(id)
+            if (urlChanged)
+                MiniApp_SyncTrayIcon(id)
+            else
+                MiniApp_SyncTrayTip(id)
             MiniApp_PushDashboardState()
             return app
         }
@@ -400,7 +403,7 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     MiniApp_SaveData()
     if (autoTray)
         MiniApp_AddTrayIcon(newId)
-    MiniApp_EnsureFaviconAsync(normUrl)
+    MiniApp_EnsureFaviconAsync(normUrl, (*) => (MiniApp_SyncTrayIcon(newId), MiniApp_PushDashboardState()))
     if (isAutoTitle)
         MiniApp_FetchPageMetaAsync(newId, normUrl)
     MiniApp_PushDashboardState()
@@ -451,8 +454,8 @@ MiniApp_CheckMetaFile(id, metaFile) {
     }
     if (changed) {
         MiniApp_SaveData()
-        MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_PushDashboardState())
-        MiniApp_SyncTrayTip(id)
+        MiniApp_EnsureFaviconAsync(app.url, (*) => (MiniApp_SyncTrayIcon(id), MiniApp_PushDashboardState()))
+        MiniApp_SyncTrayIcon(id)
         MiniApp_PushDashboardState()
     }
 }
@@ -804,13 +807,19 @@ MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
         return
-    ; YouTube & Facebook trong WebView2 bị lỗi phát video / chặn đăng nhập nếu dùng UA giả lập lệch Client Hints (Sec-CH-UA-Platform)
-    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.com|messenger\.com)\b"))
+    ; YouTube dùng bản Desktop + CSS responsive để tối ưu thao tác chuột; các trang khác dùng Mobile UA + CDP Client Hints đồng bộ
+    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be)\b"))
     if (useMobile) {
         wv.SetUserAgent(MiniApp_MobileUA)
+        cdpUa := '{"userAgent":"' . EscapeJsonStr(MiniApp_MobileUA) . '","acceptLanguage":"vi-VN,vi,en-US,en","platform":"Linux armv8l","userAgentMetadata":{"brands":[{"brand":"Chromium","version":"124"},{"brand":"Google Chrome","version":"124"},{"brand":"Not-A.Brand","version":"99"}],"fullVersionList":[{"brand":"Chromium","version":"124.0.6367.82"},{"brand":"Google Chrome","version":"124.0.6367.82"},{"brand":"Not-A.Brand","version":"99.0.0.0"}],"platform":"Android","platformVersion":"13.0.0","architecture":"","model":"Pixel 7","mobile":true,"bitness":"","wow64":false}}'
+        wv.CallDevToolsProtocolMethod("Emulation.setUserAgentOverride", cdpUa)
+        wv.CallDevToolsProtocolMethod("Emulation.setTouchEmulationEnabled", '{"enabled":true,"maxTouchPoints":5}')
     } else {
         if (!wv.ResetUserAgent())
             wv.SetUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        wv.CallDevToolsProtocolMethod("Emulation.setTouchEmulationEnabled", '{"enabled":false}')
+        if (wv._defaultUA != "")
+            wv.CallDevToolsProtocolMethod("Emulation.setUserAgentOverride", '{"userAgent":"' . EscapeJsonStr(wv._defaultUA) . '"}')
     }
 }
 
@@ -2455,6 +2464,21 @@ MiniApp_SyncTrayTip(id) {
     uID := MiniApp_IdToTray[id]
     nid := MiniApp_BuildNotifyIconData(MiniApp_TrayMsgGui.Hwnd, uID, 0x04, 0, app.name . " (Mini App)")
     try DllCall("shell32\Shell_NotifyIconW", "UInt", 1, "Ptr", nid.Ptr, "Int") ; NIM_MODIFY
+}
+
+MiniApp_SyncTrayIcon(id) {
+    global MiniApp_IdToTray, MiniApp_TrayMsgGui
+    if (!MiniApp_IdToTray.Has(id) || !MiniApp_TrayMsgGui)
+        return
+    app := MiniApp_FindById(id)
+    if (!IsObject(app))
+        return
+    uID := MiniApp_IdToTray[id]
+    hIcon := MiniApp_CreateTrayHIcon(app)
+    nid := MiniApp_BuildNotifyIconData(MiniApp_TrayMsgGui.Hwnd, uID, 0x06, hIcon, app.name . " (Mini App)") ; NIF_ICON | NIF_TIP
+    try DllCall("shell32\Shell_NotifyIconW", "UInt", 1, "Ptr", nid.Ptr, "Int") ; NIM_MODIFY
+    if (hIcon)
+        try DllCall("DestroyIcon", "Ptr", hIcon)
 }
 
 MiniApp_RemoveTrayIcon(id) {

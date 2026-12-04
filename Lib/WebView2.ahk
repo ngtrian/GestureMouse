@@ -584,6 +584,16 @@ class WebView2Host {
             ComCall(27, this.Core, "WStr", js, "Ptr", 0)
     }
 
+    CallDevToolsProtocolMethod(methodName, paramsJson := "{}") {
+        if (!this.Core)
+            return false
+        try {
+            hr := ComCall(36, this.Core, "WStr", methodName, "WStr", paramsJson, "Ptr", 0, "Int")
+            return hr >= 0
+        }
+        return false
+    }
+
     Reload() {
         if (this.Core)
             ComCall(31, this.Core)
