@@ -390,6 +390,11 @@ TrustEmbeddedCertificate(exePath) {
 
 CheckUpdates(silentIfLatest := false) {
     global AppVersion, AppGitHubRepo
+    static isChecking := false
+    if (isChecking)
+        return
+    isChecking := true
+
     repo := (IsSet(AppGitHubRepo) && AppGitHubRepo != "") ? AppGitHubRepo : "ngtrian/GestureMouse"
     currVer := (IsSet(AppVersion) && AppVersion != "") ? AppVersion : "1.2.0"
     url := "https://api.github.com/repos/" . repo . "/releases/latest"
@@ -399,8 +404,36 @@ CheckUpdates(silentIfLatest := false) {
         whr.Open("GET", url, true)
         whr.SetRequestHeader("User-Agent", "GestureMouse-App")
         whr.Send()
-        whr.WaitForResponse(5)
+    } catch {
+        isChecking := false
+        if (!silentIfLatest)
+            MsgBox(L("Update_Failed"), "GestureMouse", "Icon!")
+        return
+    }
+
+    startTick := A_TickCount
+    pollFn := ""
+    pollFn := (*) => CheckUpdates_Poll(whr, startTick, repo, currVer, silentIfLatest, &isChecking, pollFn)
+    SetTimer(pollFn, 80)
+}
+
+CheckUpdates_Poll(whr, startTick, repo, currVer, silentIfLatest, &isChecking, pollFn) {
+    try {
+        ready := whr.WaitForResponse(0)
+        if (!ready) {
+            if (A_TickCount - startTick >= 5000) {
+                SetTimer(pollFn, 0)
+                try whr.Abort()
+                isChecking := false
+                if (!silentIfLatest)
+                    MsgBox(L("Update_Failed"), "GestureMouse", "Icon!")
+            }
+            return
+        }
+
+        SetTimer(pollFn, 0)
         response := whr.ResponseText
+        isChecking := false
 
         if RegExMatch(response, 'i)"tag_name"\s*:\s*"v?([^"]+)"', &match) {
             latestVer := match[1]
@@ -417,6 +450,8 @@ CheckUpdates(silentIfLatest := false) {
             MsgBox(msg, "GestureMouse", "Iconi")
         }
     } catch {
+        SetTimer(pollFn, 0)
+        isChecking := false
         if (!silentIfLatest)
             MsgBox(L("Update_Failed"), "GestureMouse", "Icon!")
     }

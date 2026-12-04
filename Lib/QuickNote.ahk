@@ -566,54 +566,40 @@ SN_GetTarExePath() {
     return FileExist(p) ? p : ""
 }
 
-SN_RunZipCreate(srcDir, zipOutPath) {
+_SN_BuildZipPlan(srcDir, &tmpZip) {
     if (!DirExist(srcDir))
-        return false
+        return ""
     items := []
     if (FileExist(srcDir . "\notes.json"))
         items.Push("notes.json")
     if (DirExist(srcDir . "\images"))
         items.Push("images")
     if (items.Length = 0)
-        return false
+        return ""
 
     tmpZip := A_Temp . "\gm_sn_bk_" . A_TickCount . ".zip"
     if (FileExist(tmpZip))
         try FileDelete(tmpZip)
 
-    ok := false
+    cmds := []
     tarExe := SN_GetTarExePath()
     if (tarExe != "") {
         itemArgs := ""
         for _, it in items
             itemArgs .= ' "' . it . '"'
-        cmd := '"' . tarExe . '" -a -c -f "' . tmpZip . '" -C "' . srcDir . '"' . itemArgs
-        try {
-            code := RunWait(cmd, srcDir, "Hide")
-            if (code = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0)
-                ok := true
-        }
+        cmds.Push('"' . tarExe . '" -a -c -f "' . tmpZip . '" -C "' . srcDir . '"' . itemArgs)
     }
 
-    if (!ok) {
-        if (FileExist(tmpZip))
-            try FileDelete(tmpZip)
-        psItems := ""
-        for idx, it in items
-            psItems .= (idx > 1 ? "," : "") . "'" . StrReplace(srcDir . "\" . it, "'", "''") . "'"
-        psZip := StrReplace(tmpZip, "'", "''")
-        q := Chr(39)
-        psCmd := 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path ' . psItems . ' -DestinationPath ' . q . psZip . q . ' -Force"'
-        try {
-            code := RunWait(psCmd, srcDir, "Hide")
-            if (code = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0)
-                ok := true
-        }
-    }
+    psItems := ""
+    for idx, it in items
+        psItems .= (idx > 1 ? "," : "") . "'" . StrReplace(srcDir . "\" . it, "'", "''") . "'"
+    psZip := StrReplace(tmpZip, "'", "''")
+    q := Chr(39)
+    cmds.Push('powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path ' . psItems . ' -DestinationPath ' . q . psZip . q . ' -Force"')
+    return cmds
+}
 
-    if (!ok)
-        return false
-
+_SN_FinalizeZip(tmpZip, zipOutPath) {
     SplitPath(zipOutPath, , &outDir)
     if (outDir != "" && !DirExist(outDir))
         try DirCreate(outDir)
@@ -624,6 +610,99 @@ SN_RunZipCreate(srcDir, zipOutPath) {
         try FileDelete(tmpZip)
         return false
     }
+}
+
+SN_RunZipCreate(srcDir, zipOutPath) {
+    cmds := _SN_BuildZipPlan(srcDir, &tmpZip)
+    if (!IsObject(cmds))
+        return false
+
+    ok := false
+    for _, cmd in cmds {
+        if (FileExist(tmpZip))
+            try FileDelete(tmpZip)
+        try {
+            code := RunWait(cmd, srcDir, "Hide")
+            if (code = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0) {
+                ok := true
+                break
+            }
+        }
+    }
+    if (!ok) {
+        if (FileExist(tmpZip))
+            try FileDelete(tmpZip)
+        return false
+    }
+    return _SN_FinalizeZip(tmpZip, zipOutPath)
+}
+
+SN_RunZipCreateAsync(srcDir, zipOutPath, onDone) {
+    cmds := _SN_BuildZipPlan(srcDir, &tmpZip)
+    if (!IsObject(cmds)) {
+        onDone(false)
+        return
+    }
+    _SN_RunZipStepAsync(cmds, 1, srcDir, tmpZip, zipOutPath, onDone)
+}
+
+_SN_RunZipStepAsync(cmds, idx, srcDir, tmpZip, zipOutPath, onDone) {
+    if (idx > cmds.Length) {
+        if (FileExist(tmpZip))
+            try FileDelete(tmpZip)
+        onDone(false)
+        return
+    }
+    if (FileExist(tmpZip))
+        try FileDelete(tmpZip)
+
+    pid := 0
+    try Run(cmds[idx], srcDir, "Hide", &pid)
+    catch {
+        _SN_RunZipStepAsync(cmds, idx + 1, srcDir, tmpZip, zipOutPath, onDone)
+        return
+    }
+
+    hProc := pid ? DllCall("OpenProcess", "UInt", 0x00100400, "Int", 0, "UInt", pid, "Ptr") : 0
+    startTick := A_TickCount
+    pollFn := ""
+    pollFn := (*) => _SN_PollZipStep(hProc, pid, startTick, cmds, idx, srcDir, tmpZip, zipOutPath, onDone, pollFn)
+    SetTimer(pollFn, 80)
+}
+
+_SN_PollZipStep(hProc, pid, startTick, cmds, idx, srcDir, tmpZip, zipOutPath, onDone, pollFn) {
+    done := false
+    exitCode := 1
+    if (hProc) {
+        waitRes := DllCall("WaitForSingleObject", "Ptr", hProc, "UInt", 0, "UInt")
+        if (waitRes = 0) {
+            done := true
+            DllCall("GetExitCodeProcess", "Ptr", hProc, "UInt*", &exitCode)
+        }
+    } else if (!ProcessExist(pid)) {
+        done := true
+        exitCode := 0
+    }
+
+    if (!done) {
+        if (A_TickCount - startTick >= 60000) {
+            SetTimer(pollFn, 0)
+            if (hProc)
+                DllCall("CloseHandle", "Ptr", hProc)
+            _SN_RunZipStepAsync(cmds, idx + 1, srcDir, tmpZip, zipOutPath, onDone)
+        }
+        return
+    }
+
+    SetTimer(pollFn, 0)
+    if (hProc)
+        DllCall("CloseHandle", "Ptr", hProc)
+
+    if (exitCode = 0 && FileExist(tmpZip) && FileGetSize(tmpZip) > 0) {
+        onDone(_SN_FinalizeZip(tmpZip, zipOutPath))
+        return
+    }
+    _SN_RunZipStepAsync(cmds, idx + 1, srcDir, tmpZip, zipOutPath, onDone)
 }
 
 SN_ValidateBackupZip(zipPath) {
@@ -812,12 +891,13 @@ SN_RunAutoBackupTimer() {
             return
     }
     destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
-    if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
-        SN_BackupDirty := false
-        SN_RecordBackupMetadata(destZip)
-        if (SN_WebReady && IsObject(SN_WV))
-            PushStickyNoteState()
-    }
+    SN_RunZipCreateAsync(GetStickyNoteDataDir(), destZip, (ok) => (
+        ok ? (
+            SN_BackupDirty := false,
+            SN_RecordBackupMetadata(destZip),
+            (SN_WebReady && IsObject(SN_WV)) ? PushStickyNoteState() : 0
+        ) : 0
+    ))
 }
 
 SN_FlushPendingBackup() {
@@ -844,14 +924,14 @@ SN_BackupNow() {
         return
     if (!RegExMatch(out, "i)\.zip$"))
         out .= ".zip"
-    if (SN_RunZipCreate(GetStickyNoteDataDir(), out)) {
-        SN_BackupDirty := false
-        SN_RecordBackupMetadata(out)
-        PushStickyNoteState()
-        SN_PostBackupToast(L("SN_BackupOkToast"), false)
-    } else {
-        SN_PostBackupToast(L("SN_BackupErrToast"), true)
-    }
+    SN_RunZipCreateAsync(GetStickyNoteDataDir(), out, (ok) => (
+        ok ? (
+            SN_BackupDirty := false,
+            SN_RecordBackupMetadata(out),
+            PushStickyNoteState(),
+            SN_PostBackupToast(L("SN_BackupOkToast"), false)
+        ) : SN_PostBackupToast(L("SN_BackupErrToast"), true)
+    ))
 }
 
 SN_SelectBackupDir() {
@@ -894,15 +974,17 @@ SN_QuickSetupCloudBackup(kind, customRoot := "") {
     SaveStickyNoteBackupPrefs()
     SN_BackupDirty := true
     destZip := RTrim(SN_BackupDir, "\/") . "\GestureMouse_Notes_Backup.zip"
-    if (SN_RunZipCreate(GetStickyNoteDataDir(), destZip)) {
-        SN_BackupDirty := false
-        SN_RecordBackupMetadata(destZip)
-        PushStickyNoteState()
-        SN_PostBackupToast(L("SN_BackupOkToast"), false)
-    } else {
-        PushStickyNoteState()
-        SN_PostBackupToast(L("SN_BackupErrToast"), true)
-    }
+    SN_RunZipCreateAsync(GetStickyNoteDataDir(), destZip, (ok) => (
+        ok ? (
+            SN_BackupDirty := false,
+            SN_RecordBackupMetadata(destZip),
+            PushStickyNoteState(),
+            SN_PostBackupToast(L("SN_BackupOkToast"), false)
+        ) : (
+            PushStickyNoteState(),
+            SN_PostBackupToast(L("SN_BackupErrToast"), true)
+        )
+    ))
 }
 
 SN_ToggleAutoBackup(enable) {

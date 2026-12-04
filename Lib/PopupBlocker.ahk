@@ -190,9 +190,13 @@ PopupBlocker_WinEventProc(hWinEventHook, event, hwnd, idObject, idChild, dwEvent
 }
 
 ProcessPopupPendingQueue() {
-    global PopupBlockerEnabled, PopupPendingHwnds
+    global PopupBlockerEnabled, PopupPendingHwnds, GestureActive, AutoScrollActive
     if (!PopupBlockerEnabled) {
         PopupPendingHwnds := Map()
+        return
+    }
+    if ((IsSet(GestureActive) && GestureActive) || (IsSet(AutoScrollActive) && AutoScrollActive)) {
+        SetTimer(ProcessPopupPendingQueue, -60)
         return
     }
     batch := PopupPendingHwnds

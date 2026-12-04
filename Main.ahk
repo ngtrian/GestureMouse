@@ -428,7 +428,9 @@ HasUIAccessOrAdmin() {
 }
 
 UpdateExplorerSelectionState() {
-    global ExplorerHasSelection
+    global ExplorerHasSelection, GestureActive, AutoScrollActive
+    if (GestureActive || AutoScrollActive)
+        return
     if (WinActive("ahk_class CabinetWClass") || WinActive("ahk_class ExploreWClass")) {
         MouseGetPos(,, &hoverExplorerHwnd)
         hoverExplorerClass := ""

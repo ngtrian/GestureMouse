@@ -279,25 +279,59 @@ RunQuickTranslateAndPush(pinOnly := false, skipSrcOverwrite := false) {
 
     try TR_WV.PostWebMessageAsJson(buildPayload(L("QT_TransLoading"), true, false))
 
-    res := FetchGoogleTranslate(TR_SourceText, TR_SourceLang, TR_TargetLang)
-    if (res.ok && res.detectedSl != "")
-        TR_DetectedLang := res.detectedSl
-    lastTranslated := res.text
-    lastOk := res.ok
-
-    try TR_WV.PostWebMessageAsJson(buildPayload(res.ok ? res.text : L("QT_TransError"), false, !res.ok))
+    static transSeq := 0
+    transSeq += 1
+    mySeq := transSeq
+    FetchGoogleTranslateAsync(TR_SourceText, TR_SourceLang, TR_TargetLang, (res) => (
+        (mySeq = transSeq && TR_WebReady && IsObject(TR_WV)) ? (
+            (res.ok && res.detectedSl != "" ? TR_DetectedLang := res.detectedSl : ""),
+            lastTranslated := res.text,
+            lastOk := res.ok,
+            TryPostTranslateResult(TR_WV, buildPayload(res.ok ? res.text : L("QT_TransError"), false, !res.ok))
+        ) : 0
+    ))
 }
 
-FetchGoogleTranslate(srcText, srcLang, targetLang) {
+TryPostTranslateResult(wv, payload) {
+    try wv.PostWebMessageAsJson(payload)
+}
+
+FetchGoogleTranslateAsync(srcText, srcLang, targetLang, callback) {
     url := "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" . srcLang . "&tl=" . targetLang . "&dt=t&q=" . QT_UrlEncode(srcText)
     try {
         req := ComObject("WinHttp.WinHttpRequest.5.1")
-        req.Open("GET", url, false)
         req.SetTimeouts(4000, 4000, 4000, 6000)
+        req.Open("GET", url, true)
         req.SetRequestHeader("User-Agent", "Mozilla/5.0")
         req.Send()
-        if (req.Status != 200)
-            return { ok: false, text: "", detectedSl: "" }
+    } catch {
+        callback({ ok: false, text: "", detectedSl: "" })
+        return
+    }
+
+    startTick := A_TickCount
+    pollFn := ""
+    pollFn := (*) => QT_PollTranslateResponse(req, startTick, callback, pollFn)
+    SetTimer(pollFn, 35)
+}
+
+QT_PollTranslateResponse(req, startTick, callback, pollFn) {
+    try {
+        ready := req.WaitForResponse(0)
+        if (!ready) {
+            if (A_TickCount - startTick >= 6500) {
+                SetTimer(pollFn, 0)
+                try req.Abort()
+                callback({ ok: false, text: "", detectedSl: "" })
+            }
+            return
+        }
+
+        SetTimer(pollFn, 0)
+        if (req.Status != 200) {
+            callback({ ok: false, text: "", detectedSl: "" })
+            return
+        }
 
         stream := ComObject("ADODB.Stream")
         stream.Type := 1
@@ -310,10 +344,14 @@ FetchGoogleTranslate(srcText, srcLang, targetLang) {
         stream.Close()
 
         parsed := QT_ParseTranslateResponse(rawJson)
-        if (parsed.text != "")
-            return { ok: true, text: parsed.text, detectedSl: parsed.detectedSl }
+        if (parsed.text != "") {
+            callback({ ok: true, text: parsed.text, detectedSl: parsed.detectedSl })
+            return
+        }
+    } catch {
+        SetTimer(pollFn, 0)
     }
-    return { ok: false, text: "", detectedSl: "" }
+    callback({ ok: false, text: "", detectedSl: "" })
 }
 
 QT_ParseTranslateResponse(rawJson) {
