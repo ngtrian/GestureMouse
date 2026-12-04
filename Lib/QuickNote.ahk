@@ -2071,6 +2071,7 @@ function buildKeepThumbsDom(container, images, editable, onRemove, maxPerRow, on
       const img = document.createElement("img");
       img.loading = "lazy";
       img.dataset.fn = fn;
+      img.dataset.imgIdx = String(idx);
       img.src = getNoteImgSrc(fn);
       img.alt = "";
       if (onImgLoad) img.addEventListener("load", onImgLoad);
@@ -3931,21 +3932,18 @@ composerImgInput.addEventListener("change", async () => {
 });
 composerImgInput.addEventListener("cancel", finishImagePicker);
 window.addEventListener("blur", () => {
-  if (saveTimer) saveNow();
-  if (activeCardFinishEdit && !pickingImageForEdit && !snCtxMenu.classList.contains("open") && !snLightbox.classList.contains("open")) {
-    const ed = document.activeElement;
-    if (ed && ed.classList && ed.classList.contains("note-editor")) {
-      const cardEl = ed.closest(".note-card");
-      wasEditingNoteId = cardEl?.dataset?.noteId || "";
-      wasEditingCaret = getCaretOffsets(ed) || ed._savedCaret || null;
-    } else {
-      wasEditingNoteId = "";
-      wasEditingCaret = null;
+  if (activeCardSession && !activeCardSession.finished) {
+    activeCardSession.flush();
+    const ed = activeCardSession.editor;
+    if (ed && ed.isConnected) {
+      const off = getCaretOffsets(ed) || ed._savedCaret || null;
+      if (off) ed._savedCaret = off;
+      lastFocusedEditor = ed;
     }
-    lastFocusedEditor = null;
-    activeCardFinishEdit(false);
+    saveNow();
     return;
   }
+  if (saveTimer) saveNow();
   const ae = document.activeElement;
   if (ae && ae.isContentEditable && ae.isConnected) {
     lastFocusedEditor = ae;
@@ -3962,15 +3960,13 @@ window.addEventListener("focus", () => {
     }, 250);
     return;
   }
-  if (!pointerDownInWindow && wasEditingNoteId) {
-    const nid = wasEditingNoteId;
-    const saved = wasEditingCaret;
-    wasEditingNoteId = "";
-    wasEditingCaret = null;
+  if (!pointerDownInWindow && activeCardSession && !activeCardSession.finished && activeCardSession.editor && activeCardSession.editor.isConnected) {
+    const ed = activeCardSession.editor;
+    const saved = ed._savedCaret || null;
     setTimeout(() => {
-      if (pointerDownInWindow) return;
-      const targetCard = Array.from(notesWrap.querySelectorAll(".note-card")).find(c => c.dataset.noteId === nid);
-      if (targetCard && targetCard._enterEdit) targetCard._enterEdit(null, saved);
+      if (pointerDownInWindow || !ed.isConnected || activeCardSession?.finished) return;
+      ed.focus({ preventScroll: true });
+      if (saved) restoreCaretOffsets(ed, saved);
     }, 0);
     return;
   }
@@ -4479,19 +4475,29 @@ function createNoteCardElement(note, origIdx) {
     card.classList.toggle("has-images", hasImgs);
     card.classList.toggle("img-only", hasImgs && !hasTxt && !isEditing);
   };
+  let removeCardImage = null;
   const refreshCardThumbs = (editable) => {
-    renderThumbs(thumbsEl, note.images || [], editable, (idx) => {
-      if (!Array.isArray(note.images)) return;
-      const removedFn = note.images.splice(idx, 1)[0];
-      if (removedFn) delete pendingImgUrls[removedFn];
-      if (note.images.length === 0) delete note.images;
-      note.updatedAt = Date.now();
-      syncCardImgClasses();
-      refreshCardThumbs(true);
-      scheduleSave();
-      layoutCardMasonry();
-    });
+    renderThumbs(thumbsEl, note.images || [], editable, (idx) => removeCardImage && removeCardImage(idx));
     syncCardImgClasses();
+  };
+  removeCardImage = (idx) => {
+    if (!Array.isArray(note.images) || idx < 0 || idx >= note.images.length) return;
+    pushUndoSnapshot();
+    const removedFn = note.images.splice(idx, 1)[0];
+    if (removedFn) delete pendingImgUrls[removedFn];
+    if (note.images.length === 0) delete note.images;
+    note.updatedAt = Date.now();
+    if (!hasNoteContent(note) && !card.querySelector(".note-editor")) {
+      const curIdx = notes.indexOf(note);
+      if (curIdx !== -1) notes.splice(curIdx, 1);
+      saveNow();
+      renderNotes();
+      return;
+    }
+    syncCardImgClasses();
+    refreshCardThumbs(!trashMode);
+    saveNow();
+    layoutCardMasonry();
   };
   refreshCardThumbs(!trashMode);
 
@@ -4640,6 +4646,7 @@ function createNoteCardElement(note, origIdx) {
   card._togglePin = togglePinNoteObj;
   card._copyNote = () => post({ action: "copyItem", text: note.text || "" });
   card._deleteNote = deleteNoteObj;
+  card._deleteImage = removeCardImage;
 
   if (note.pinned) {
     const pinBadge = document.createElement("span");
@@ -5022,6 +5029,9 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
+    } else if (msg.cmd === "deleteImg" && pendingCtxImg && pendingCtxCard && pendingCtxCard._deleteImage) {
+      const idx = Number(pendingCtxImg.dataset.imgIdx);
+      if (Number.isInteger(idx) && idx >= 0) pendingCtxCard._deleteImage(idx);
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
       pendingCtxCard._enterEdit && pendingCtxCard._enterEdit(pendingCtxPoint);
     } else if (msg.cmd === "cardPin" && pendingCtxCard) {
@@ -5221,8 +5231,16 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     trash = incomingTrash;
   }
   if (dataChanged || trashMode !== prevTrash || viewMode !== prevView || !notesWrap.hasChildNodes()) {
-    if (!document.hasFocus() && activeCardFinishEdit) {
-      activeCardFinishEdit(true, true);
+    if (activeCardSession && !activeCardSession.finished) {
+      const activeId = activeCardSession.note?.id;
+      const incomingMatch = activeId ? incomingNotes.find(n => n.id === activeId) : null;
+      if (!incomingMatch) {
+        if (activeCardFinishEdit) activeCardFinishEdit(true, true);
+      } else if (!activeCardSession.isDirty()) {
+        activeCardSession.syncFromNote(incomingMatch);
+        const idxInNotes = notes.findIndex(n => n.id === activeId);
+        if (idxInNotes !== -1) notes[idxInNotes] = activeCardSession.note;
+      }
     }
     if (trashMode === prevTrash && viewMode === prevView && (activeCardFinishEdit || openMenuEl || pointerDownInWindow)) {
       pendingRenderOnIdle = true;
@@ -6342,7 +6360,7 @@ document.addEventListener("contextmenu", (e) => {
   closePopCtxMenu();
   const selStr = window.getSelection()?.toString() || "";
   const targetImg = e.target.closest(".sn-lightbox img, .note-thumbs img");
-  if (isEditing && activeEditorEl) {
+  if (isEditing && activeEditorEl && !targetImg) {
     pendingCtxSel = "";
     pendingCtxImg = null;
     pendingCtxPoint = { x: e.clientX, y: e.clientY };
@@ -6424,6 +6442,16 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
+    } else if (msg.cmd === "deleteImg" && pendingCtxImg && curNote && Array.isArray(curNote.images)) {
+      const idx = Number(pendingCtxImg.dataset.imgIdx);
+      if (Number.isInteger(idx) && idx >= 0 && idx < curNote.images.length) {
+        const removedFn = curNote.images.splice(idx, 1)[0];
+        if (removedFn) delete pendingImgUrls[removedFn];
+        if (curNote.images.length === 0) delete curNote.images;
+        curNote.updatedAt = Date.now();
+        renderPopThumbs();
+        savePopoutNow();
+      }
     } else if (msg.cmd === "cardEdit") {
       enterPopoutEdit(pendingCtxPoint);
     } else if (msg.cmd === "cardPin") {

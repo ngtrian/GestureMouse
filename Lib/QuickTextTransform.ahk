@@ -1067,8 +1067,10 @@ ShowWebCtxMenu(wv, kind, hasSel, hasVal, isQuickNote := false, isPinned := false
     } else if (kind = "image" && isQuickNote) {
         m.Add(L("SN_CtxCopyImg"), (*) => PostWebCtxCmd(wv, "copyImg"))
     } else if (kind = "card" && isQuickNote) {
-        if (hasImg)
+        if (hasImg) {
             m.Add(L("SN_CtxCopyImg"), (*) => PostWebCtxCmd(wv, "copyImg"))
+            m.Add(L("SN_CtxDeleteImg"), (*) => PostWebCtxCmd(wv, "deleteImg"))
+        }
         if (hasSel)
             m.Add(L("SN_CtxCopy"), (*) => PostWebCtxCmd(wv, "copySel"))
         m.Add(L("SN_CtxEdit"), (*) => PostWebCtxCmd(wv, "cardEdit"))
