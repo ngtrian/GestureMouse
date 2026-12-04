@@ -48,7 +48,12 @@
   if (wv) {
     wv.addEventListener("message", (event) => {
       const data = event.data;
-      if (!data || data.type !== "headerState") return;
+      if (!data) return;
+      if (data.type === "headerCollapsed") {
+        el.hdrBar.classList.toggle("collapsed", !!data.collapsed);
+        return;
+      }
+      if (data.type !== "headerState") return;
       el.pillTitle.textContent = data.title || "Mini App";
       renderIcon(data.favicon || "", data.title || "");
     });

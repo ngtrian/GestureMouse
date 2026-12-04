@@ -72,6 +72,7 @@
     wv.addEventListener("message", (event) => {
       const d = event.data;
       if (!d || d.type !== "menuState") return;
+      document.documentElement.classList.toggle("dark", d.theme === "dark");
       const s = d.strings || {};
       el.btnSizeSmall.textContent = s.small || "Nhỏ";
       el.btnSizeMed.textContent = s.medium || "Vừa";

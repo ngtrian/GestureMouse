@@ -26,6 +26,34 @@ html, body {
   cursor: default;
 }
 
+.hdr-grabber {
+  display: none;
+  width: 44px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.48);
+  margin: auto;
+}
+
+.hdr-bar.collapsed {
+  height: 6px;
+  padding: 0;
+  justify-content: center;
+  background: rgba(227, 233, 244, 0.92);
+  border-bottom: none;
+  cursor: grab;
+}
+
+.hdr-bar.collapsed .hdr-left,
+.hdr-bar.collapsed .title-pill,
+.hdr-bar.collapsed .hdr-right {
+  display: none;
+}
+
+.hdr-bar.collapsed .hdr-grabber {
+  display: block;
+}
+
 .hdr-left,
 .hdr-right {
   display: flex;

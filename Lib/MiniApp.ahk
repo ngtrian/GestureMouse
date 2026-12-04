@@ -357,8 +357,60 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     if (autoTray)
         MiniApp_AddTrayIcon(newId)
     MiniApp_EnsureFaviconAsync(normUrl)
+    if (isAutoTitle)
+        MiniApp_FetchPageMetaAsync(newId, normUrl)
     MiniApp_PushDashboardState()
     return app
+}
+
+MiniApp_FetchPageMetaAsync(id, url) {
+    metaFile := MiniApp_GetDataDir() . "\meta_" . MiniApp_SanitizeFileName(id) . ".txt"
+    try {
+        if (FileExist(metaFile))
+            FileDelete(metaFile)
+    }
+    q := Chr(39)
+    psScript := "$u=" . q . StrReplace(url, q, q . q) . q . ";"
+        . "$out=" . q . StrReplace(metaFile, q, q . q) . q . ";"
+        . "try{$r=Invoke-WebRequest -Uri $u -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 6 -Headers @{'User-Agent'='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'};"
+        . "$fu='';try{$fu=$r.BaseResponse.ResponseUri.AbsoluteUri}catch{};if(-not $fu){$fu=$u};"
+        . "$t='';if($r.Content -match '(?is)<title[^>]*>(.*?)</title>'){$t=[System.Net.WebUtility]::HtmlDecode(($Matches[1] -replace '\s+',' ').Trim())};"
+        . "[System.IO.File]::WriteAllText($out,($fu + [char]10 + $t),[System.Text.Encoding]::UTF8)}catch{}"
+    try Run('powershell.exe -NoProfile -WindowStyle Hidden -Command "' . StrReplace(psScript, '"', '\"') . '"', , "Hide")
+    for delay in [1500, 3000, 5000]
+        SetTimer(((*) => MiniApp_CheckMetaFile(id, metaFile)), -delay)
+}
+
+MiniApp_CheckMetaFile(id, metaFile) {
+    if (!FileExist(metaFile))
+        return
+    try {
+        raw := FileRead(metaFile, "UTF-8")
+        try FileDelete(metaFile)
+    } catch {
+        return
+    }
+    lines := StrSplit(raw, "`n", "`r")
+    finalUrl := lines.Length >= 1 ? Trim(lines[1]) : ""
+    pageTitle := lines.Length >= 2 ? Trim(lines[2]) : ""
+    app := MiniApp_FindById(id)
+    if (!IsObject(app))
+        return
+    changed := false
+    if (finalUrl != "" && RegExMatch(finalUrl, "i)^https?://") && app.url != finalUrl) {
+        app.url := finalUrl
+        changed := true
+    }
+    if (pageTitle != "" && app.HasOwnProp("autoTitle") && app.autoTitle && app.name != pageTitle) {
+        app.name := pageTitle
+        changed := true
+    }
+    if (changed) {
+        MiniApp_SaveData()
+        MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_PushDashboardState())
+        MiniApp_SyncTrayTip(id)
+        MiniApp_PushDashboardState()
+    }
 }
 
 MiniApp_Delete(id) {
@@ -483,6 +535,17 @@ MiniApp_SetWindowAppId(hwnd) {
     MiniApp_SetPropStoreStr(pStore, 4, "GestureMouse Mini Apps")
     try ComCall(7, pStore, "Int")
     ObjRelease(pStore)
+}
+
+MiniApp_GetWindowRect(hwnd, &x := 0, &y := 0, &w := 0, &h := 0) {
+    rc := Buffer(16, 0)
+    if (!hwnd || !DllCall("GetWindowRect", "Ptr", hwnd, "Ptr", rc.Ptr))
+        return false
+    x := NumGet(rc, 0, "Int")
+    y := NumGet(rc, 4, "Int")
+    w := NumGet(rc, 8, "Int") - x
+    h := NumGet(rc, 12, "Int") - y
+    return true
 }
 
 MiniApp_ApplyRoundedCorners(hwnd, cornerPref := 2) {
@@ -630,11 +693,12 @@ MiniApp_ApplyZoom(win) {
         w := Integer(win.app.width)
         h := Integer(win.app.height)
         try {
-            WinGetPos(, , &pw, &ph, "ahk_id " . win.gui.Hwnd)
-            dpi := A_ScreenDPI / 96.0
-            if (pw > 0 && ph > 0) {
-                w := Round(pw / dpi)
-                h := Round(ph / dpi)
+            if (MiniApp_GetWindowRect(win.gui.Hwnd, , , &pw, &ph)) {
+                dpi := A_ScreenDPI / 96.0
+                if (pw > 0 && ph > 0) {
+                    w := Round(pw / dpi)
+                    h := Round(ph / dpi)
+                }
             }
         }
         z := MiniApp_ComputeAutoZoom(w, h)
@@ -796,19 +860,20 @@ MiniApp_OnWebViewReady(win, host) {
     useMobile := MiniApp_GetEffectiveMobileUA(win)
     win.lastAutoMobile := useMobile
     MiniApp_ApplyUserAgent(host, useMobile, win.app.url)
-    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom, tự động nhận tiêu đề trang và làm mảnh thanh cuộn
+    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom, tự động nhận tiêu đề trang, làm mảnh thanh cuộn và tự vừa ngang
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
-        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
+        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}ytm-slim-video-action-bar-renderer .slim-video-action-bar-actions{max-width:100%!important;overflow-x:auto!important;scrollbar-width:none!important;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
         . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
-        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',lastUrl='';"
+        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitSent=false;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
-        . "function pushMeta(){var t=(document.title||'').trim();var u=location.href||'';if((t&&t!==lastTitle)||(u&&u!==lastUrl&&u.indexOf('http')===0)){if(t)lastTitle=t;if(u)lastUrl=u;send('meta',{title:t,url:u});}}"
+        . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
+        . "function checkFit(){if(fitSent)return;var sw=document.documentElement?document.documentElement.scrollWidth:0;var iw=window.innerWidth||0;if(sw>iw+4&&iw>100){fitSent=true;send('fitZoom',{ratio:iw/sw});}}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}}},true);"
-        . "window.addEventListener('DOMContentLoaded',pushMeta);"
-        . "window.addEventListener('load',pushMeta);"
+        . "window.addEventListener('DOMContentLoaded',function(){pushMeta();setTimeout(checkFit,350);});"
+        . "window.addEventListener('load',function(){pushMeta();setTimeout(checkFit,300);});"
         . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
@@ -840,6 +905,18 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         MiniApp_AdjustZoom(win, -0.1)
     } else if (ev = "zoomReset") {
         MiniApp_SetZoom(win, 0.0)
+    } else if (ev = "fitZoom") {
+        if ((!win.app.HasOwnProp("zoom") || win.app.zoom <= 0) && !win.isFullscreen && IsObject(win.wv) && win.wv.Controller) {
+            if (RegExMatch(jsonStr, '"ratio"\s*:\s*([0-9.]+)', &rm)) {
+                ratio := Float(rm[1])
+                if (ratio > 0.5 && ratio < 0.99) {
+                    curZ := win.wv.GetZoomFactor()
+                    newZ := Round(Max(0.68, Min(1.0, curZ * ratio * 0.98)), 2)
+                    if (newZ < curZ - 0.01)
+                        win.wv.SetZoomFactor(newZ)
+                }
+            }
+        }
     } else if (ev = "meta" || ev = "title") {
         newTitle := Trim(JsonGetStr(jsonStr, "title"))
         newUrl := Trim(JsonGetStr(jsonStr, "url"))
@@ -950,7 +1027,8 @@ MiniApp_SaveWindowBounds(win) {
     if (win.isFullscreen)
         return
     try {
-        WinGetPos(&x, &y, &pw, &ph, "ahk_id " . win.gui.Hwnd)
+        if (!MiniApp_GetWindowRect(win.gui.Hwnd, &x, &y, &pw, &ph))
+            return
         dpi := A_ScreenDPI / 96.0
         w := Round(pw / dpi)
         h := Round(ph / dpi)
@@ -986,10 +1064,13 @@ MiniApp_ApplySizePreset(win, w, h) {
     physW := Round(tw * dpi)
     physH := Round(th * dpi)
     try {
-        WinGetPos(&cx, &cy, , , "ahk_id " . hwnd)
-        nx := Max(waL + 8, Min(waR - physW - 8, cx))
-        ny := Max(waT + 8, Min(waB - physH - 8, cy))
-        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", nx, "Int", ny, "Int", physW, "Int", physH, "UInt", 0x0044)
+        if (MiniApp_GetWindowRect(hwnd, &cx, &cy)) {
+            nx := Max(waL + 8, Min(waR - physW - 8, cx))
+            ny := Max(waT + 8, Min(waB - physH - 8, cy))
+            DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", nx, "Int", ny, "Int", physW, "Int", physH, "UInt", 0x0044)
+        } else {
+            win.gui.Show("w" . tw . " h" . th)
+        }
     } catch {
         win.gui.Show("w" . tw . " h" . th)
     }
@@ -1191,9 +1272,24 @@ MiniApp_SyncHeaderPosition(win) {
     hh := Round(38 * dpi)
     pad := win.isFullscreen ? 0 : 4
     if (!win.headerVisible && win.headerOffset <= -hh) {
-        if (IsObject(win.wv)) {
-            win.wv.PaddingTop := pad
-            win.wv.Resize()
+        thinH := Round(6 * dpi)
+        try {
+            rc := Buffer(16, 0)
+            if (DllCall("GetClientRect", "Ptr", win.gui.Hwnd, "Ptr", rc.Ptr)) {
+                cw := NumGet(rc, 8, "Int")
+                hw := Max(200, cw - pad * 2)
+                if (IsObject(win.wv)) {
+                    win.wv.PaddingTop := pad + thinH
+                    win.wv.Resize()
+                }
+                DllCall("SetWindowPos", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", pad, "Int", pad, "Int", hw, "Int", thinH, "UInt", 0x0050)
+                if (IsObject(win.headerWV)) {
+                    win.headerWV.SetVisible(true)
+                    win.headerWV.Resize()
+                    if (win.headerReady)
+                        try win.headerWV.PostWebMessageAsJson('{"type":"headerCollapsed","collapsed":true}')
+                }
+            }
         }
         return
     }
@@ -1235,13 +1331,7 @@ MiniApp_AnimateHeaderStep(win) {
             try SetTimer(win.headerAnimFn, 0)
         if (target <= -hh) {
             win.headerVisible := false
-            if (IsObject(win.wv)) {
-                win.wv.PaddingTop := pad
-                win.wv.Resize()
-            }
-            if (IsObject(win.headerWV))
-                try win.headerWV.SetVisible(false)
-            try DllCall("ShowWindow", "Ptr", win.headerGui.Hwnd, "Int", 0) ; SW_HIDE
+            MiniApp_SyncHeaderPosition(win)
             return
         }
     } else {
@@ -1265,6 +1355,8 @@ MiniApp_ShowHeaderBar(win) {
     if (win.headerVisible && win.headerTargetOffset = 0)
         return
     win.headerVisible := true
+    if (IsObject(win.headerWV) && win.headerReady)
+        try win.headerWV.PostWebMessageAsJson('{"type":"headerCollapsed","collapsed":false}')
     MiniApp_SyncHeaderPosition(win)
     MiniApp_StartHeaderAnim(win, 0)
 }
@@ -1282,8 +1374,7 @@ MiniApp_IsCursorInHeader(win) {
     if (!IsObject(win.gui))
         return false
     MouseGetPos(&mx, &my)
-    try WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " . win.gui.Hwnd)
-    catch
+    if (!MiniApp_GetWindowRect(win.gui.Hwnd, &wx, &wy, &ww, &wh))
         return false
     hdrH := Round(44 * (A_ScreenDPI / 96.0))
     return (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + hdrH)
@@ -1298,8 +1389,7 @@ MiniApp_PollHeaderHover(win) {
         return
 
     MouseGetPos(&mx, &my)
-    try WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " . win.gui.Hwnd)
-    catch
+    if (!MiniApp_GetWindowRect(win.gui.Hwnd, &wx, &wy, &ww, &wh))
         return
     dpi := A_ScreenDPI / 96.0
     trigH := Round(12 * dpi)
@@ -1329,6 +1419,12 @@ MiniApp_PollHeaderHover(win) {
     }
 }
 
+MiniApp_IsDarkTheme() {
+    try return ResolveSettingsIsDark(LoadSettingsTheme())
+    catch
+        return false
+}
+
 MiniApp_BuildMenuStateJson(win) {
     app := win.app
     sizePreset := ""
@@ -1354,7 +1450,7 @@ MiniApp_BuildMenuStateJson(win) {
         . ',"openBrowser":"' . EscapeJsonStr(L("MA_MenuOpenBrowser")) . '"'
         . ',"copyUrl":"' . EscapeJsonStr(L("MA_MenuCopyUrl")) . '"'
         . ',"close":"' . EscapeJsonStr(L("MA_MenuClose")) . '"}'
-    return '{"type":"menuState","sizePreset":"' . sizePreset . '","viewMode":"' . viewMode . '"'
+    return '{"type":"menuState","theme":"' . (MiniApp_IsDarkTheme() ? "dark" : "light") . '","sizePreset":"' . sizePreset . '","viewMode":"' . viewMode . '"'
         . ',"isFullscreen":' . (win.isFullscreen ? "true" : "false")
         . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
         . ',"pinTray":' . (app.pinTray ? "true" : "false")
@@ -1380,9 +1476,13 @@ MiniApp_ShowHeaderMenu(win) {
     physH := Round(h * dpi)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     try {
-        WinGetPos(&hx, &hy, &hw, &hh, "ahk_id " . win.headerGui.Hwnd)
-        x := Max(waL + 8, Min(waR - physW - 8, hx + hw - physW))
-        y := Max(waT + 8, Min(waB - physH - 8, hy + hh + Round(4 * dpi)))
+        if (MiniApp_GetWindowRect(win.headerGui.Hwnd, &hx, &hy, &hw, &hh)) {
+            x := Max(waL + 8, Min(waR - physW - 8, hx + hw - physW))
+            y := Max(waT + 8, Min(waB - physH - 8, hy + hh + Round(4 * dpi)))
+        } else {
+            x := waL + 100
+            y := waT + 100
+        }
     } catch {
         x := waL + 100
         y := waT + 100
@@ -1861,9 +1961,10 @@ ShowMiniAppDashboard() {
     x := waR - physW - Round(24 * dpi)
     y := waB - physH - Round(16 * dpi)
 
+    isDark := MiniApp_IsDarkTheme()
     if (!MiniApp_DashGui) {
         g := Gui("-Caption +ToolWindow +AlwaysOnTop", "GestureMouse Mini Apps")
-        g.BackColor := "F3F6FB"
+        g.BackColor := isDark ? "181A20" : "F3F6FB"
         g.MarginX := 0
         g.MarginY := 0
         g.Show("x" . x . " y" . y . " w" . w . " h" . h)
@@ -1871,14 +1972,17 @@ ShowMiniAppDashboard() {
         MiniApp_DashGui := g
         MiniApp_DashVisible := true
 
-        wv := WebView2Host(g, "", MiniApp_OnDashReady, 0xFFF3F6FB, false)
+        wv := WebView2Host(g, "", MiniApp_OnDashReady, isDark ? 0xFF181A20 : 0xFFF3F6FB, false)
         wv.OnMessage := MiniApp_OnDashMessage
         MiniApp_DashWV := wv
         return
     }
 
     MiniApp_DashVisible := true
+    MiniApp_DashGui.BackColor := isDark ? "181A20" : "F3F6FB"
     MiniApp_DashGui.Show("x" . x . " y" . y . " w" . w . " h" . h)
+    if (MiniApp_DashWV)
+        MiniApp_DashWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F6FB)
     MiniApp_ApplyRoundedCorners(MiniApp_DashGui.Hwnd, 2)
     if (MiniApp_DashWV)
         MiniApp_DashWV.SetVisible(true)
@@ -1939,7 +2043,7 @@ MiniApp_BuildDashboardStateJson() {
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
         . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
         . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false") . "}"
-    return '{"type":"state","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
+    return '{"type":"state","theme":"' . (MiniApp_IsDarkTheme() ? "dark" : "light") . '","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
 
 MiniApp_PushDashboardState() {

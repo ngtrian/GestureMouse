@@ -678,3 +678,129 @@ html, body {
   background: #e2e8f0;
   margin: 4px 6px;
 }
+
+
+/* Dark Theme */
+html.dark,
+html.dark body {
+  background: #181a20;
+  color: #e2e8f0;
+}
+
+html.dark .dash-shell {
+  background: linear-gradient(180deg, #1b1e26 0%, #181a20 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .dash-top {
+  background: #20242e;
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+html.dark .omni-bar {
+  background: #14161c;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+html.dark .omni-bar input {
+  color: #f1f5f9;
+}
+
+html.dark .omni-bar input::placeholder,
+html.dark .omni-icon {
+  color: #94a3b8;
+}
+
+html.dark .omni-clear {
+  background: #2d3342;
+  color: #cbd5e1;
+}
+
+html.dark .top-btn {
+  background: #272c38;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+html.dark .top-btn:hover {
+  background: #323846;
+  color: #ffffff;
+}
+
+html.dark .form-panel {
+  background: #20242e;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .form-title,
+html.dark .recent-name {
+  color: #f1f5f9;
+}
+
+html.dark .form-row label,
+html.dark .checkbox-row,
+html.dark .section-label,
+html.dark .recent-time,
+html.dark .tile-name {
+  color: #cbd5e1;
+}
+
+html.dark .form-row input {
+  background: #14161c;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+html.dark .btn-ghost-sm {
+  background: #2d3342;
+  color: #e2e8f0;
+}
+
+html.dark .tile-icon-box {
+  background: #242936;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+html.dark .tile-more,
+html.dark .slide-arrow {
+  background: #272c38;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+html.dark .tray-badge {
+  background: #272c38;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #94a3b8;
+}
+
+html.dark .recent-card {
+  background: #222631;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+html.dark .recent-card:hover {
+  background: #282d3a;
+}
+
+html.dark .recent-icon {
+  background: #181b22;
+}
+
+html.dark .tile-menu {
+  background: #222631;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+html.dark .tm-item {
+  color: #e2e8f0;
+}
+
+html.dark .tm-item:hover {
+  background: #2d3342;
+}
+
+html.dark .tm-sep {
+  background: rgba(255, 255, 255, 0.08);
+}

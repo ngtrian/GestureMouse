@@ -416,7 +416,7 @@
       const val = el.inpOmni.value.trim();
       if (looksLikeUrl(val)) {
         const useMobile = state.settings && state.settings.defaultMobileUA !== undefined ? !!state.settings.defaultMobileUA : true;
-        post({ action: "save", id: "", name: "", url: val, mobileUA: useMobile, openAfter: true });
+        post({ action: "save", id: "", name: "", url: val, mobileUA: useMobile, openAfter: false });
         el.inpOmni.value = "";
         el.btnClearOmni.classList.add("hidden");
       }
@@ -569,6 +569,7 @@
       }
       if (data.type !== "state") return;
       state = data;
+      document.documentElement.classList.toggle("dark", data.theme === "dark");
       applyStrings();
       applySettings();
       renderGrid();
