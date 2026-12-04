@@ -19,6 +19,9 @@ class WebView2Host {
         this.MsgToken := 0
         this.NewWinToken := 0
         this.FsToken := 0
+        this.WebResToken := 0
+        this.BlockAds := false
+        this._adBlockHosts := ""
         this._defaultUA := ""
         this._handlers := []
         this._ready := false
@@ -147,6 +150,9 @@ class WebView2Host {
             this.NewWinToken := nwToken
         }
 
+        if (this.BlockAds)
+            this.SetBlockAds(true)
+
         this._ready := true
         this._defaultUA := this.GetUserAgent()
         this.SetBackgroundColor(this.BgColor)
@@ -199,11 +205,80 @@ class WebView2Host {
         return 0
     }
 
+    SetBlockAds(enabled) {
+        this.BlockAds := !!enabled
+        if (!this.Core)
+            return
+        if (this.BlockAds && !this.WebResToken) {
+            webResHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnWebResourceRequested(argsPtr))
+            wrToken := 0
+            try {
+                ComCall(55, this.Core, "WStr", "*", "Int", 0) ; AddWebResourceRequestedFilter("*", ALL)
+                ComCall(53, this.Core, "Ptr", webResHandler, "Int64*", &wrToken)
+                this.WebResToken := wrToken
+            }
+        } else if (!this.BlockAds && this.WebResToken) {
+            try ComCall(54, this.Core, "Int64", this.WebResToken) ; remove_WebResourceRequested
+            try ComCall(56, this.Core, "WStr", "*", "Int", 0)    ; RemoveWebResourceRequestedFilter
+            this.WebResToken := 0
+        }
+    }
+
     _OnNewWindowRequested(argsPtr) {
         if (this.BlockPopups && argsPtr) {
             try ComCall(6, argsPtr, "Int", 1) ; ICoreWebView2NewWindowRequestedEventArgs::put_Handled(true)
         }
         return 0
+    }
+
+    _OnWebResourceRequested(argsPtr) {
+        if (!this.BlockAds || !argsPtr || !this.Env)
+            return 0
+        try {
+            reqPtr := 0
+            if (ComCall(3, argsPtr, "Ptr*", &reqPtr) < 0 || !reqPtr) ; get_Request
+                return 0
+            uriPtr := 0
+            hrUri := ComCall(3, reqPtr, "Ptr*", &uriPtr) ; get_Uri
+            ObjRelease(reqPtr)
+            if (hrUri < 0 || !uriPtr)
+                return 0
+            url := StrGet(uriPtr, "UTF-16")
+            DllCall("Ole32\CoTaskMemFree", "Ptr", uriPtr)
+            if (this._IsBlockedAdUrl(url)) {
+                respPtr := 0
+                ; CreateWebResourceResponse(0, 403, "Blocked", "Content-Type: text/plain", &respPtr)
+                if (ComCall(4, this.Env, "Ptr", 0, "Int", 403, "WStr", "Blocked", "WStr", "Content-Type: text/plain", "Ptr*", &respPtr) >= 0 && respPtr) {
+                    try ComCall(6, argsPtr, "Ptr", respPtr) ; put_Response
+                    ObjRelease(respPtr)
+                }
+            }
+        }
+        return 0
+    }
+
+    _IsBlockedAdUrl(url) {
+        if (!RegExMatch(url, "i)^https?://([^/:?#]+)", &m))
+            return false
+        host := StrLower(m[1])
+        static adDomains := [
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "google-analytics.com", "googletagmanager.com", "googletagservices.com",
+            "pagead2.googlesyndication.com", "adservice.google.com", "ads.youtube.com",
+            "connect.facebook.net", "pixel.facebook.com", "an.facebook.com",
+            "ads-twitter.com", "analytics.tiktok.com", "bat.bing.com",
+            "criteo.com", "criteo.net", "outbrain.com", "taboola.com",
+            "adnxs.com", "rubiconproject.com", "pubmatic.com", "openx.net",
+            "casalemedia.com", "amazon-adsystem.com", "scorecardresearch.com",
+            "quantserve.com", "hotjar.com", "mixpanel.com", "segment.io", "segment.com",
+            "sentry.io", "clarity.ms", "mc.yandex.ru", "adform.net", "adsrvr.org",
+            "mgid.com", "propellerads.com", "popads.net", "exoclick.com"
+        ]
+        for dom in adDomains {
+            if (host = dom || SubStr(host, -StrLen(dom) - 1) = "." . dom)
+                return true
+        }
+        return false
     }
 
     _OnFullScreenElementChanged() {
@@ -362,6 +437,64 @@ class WebView2Host {
             ComCall(4, this.Controller, "Int", visible ? 1 : 0)
     }
 
+    SetMemoryUsageTargetLevel(level := 0) {
+        ; 0 = NORMAL, 1 = LOW (ICoreWebView2_19::put_MemoryUsageTargetLevel = vtable 120)
+        if (!this.Core)
+            return false
+        try {
+            if (core19 := this._QueryInterface(this.Core, "{6921F954-79B0-437F-A997-C85811897C68}")) {
+                hr := ComCall(120, core19, "Int", level ? 1 : 0, "Int")
+                ObjRelease(core19)
+                return hr >= 0
+            }
+        }
+        return false
+    }
+
+    TrySuspend(onDone := "") {
+        ; Yêu cầu Controller.IsVisible = false trước khi gọi TrySuspend (ICoreWebView2_3::TrySuspend = vtable 73)
+        if (!this.Core)
+            return false
+        try {
+            if (core3 := this._QueryInterface(this.Core, "{A0D6DF20-3B92-416D-AA0C-437A9C727857}")) {
+                cb := this._MakeComHandler((thisPtr, hr, isSuccessful) => (onDone ? (onDone)(hr >= 0 && isSuccessful != 0) : 0, 0))
+                hr := ComCall(73, core3, "Ptr", cb, "Int")
+                ObjRelease(core3)
+                return hr >= 0
+            }
+        }
+        return false
+    }
+
+    Resume() {
+        ; ICoreWebView2_3::Resume = vtable 74
+        if (!this.Core)
+            return false
+        try {
+            if (core3 := this._QueryInterface(this.Core, "{A0D6DF20-3B92-416D-AA0C-437A9C727857}")) {
+                hr := ComCall(74, core3, "Int")
+                ObjRelease(core3)
+                return hr >= 0
+            }
+        }
+        return false
+    }
+
+    IsSuspended() {
+        ; ICoreWebView2_3::get_IsSuspended = vtable 75
+        if (!this.Core)
+            return false
+        try {
+            if (core3 := this._QueryInterface(this.Core, "{A0D6DF20-3B92-416D-AA0C-437A9C727857}")) {
+                val := 0
+                ok := (ComCall(75, core3, "Int*", &val) >= 0 && val != 0)
+                ObjRelease(core3)
+                return ok
+            }
+        }
+        return false
+    }
+
     Focus() {
         if (this.Controller) {
             try ComCall(13, this.Controller, "Int", 0) ; MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
@@ -380,6 +513,10 @@ class WebView2Host {
         if (this.Core && this.NewWinToken) {
             try ComCall(44, this.Core, "Int64", this.NewWinToken)
             this.NewWinToken := 0
+        }
+        if (this.Core && this.WebResToken) {
+            try ComCall(54, this.Core, "Int64", this.WebResToken)
+            this.WebResToken := 0
         }
         if (this.Controller) {
             try ComCall(24, this.Controller) ; Close

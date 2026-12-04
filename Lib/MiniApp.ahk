@@ -30,7 +30,9 @@ global MiniApp_DASH_TRAY_UID := 5099
 global MiniApp_DashTrayAdded := false
 global MiniApp_IconBig := 0
 global MiniApp_IconSmall := 0
-global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, closeOnX: false, boundsResetV2: false }
+global MiniApp_HeaderHwndToWin := Map()
+global MiniApp_GdipToken := 0
+global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, boundsResetV2: false }
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -83,6 +85,12 @@ InitMiniApp() {
         OnMessage(0x0084, MiniApp_OnNcHitTest)         ; WM_NCHITTEST
         OnMessage(0x0214, MiniApp_OnSizing)            ; WM_SIZING (khóa tỷ lệ điện thoại)
         OnMessage(0x0006, MiniApp_OnActivate)          ; WM_ACTIVATE
+        OnMessage(0x0014, MiniApp_OnHeaderEraseBkgnd)  ; WM_ERASEBKGND
+        OnMessage(0x000F, MiniApp_OnHeaderPaint)       ; WM_PAINT
+        OnMessage(0x0200, MiniApp_OnHeaderMouseMove)   ; WM_MOUSEMOVE
+        OnMessage(0x02A3, MiniApp_OnHeaderMouseLeave)  ; WM_MOUSELEAVE
+        OnMessage(0x0201, MiniApp_OnHeaderLButtonDown) ; WM_LBUTTONDOWN
+        OnMessage(0x0202, MiniApp_OnHeaderLButtonUp)   ; WM_LBUTTONUP
         OnExit(MiniApp_OnExit)
     }
     MiniApp_SyncAllTrayIcons()
@@ -112,7 +120,7 @@ MiniApp_GetSettingsPath() {
 
 MiniApp_LoadSettings() {
     global MiniApp_Settings
-    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, closeOnX: false, boundsResetV2: false }
+    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, boundsResetV2: false }
     path := MiniApp_GetSettingsPath()
     if (!FileExist(path))
         return
@@ -129,6 +137,10 @@ MiniApp_LoadSettings() {
         MiniApp_Settings.showHeaderOnOpen := JsonGetBool(raw, "showHeaderOnOpen")
     if (RegExMatch(raw, '"blockPopups"\s*:'))
         MiniApp_Settings.blockPopups := JsonGetBool(raw, "blockPopups")
+    if (RegExMatch(raw, '"blockAds"\s*:'))
+        MiniApp_Settings.blockAds := JsonGetBool(raw, "blockAds")
+    if (RegExMatch(raw, '"autoSuspend"\s*:'))
+        MiniApp_Settings.autoSuspend := JsonGetBool(raw, "autoSuspend")
     if (RegExMatch(raw, '"closeOnX"\s*:'))
         MiniApp_Settings.closeOnX := JsonGetBool(raw, "closeOnX")
     if (RegExMatch(raw, '"boundsResetV2"\s*:'))
@@ -142,6 +154,8 @@ MiniApp_SaveSettings() {
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
         . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
+        . ',"blockAds":' . (MiniApp_Settings.blockAds ? "true" : "false")
+        . ',"autoSuspend":' . (MiniApp_Settings.autoSuspend ? "true" : "false")
         . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false")
         . ',"boundsResetV2":' . (MiniApp_Settings.boundsResetV2 ? "true" : "false") . "}"
     path := MiniApp_GetSettingsPath()
@@ -810,6 +824,11 @@ MiniApp_OpenWindow(id) {
         headerOffset: -Round(38 * (A_ScreenDPI / 96.0)),
         headerTargetOffset: -Round(38 * (A_ScreenDPI / 96.0)),
         headerAnimFn: "",
+        headerHoverBtn: "",
+        headerPressedBtn: "",
+        headerFavBmp: 0,
+        headerFavPath: "",
+        headerBtns: Map(),
         menuOpen: false,
         menuClosedTick: 0,
         lastAutoMobile: MiniApp_GetEffectiveMobileUA({ app: app }, w, h),
@@ -818,7 +837,8 @@ MiniApp_OpenWindow(id) {
         isFullscreen: false,
         preFsBounds: "",
         saveTimerFn: "",
-        hoverTimerFn: ""
+        hoverTimerFn: "",
+        suspendTimerFn: ""
     }
 
     MiniApp_Windows[id] := win
@@ -842,6 +862,7 @@ MiniApp_OpenWindow(id) {
     wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), 0xFFFFFFFF, true)
     wv.Padding := 4
     wv.BlockPopups := MiniApp_Settings.blockPopups
+    wv.BlockAds := MiniApp_Settings.blockAds
     wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
     wv.OnFullScreenChanged := (isFs) => SetTimer(() => MiniApp_OnWebFullScreenChanged(win, isFs), -10)
     win.wv := wv
@@ -869,11 +890,11 @@ MiniApp_OnWebViewReady(win, host) {
         . "if(/(^|\.)(youtube\.com|youtu\.be)$/i.test(location.hostname)){css+='@media (max-width:680px){html,body,ytd-app,#content.ytd-app,ytd-page-manager,#page-manager.ytd-app{max-width:100vw!important;overflow-x:clip!important;}ytd-masthead,#container.ytd-masthead{max-width:100vw!important;padding:0 8px!important;box-sizing:border-box!important;}#start.ytd-masthead,#center.ytd-masthead,#end.ytd-masthead{min-width:0!important;}ytd-topbar-logo-renderer{margin-right:4px!important;}#voice-search-button.ytd-masthead{display:none!important;}ytd-watch-flexy,#columns.ytd-watch-flexy,#primary.ytd-watch-flexy,#primary-inner.ytd-watch-flexy,#below.ytd-watch-flexy,#secondary.ytd-watch-flexy{max-width:100%!important;min-width:0!important;width:100%!important;margin-left:0!important;margin-right:0!important;padding-left:0!important;padding-right:0!important;box-sizing:border-box!important;}#player.ytd-watch-flexy,#player-container-outer.ytd-watch-flexy,#player-container-inner.ytd-watch-flexy,#movie_player{max-width:100%!important;min-width:0!important;width:100%!important;}#above-the-fold.ytd-watch-metadata,ytd-comments{padding-left:12px!important;padding-right:12px!important;box-sizing:border-box!important;max-width:100%!important;}ytd-watch-metadata,#title.ytd-watch-metadata,#top-row.ytd-watch-metadata,#owner.ytd-watch-metadata{max-width:100%!important;min-width:0!important;box-sizing:border-box!important;}#title.ytd-watch-metadata h1{overflow-wrap:anywhere!important;}#actions.ytd-watch-metadata,#actions-inner.ytd-watch-metadata,ytd-menu-renderer.ytd-watch-metadata{max-width:100%!important;overflow-x:auto!important;scrollbar-width:none!important;}yt-chip-cloud-renderer,#chips-wrapper.ytd-feed-filter-chip-bar-renderer,ytd-browse,ytd-search,ytd-rich-grid-renderer,ytd-two-column-browse-results-renderer,ytd-section-list-renderer,ytd-item-section-renderer,ytd-rich-item-renderer{max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important;}}';}"
         . "st.textContent=css;(document.head||document.documentElement).appendChild(st);}catch(e){}}"
         . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
-        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null;"
+        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null,lastFitW=0;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
-        . "function checkFit(){if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}var sw=document.documentElement?document.documentElement.scrollWidth:0;var iw=window.innerWidth||0;if(sw>iw+4&&iw>100){send('fitZoom',{ratio:iw/sw});}}"
-        . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,280);}"
+        . "function checkFit(){var iw=window.innerWidth||0;if(iw<=100)return;if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}var sw=document.documentElement?document.documentElement.scrollWidth:0;if(sw>iw+4&&sw!==lastFitW){lastFitW=sw;send('fitZoom',{ratio:iw/sw});}}"
+        . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,320);}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}else if(e.key==='1'){e.preventDefault();send('presetSmall');}else if(e.key==='2'){e.preventDefault();send('presetMedium');}else if(e.key==='3'){e.preventDefault();send('presetLarge');}}},true);"
@@ -881,7 +902,7 @@ MiniApp_OnWebViewReady(win, host) {
         . "window.addEventListener('load',function(){pushMeta();scheduleFit();});"
         . "window.addEventListener('yt-navigate-finish',function(){pushMeta();scheduleFit();});"
         . "window.addEventListener('yt-page-data-updated',scheduleFit);"
-        . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);setTimeout(checkFit,1200);setTimeout(checkFit,2600);"
+        . "setTimeout(pushMeta,800);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
@@ -962,11 +983,22 @@ MiniApp_ShowWindow(id) {
         return
     }
     win := MiniApp_Windows[id]
+    if (win.suspendTimerFn) {
+        try SetTimer(win.suspendTimerFn, 0)
+        win.suspendTimerFn := ""
+    }
+    if (IsObject(win.wv)) {
+        try win.wv.Resume()
+        try win.wv.SetVisible(true)
+        try win.wv.SetMemoryUsageTargetLevel(0) ; NORMAL
+    }
     if (DllCall("IsIconic", "Ptr", win.gui.Hwnd))
         WinRestore("ahk_id " . win.gui.Hwnd)
     win.gui.Show()
     MiniApp_ApplyPinState(win)
     try WinActivate("ahk_id " . win.gui.Hwnd)
+    if (win.hoverTimerFn)
+        try SetTimer(win.hoverTimerFn, 90)
     if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
         MiniApp_ShowHeaderBar(win)
         win.autoHideTicks := 12
@@ -976,18 +1008,45 @@ MiniApp_ShowWindow(id) {
 }
 
 MiniApp_HideWindow(id) {
-    global MiniApp_Windows
+    global MiniApp_Windows, MiniApp_Settings
     if (!MiniApp_Windows.Has(id))
         return
     win := MiniApp_Windows[id]
     MiniApp_SaveWindowBounds(win)
     MiniApp_HideHeaderBar(win)
+    if (win.hoverTimerFn)
+        try SetTimer(win.hoverTimerFn, 0)
     win.gui.Hide()
+    if (IsObject(win.wv)) {
+        try win.wv.SetVisible(false)
+        try win.wv.SetMemoryUsageTargetLevel(1) ; LOW
+    }
+    if (MiniApp_Settings.autoSuspend && IsObject(win.wv)) {
+        if (win.suspendTimerFn)
+            try SetTimer(win.suspendTimerFn, 0)
+        suspFn := () => MiniApp_AutoSuspendWindow(id)
+        win.suspendTimerFn := suspFn
+        SetTimer(suspFn, -300000) ; Ngủ đông sau 5 phút ẩn
+    }
     MiniApp_PushDashboardState()
 }
 
+MiniApp_AutoSuspendWindow(id) {
+    global MiniApp_Windows, MiniApp_Settings
+    if (!MiniApp_Settings.autoSuspend || !MiniApp_Windows.Has(id))
+        return
+    win := MiniApp_Windows[id]
+    win.suspendTimerFn := ""
+    if (!IsObject(win.gui) || DllCall("IsWindowVisible", "Ptr", win.gui.Hwnd))
+        return
+    if (IsObject(win.wv)) {
+        try win.wv.SetVisible(false)
+        try win.wv.TrySuspend()
+    }
+}
+
 MiniApp_CloseWindow(id) {
-    global MiniApp_Windows, MiniApp_HwndToId
+    global MiniApp_Windows, MiniApp_HwndToId, MiniApp_HeaderHwndToWin
     if (!MiniApp_Windows.Has(id))
         return
     win := MiniApp_Windows[id]
@@ -998,10 +1057,16 @@ MiniApp_CloseWindow(id) {
         try SetTimer(win.headerAnimFn, 0)
     if (win.saveTimerFn)
         try SetTimer(win.saveTimerFn, 0)
-    if (IsObject(win.headerWV))
-        try win.headerWV.Close()
-    if (IsObject(win.headerGui))
+    if (win.suspendTimerFn)
+        try SetTimer(win.suspendTimerFn, 0)
+    if (win.headerFavBmp) {
+        try DllCall("gdiplus\GdipDisposeImage", "Ptr", win.headerFavBmp)
+        win.headerFavBmp := 0
+    }
+    if (IsObject(win.headerGui)) {
+        try MiniApp_HeaderHwndToWin.Delete(win.headerGui.Hwnd)
         try win.headerGui.Destroy()
+    }
     if (IsObject(win.wv))
         try win.wv.Close()
     hwnd := win.gui.Hwnd
@@ -1189,49 +1254,71 @@ MiniApp_OnHotkeyF11() {
 }
 
 ; ========================================================
-; THANH TIÊU ĐỀ HIỆN ĐẠI (WEBVIEW2 PILL BAR - CHILD WINDOW)
+; THANH TIÊU ĐỀ HIỆN ĐẠI (NATIVE GDI+ PILL BAR - ZERO WEBVIEW2)
 ; ========================================================
+MiniApp_EnsureGdip() {
+    global MiniApp_GdipToken
+    if (MiniApp_GdipToken)
+        return true
+    if (!DllCall("GetModuleHandle", "Str", "gdiplus", "Ptr"))
+        DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
+    si := Buffer(24, 0)
+    NumPut("UInt", 1, si, 0)
+    tok := 0
+    if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &tok, "Ptr", si.Ptr, "Ptr", 0) = 0 && tok) {
+        MiniApp_GdipToken := tok
+        return true
+    }
+    return false
+}
+
 MiniApp_CreateHeaderBar(win) {
+    global MiniApp_HeaderHwndToWin
     hg := Gui("-Caption +Parent" . win.gui.Hwnd)
-    hg.BackColor := "E3E9F4"
+    isDark := MiniApp_IsDarkTheme()
+    hg.BackColor := isDark ? "1E222D" : "E3E9F4"
     hg.MarginX := 0
     hg.MarginY := 0
 
-    headerWV := WebView2Host(hg, "", (wv) => MiniApp_OnHeaderReady(win, wv), 0xFFE3E9F4, false)
-    headerWV.OnMessage := (jsonStr) => MiniApp_OnHeaderMessage(win, jsonStr)
-
     win.headerGui := hg
-    win.headerWV := headerWV
+    win.headerWV := ""
+    win.headerReady := true
+    MiniApp_HeaderHwndToWin[hg.Hwnd] := win
+    MiniApp_EnsureGdip()
+    MiniApp_LoadHeaderFaviconBitmap(win)
 }
 
-MiniApp_OnHeaderReady(win, wv) {
-    uiDir := A_ScriptDir . "\ui"
-    if (wv.SetVirtualHostNameToFolderMapping("miniapp.gm.local", uiDir, 1)) {
-        wv.Navigate("https://miniapp.gm.local/miniapp-header.html")
-    } else {
-        htmlPath := uiDir . "\miniapp-header.html"
-        if (FileExist(htmlPath))
-            wv.Navigate("file:///" . StrReplace(htmlPath, "\", "/"))
+MiniApp_LoadHeaderFaviconBitmap(win) {
+    favPath := MiniApp_GetCachedFaviconPath(win.app.url)
+    if (favPath = "" || !FileExist(favPath))
+        return
+    if (win.headerFavPath = favPath && win.headerFavBmp)
+        return
+    if (win.headerFavBmp) {
+        try DllCall("gdiplus\GdipDisposeImage", "Ptr", win.headerFavBmp)
+        win.headerFavBmp := 0
+    }
+    pBmp := 0
+    if (DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", favPath, "Ptr*", &pBmp) = 0 && pBmp) {
+        win.headerFavBmp := pBmp
+        win.headerFavPath := favPath
     }
 }
 
-MiniApp_PushHeaderState(win) {
-    if (!IsObject(win.headerWV) || !win.headerReady)
-        return
-    favUrl := MiniApp_GetFaviconUrl(win.app.url)
-    payload := '{"type":"headerState"'
-        . ',"title":"' . EscapeJsonStr(win.app.name) . '"'
-        . ',"favicon":"' . EscapeJsonStr(favUrl) . '"'
-        . ',"alwaysOnTop":' . (win.app.alwaysOnTop ? "true" : "false") . "}"
-    try win.headerWV.PostWebMessageAsJson(payload)
+MiniApp_InvalidateHeader(win) {
+    if (IsObject(win.headerGui))
+        try DllCall("InvalidateRect", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", 0)
 }
 
-MiniApp_OnHeaderMessage(win, jsonStr) {
-    action := JsonGetStr(jsonStr, "action")
+MiniApp_PushHeaderState(win) {
+    if (!IsObject(win.headerGui))
+        return
+    MiniApp_LoadHeaderFaviconBitmap(win)
+    MiniApp_InvalidateHeader(win)
+}
+
+MiniApp_ExecuteHeaderAction(win, action) {
     switch action {
-        case "ready":
-            win.headerReady := true
-            MiniApp_PushHeaderState(win)
         case "back":
             if (IsObject(win.wv))
                 win.wv.ExecuteScript("history.back()")
@@ -1241,8 +1328,6 @@ MiniApp_OnHeaderMessage(win, jsonStr) {
         case "reload":
             if (IsObject(win.wv))
                 win.wv.Reload()
-        case "togglePin":
-            MiniApp_ToggleAlwaysOnTop(win)
         case "menu":
             global MiniApp_MenuVisible, MiniApp_MenuLastHideTick
             if (MiniApp_MenuVisible) {
@@ -1252,16 +1337,326 @@ MiniApp_OnHeaderMessage(win, jsonStr) {
             if ((A_TickCount - MiniApp_MenuLastHideTick) < 250)
                 return
             SetTimer(() => MiniApp_ShowHeaderMenu(win), -10)
-        case "closeBtn":
+        case "close":
             if (MiniApp_Settings.closeOnX)
                 MiniApp_CloseWindow(win.id)
             else
                 MiniApp_HideWindow(win.id)
-        case "hide":
-            MiniApp_HideWindow(win.id)
-        case "drag":
-            MiniApp_StartDragWindow(win)
     }
+}
+
+MiniApp_HeaderAddRoundRect(pPath, x, y, w, h, r) {
+    d := Min(r * 2, Min(w, h))
+    if (d <= 0) {
+        DllCall("gdiplus\GdipAddPathRectangle", "Ptr", pPath, "Float", x, "Float", y, "Float", w, "Float", h)
+        return
+    }
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x, "Float", y, "Float", d, "Float", d, "Float", 180, "Float", 90)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x + w - d, "Float", y, "Float", d, "Float", d, "Float", 270, "Float", 90)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x + w - d, "Float", y + h - d, "Float", d, "Float", d, "Float", 0, "Float", 90)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", x, "Float", y + h - d, "Float", d, "Float", d, "Float", 90, "Float", 90)
+    DllCall("gdiplus\GdipClosePathFigure", "Ptr", pPath)
+}
+
+MiniApp_OnHeaderEraseBkgnd(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (MiniApp_HeaderHwndToWin.Has(hwnd))
+        return 1
+}
+
+MiniApp_OnHeaderPaint(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (!MiniApp_HeaderHwndToWin.Has(hwnd))
+        return
+    win := MiniApp_HeaderHwndToWin[hwnd]
+    ps := Buffer(A_PtrSize = 8 ? 72 : 64, 0)
+    hdc := DllCall("BeginPaint", "Ptr", hwnd, "Ptr", ps.Ptr, "Ptr")
+    if (!hdc)
+        return 0
+
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", hwnd, "Ptr", rc.Ptr)
+    w := NumGet(rc, 8, "Int")
+    h := NumGet(rc, 12, "Int")
+
+    if (w > 0 && h > 0 && MiniApp_EnsureGdip()) {
+        pBmp := 0, pG := 0
+        if (DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &pBmp) = 0 && pBmp) {
+            if (DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &pG) = 0 && pG) {
+                DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pG, "Int", 4)
+                DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", pG, "Int", 5)
+                MiniApp_DrawHeaderContent(win, pG, w, h)
+                DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pG)
+            }
+            pScreen := 0
+            if (DllCall("gdiplus\GdipCreateFromHDC", "Ptr", hdc, "Ptr*", &pScreen) = 0 && pScreen) {
+                DllCall("gdiplus\GdipDrawImageI", "Ptr", pScreen, "Ptr", pBmp, "Int", 0, "Int", 0)
+                DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pScreen)
+            }
+            DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
+        }
+    }
+    DllCall("EndPaint", "Ptr", hwnd, "Ptr", ps.Ptr)
+    return 0
+}
+
+MiniApp_DrawHeaderContent(win, pG, w, h) {
+    dpi := A_ScreenDPI / 96.0
+    isDark := MiniApp_IsDarkTheme()
+    bgCol := isDark ? 0xFF1E222D : 0xFFE3E9F4
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pG, "UInt", bgCol)
+
+    ; Trạng thái thu gọn (thanh mỏng 6px với grabber ở giữa)
+    if (h <= Round(14 * dpi)) {
+        win.headerBtns := Map()
+        gw := Round(44 * dpi), gh := Max(2, Round(3 * dpi))
+        gx := (w - gw) / 2.0, gy := (h - gh) / 2.0
+        pPath := 0
+        DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+        MiniApp_HeaderAddRoundRect(pPath, gx, gy, gw, gh, gh / 2.0)
+        pBrush := 0
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0xFF4B5563 : 0xFF94A3B8, "Ptr*", &pBrush)
+        DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBrush, "Ptr", pPath)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+        return
+    }
+
+    ; Đường viền dưới nhẹ
+    pPenSep := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x22FFFFFF : 0x1A0F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPenSep)
+    DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPenSep, "Float", 0, "Float", h - 0.5, "Float", w, "Float", h - 0.5)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pPenSep)
+
+    btnSz := Round(26 * dpi)
+    gap := Round(3 * dpi)
+    padX := Round(8 * dpi)
+    by := (h - btnSz) / 2.0
+
+    btns := Map()
+    xL := padX
+    for name in ["back", "forward", "reload"] {
+        btns[name] := { x: xL, y: by, w: btnSz, h: btnSz }
+        xL += btnSz + gap
+    }
+    xR := w - padX - btnSz
+    btns["close"] := { x: xR, y: by, w: btnSz, h: btnSz }
+    xR -= (btnSz + gap)
+    btns["menu"] := { x: xR, y: by, w: btnSz, h: btnSz }
+    win.headerBtns := btns
+
+    iconCol := isDark ? 0xFFE2E8F0 : 0xFF334155
+    hoverBg := isDark ? 0x1FFFFFFF : 0x140F172A
+    pressBg := isDark ? 0x33FFFFFF : 0x220F172A
+
+    for name, rc in btns {
+        isHov := (win.headerHoverBtn = name)
+        isPrs := (win.headerPressedBtn = name)
+        if (isHov || isPrs) {
+            fill := (name = "close") ? (isPrs ? 0xFFFCA5A5 : 0xFFFEE2E2) : (isPrs ? pressBg : hoverBg)
+            if (name = "close" && isDark)
+                fill := isPrs ? 0x66EF4444 : 0x44EF4444
+            pPath := 0, pBr := 0
+            DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+            MiniApp_HeaderAddRoundRect(pPath, rc.x, rc.y, rc.w, rc.h, Round(6 * dpi))
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", fill, "Ptr*", &pBr)
+            DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBr, "Ptr", pPath)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
+            DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+        }
+        col := (name = "close" && (isHov || isPrs)) ? (isDark ? 0xFFFCA5A5 : 0xFFDC2626) : iconCol
+        MiniApp_DrawHeaderButtonIcon(pG, name, rc.x, rc.y, rc.w, rc.h, col, dpi)
+    }
+
+    ; Vẽ Title Pill ở giữa
+    pillL := xL + Round(4 * dpi)
+    pillR := xR - Round(6 * dpi)
+    pillW := pillR - pillL
+    if (pillW >= Round(48 * dpi)) {
+        pillH := Round(26 * dpi)
+        pillY := (h - pillH) / 2.0
+        pPath := 0, pBr := 0, pPen := 0
+        DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+        MiniApp_HeaderAddRoundRect(pPath, pillL, pillY, pillW, pillH, pillH / 2.0)
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0xFF282E3D : 0xFFFFFFFF, "Ptr*", &pBr)
+        DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBr, "Ptr", pPath)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x22FFFFFF : 0x180F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPen)
+        DllCall("gdiplus\GdipDrawPath", "Ptr", pG, "Ptr", pPen, "Ptr", pPath)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+
+        ; Favicon hoặc chữ cái đầu
+        icoSz := Round(15 * dpi)
+        icoX := pillL + Round(8 * dpi)
+        icoY := pillY + (pillH - icoSz) / 2.0
+        if (win.headerFavBmp) {
+            DllCall("gdiplus\GdipDrawImageRectI", "Ptr", pG, "Ptr", win.headerFavBmp, "Int", Round(icoX), "Int", Round(icoY), "Int", icoSz, "Int", icoSz)
+        } else {
+            initChar := StrUpper(SubStr(Trim(win.app.name), 1, 1))
+            if (initChar = "")
+                initChar := "?"
+            pBrI := 0
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFF2563EB, "Ptr*", &pBrI)
+            DllCall("gdiplus\GdipFillEllipse", "Ptr", pG, "Ptr", pBrI, "Float", icoX, "Float", icoY, "Float", icoSz, "Float", icoSz)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrI)
+            MiniApp_DrawHeaderText(pG, initChar, icoX, icoY, icoSz, icoSz, 0xFFFFFFFF, 9.0 * dpi, 1, 1)
+        }
+
+        ; Tên app
+        txtX := icoX + icoSz + Round(6 * dpi)
+        txtW := Max(10, pillL + pillW - Round(8 * dpi) - txtX)
+        MiniApp_DrawHeaderText(pG, win.app.name, txtX, pillY, txtW, pillH, isDark ? 0xFFF1F5F9 : 0xFF0F172A, 9.5 * dpi, 0, 0)
+    }
+}
+
+MiniApp_DrawHeaderButtonIcon(pG, name, x, y, w, h, argb, dpi) {
+    cx := x + w / 2.0, cy := y + h / 2.0
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", 1.7 * dpi, "Int", 2, "Ptr*", &pPen)
+    DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2)
+    DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPen, "Int", 2)
+    DllCall("gdiplus\GdipSetPenLineJoin", "Ptr", pPen, "Int", 2)
+    s := 4.0 * dpi
+    switch name {
+        case "back":
+            pts := Buffer(24, 0)
+            NumPut("Float", cx + s * 0.45, "Float", cy - s, "Float", cx - s * 0.55, "Float", cy, "Float", cx + s * 0.45, "Float", cy + s, pts)
+            DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
+        case "forward":
+            pts := Buffer(24, 0)
+            NumPut("Float", cx - s * 0.45, "Float", cy - s, "Float", cx + s * 0.55, "Float", cy, "Float", cx - s * 0.45, "Float", cy + s, pts)
+            DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
+        case "reload":
+            r := 4.8 * dpi
+            DllCall("gdiplus\GdipDrawArc", "Ptr", pG, "Ptr", pPen, "Float", cx - r, "Float", cy - r, "Float", r * 2, "Float", r * 2, "Float", -45, "Float", 295)
+            pts := Buffer(24, 0)
+            ax := cx + r * 0.72, ay := cy - r * 0.72
+            NumPut("Float", ax - 3.2 * dpi, "Float", ay, "Float", ax, "Float", ay, "Float", ax, "Float", ay - 3.2 * dpi, pts)
+            DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
+        case "menu":
+            pBr := 0
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", argb, "Ptr*", &pBr)
+            dr := 1.5 * dpi
+            for dx in [-4.5 * dpi, 0.0, 4.5 * dpi]
+                DllCall("gdiplus\GdipFillEllipse", "Ptr", pG, "Ptr", pBr, "Float", cx + dx - dr, "Float", cy - dr, "Float", dr * 2, "Float", dr * 2)
+            DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
+        case "close":
+            cs := 3.8 * dpi
+            DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx - cs, "Float", cy - cs, "Float", cx + cs, "Float", cy + cs)
+            DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx + cs, "Float", cy - cs, "Float", cx - cs, "Float", cy + cs)
+    }
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+}
+
+MiniApp_DrawHeaderText(pG, text, x, y, w, h, argb, ptSize, bold := 0, center := 0) {
+    pFam := 0, pFont := 0, pFmt := 0, pBr := 0
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &pFam)
+    if (!pFam)
+        DllCall("gdiplus\GdipGetGenericFontFamilySansSerif", "Ptr*", &pFam)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", pFam, "Float", ptSize, "Int", bold ? 1 : 0, "Int", 2, "Ptr*", &pFont)
+    DllCall("gdiplus\GdipCreateStringFormat", "Int", 0x1000, "Int", 0, "Ptr*", &pFmt) ; StringFormatFlagsNoWrap
+    DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", pFmt, "Int", center ? 1 : 0)
+    DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", pFmt, "Int", 1) ; Vertical center
+    DllCall("gdiplus\GdipSetStringFormatTrimming", "Ptr", pFmt, "Int", 3)  ; EllipsisCharacter
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", argb, "Ptr*", &pBr)
+    rcF := Buffer(16, 0)
+    NumPut("Float", x, "Float", y, "Float", w, "Float", h, rcF)
+    DllCall("gdiplus\GdipDrawString", "Ptr", pG, "WStr", text, "Int", -1, "Ptr", pFont, "Ptr", rcF.Ptr, "Ptr", pFmt, "Ptr", pBr)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
+    DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", pFmt)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", pFont)
+    DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFam)
+}
+
+MiniApp_HeaderHitTest(win, mx, my) {
+    for name, rc in win.headerBtns {
+        if (mx >= rc.x && mx <= rc.x + rc.w && my >= rc.y && my <= rc.y + rc.h)
+            return name
+    }
+    return "drag"
+}
+
+MiniApp_OnHeaderMouseMove(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (!MiniApp_HeaderHwndToWin.Has(hwnd))
+        return
+    win := MiniApp_HeaderHwndToWin[hwnd]
+    mx := lParam & 0xFFFF
+    my := (lParam >> 16) & 0xFFFF
+    if (mx >= 0x8000)
+        mx -= 0x10000
+    if (my >= 0x8000)
+        my -= 0x10000
+
+    tme := Buffer(A_PtrSize = 8 ? 24 : 16, 0)
+    NumPut("UInt", tme.Size, "UInt", 2, "Ptr", hwnd, "UInt", 0, tme) ; TME_LEAVE = 2
+    DllCall("TrackMouseEvent", "Ptr", tme.Ptr)
+
+    hit := MiniApp_HeaderHitTest(win, mx, my)
+    hov := (hit = "drag") ? "" : hit
+    if (win.headerHoverBtn != hov) {
+        win.headerHoverBtn := hov
+        MiniApp_InvalidateHeader(win)
+    }
+}
+
+MiniApp_OnHeaderMouseLeave(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (!MiniApp_HeaderHwndToWin.Has(hwnd))
+        return
+    win := MiniApp_HeaderHwndToWin[hwnd]
+    if (win.headerHoverBtn != "" || win.headerPressedBtn != "") {
+        win.headerHoverBtn := ""
+        win.headerPressedBtn := ""
+        MiniApp_InvalidateHeader(win)
+    }
+}
+
+MiniApp_OnHeaderLButtonDown(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (!MiniApp_HeaderHwndToWin.Has(hwnd))
+        return
+    win := MiniApp_HeaderHwndToWin[hwnd]
+    mx := lParam & 0xFFFF
+    my := (lParam >> 16) & 0xFFFF
+    if (mx >= 0x8000)
+        mx -= 0x10000
+    if (my >= 0x8000)
+        my -= 0x10000
+
+    hit := MiniApp_HeaderHitTest(win, mx, my)
+    if (hit = "drag") {
+        MiniApp_StartDragWindow(win)
+        return 0
+    }
+    win.headerPressedBtn := hit
+    DllCall("SetCapture", "Ptr", hwnd)
+    MiniApp_InvalidateHeader(win)
+    return 0
+}
+
+MiniApp_OnHeaderLButtonUp(wParam, lParam, msg, hwnd) {
+    global MiniApp_HeaderHwndToWin
+    if (!MiniApp_HeaderHwndToWin.Has(hwnd))
+        return
+    win := MiniApp_HeaderHwndToWin[hwnd]
+    if (win.headerPressedBtn = "")
+        return 0
+    pressed := win.headerPressedBtn
+    win.headerPressedBtn := ""
+    try DllCall("ReleaseCapture")
+    mx := lParam & 0xFFFF
+    my := (lParam >> 16) & 0xFFFF
+    if (mx >= 0x8000)
+        mx -= 0x10000
+    if (my >= 0x8000)
+        my -= 0x10000
+    hit := MiniApp_HeaderHitTest(win, mx, my)
+    MiniApp_InvalidateHeader(win)
+    if (hit = pressed)
+        MiniApp_ExecuteHeaderAction(win, pressed)
+    return 0
 }
 
 MiniApp_UpdateHeaderTitle(win) {
@@ -1296,12 +1691,7 @@ MiniApp_SyncHeaderPosition(win) {
                     win.wv.Resize()
                 }
                 DllCall("SetWindowPos", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", pad, "Int", pad, "Int", hw, "Int", thinH, "UInt", 0x0050)
-                if (IsObject(win.headerWV)) {
-                    win.headerWV.SetVisible(true)
-                    win.headerWV.Resize()
-                    if (win.headerReady)
-                        try win.headerWV.PostWebMessageAsJson('{"type":"headerCollapsed","collapsed":true}')
-                }
+                MiniApp_InvalidateHeader(win)
             }
         }
         return
@@ -1320,10 +1710,7 @@ MiniApp_SyncHeaderPosition(win) {
             win.wv.Resize()
         }
         DllCall("SetWindowPos", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", pad, "Int", yPos, "Int", hw, "Int", hh, "UInt", 0x0050) ; SWP_NOACTIVATE | SWP_SHOWWINDOW
-        if (IsObject(win.headerWV)) {
-            win.headerWV.SetVisible(true)
-            win.headerWV.Resize()
-        }
+        MiniApp_InvalidateHeader(win)
     }
 }
 
@@ -1368,8 +1755,6 @@ MiniApp_ShowHeaderBar(win) {
     if (win.headerVisible && win.headerTargetOffset = 0)
         return
     win.headerVisible := true
-    if (IsObject(win.headerWV) && win.headerReady)
-        try win.headerWV.PostWebMessageAsJson('{"type":"headerCollapsed","collapsed":false}')
     MiniApp_SyncHeaderPosition(win)
     MiniApp_StartHeaderAnim(win, 0)
 }
@@ -2051,6 +2436,8 @@ MiniApp_BuildDashboardStateJson() {
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
         . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
+        . ',"blockAds":' . (MiniApp_Settings.blockAds ? "true" : "false")
+        . ',"autoSuspend":' . (MiniApp_Settings.autoSuspend ? "true" : "false")
         . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false") . "}"
     return '{"type":"state","theme":"' . (MiniApp_IsDarkTheme() ? "dark" : "light") . '","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
@@ -2103,11 +2490,17 @@ MiniApp_OnDashMessage(jsonStr) {
             MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
             MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
             MiniApp_Settings.blockPopups := JsonGetBool(jsonStr, "blockPopups")
+            if (RegExMatch(jsonStr, '"blockAds"\s*:'))
+                MiniApp_Settings.blockAds := JsonGetBool(jsonStr, "blockAds")
+            if (RegExMatch(jsonStr, '"autoSuspend"\s*:'))
+                MiniApp_Settings.autoSuspend := JsonGetBool(jsonStr, "autoSuspend")
             MiniApp_Settings.closeOnX := JsonGetBool(jsonStr, "closeOnX")
             MiniApp_SaveSettings()
             for _, win in MiniApp_Windows {
-                if (IsObject(win.wv))
+                if (IsObject(win.wv)) {
                     win.wv.BlockPopups := MiniApp_Settings.blockPopups
+                    win.wv.SetBlockAds(MiniApp_Settings.blockAds)
+                }
                 if (!MiniApp_Settings.autoHideHeader)
                     MiniApp_ShowHeaderBar(win)
             }
