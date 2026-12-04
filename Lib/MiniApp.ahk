@@ -304,13 +304,13 @@ MiniApp_ApplyRoundedCorners(hwnd, cornerPref := 2) {
 
 MiniApp_OnNcCalcSize(wParam, lParam, msg, hwnd) {
     global MiniApp_HwndToId
-    if (MiniApp_HwndToId.Has(hwnd) && wParam != 0)
+    if (IsSet(MiniApp_HwndToId) && MiniApp_HwndToId.Has(hwnd) && wParam != 0)
         return 0
 }
 
 MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
     global MiniApp_HwndToId, MiniApp_Windows
-    if (!MiniApp_HwndToId.Has(hwnd))
+    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows) || !MiniApp_HwndToId.Has(hwnd))
         return
     id := MiniApp_HwndToId[hwnd]
     if (MiniApp_Windows.Has(id) && MiniApp_Windows[id].isFullscreen)
@@ -351,7 +351,7 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
 
 MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
     global MiniApp_HwndToId, MiniApp_Windows
-    if (!MiniApp_HwndToId.Has(hwnd))
+    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows) || !MiniApp_HwndToId.Has(hwnd))
         return
     id := MiniApp_HwndToId[hwnd]
     if (!MiniApp_Windows.Has(id) || MiniApp_Windows[id].isFullscreen)
@@ -389,7 +389,7 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
 
 MiniApp_OnWindowPosChanging(wParam, lParam, msg, hwnd) {
     global MiniApp_HwndToId, MiniApp_Windows
-    if (!MiniApp_HwndToId.Has(hwnd))
+    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows) || !MiniApp_HwndToId.Has(hwnd))
         return
     id := MiniApp_HwndToId[hwnd]
     if (!MiniApp_Windows.Has(id))
