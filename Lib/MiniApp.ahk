@@ -16,6 +16,12 @@ global MiniApp_DashReady := false
 global MiniApp_DashVisible := false
 global MiniApp_DashLastHideTick := 0
 global MiniApp_DashSuppressBlur := false
+global MiniApp_MenuGui := 0
+global MiniApp_MenuWV := 0
+global MiniApp_MenuReady := false
+global MiniApp_MenuVisible := false
+global MiniApp_MenuLastHideTick := 0
+global MiniApp_MenuWin := ""
 global MiniApp_Initialized := false
 global MiniApp_HooksInstalled := false
 global MiniApp_MobileUA := "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
@@ -24,7 +30,7 @@ global MiniApp_DASH_TRAY_UID := 5099
 global MiniApp_DashTrayAdded := false
 global MiniApp_IconBig := 0
 global MiniApp_IconSmall := 0
-global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true }
+global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, closeOnX: false, boundsResetV2: false }
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -60,6 +66,17 @@ InitMiniApp() {
     MiniApp_Initialized := true
     MiniApp_LoadSettings()
     MiniApp_LoadData()
+    if (!MiniApp_Settings.boundsResetV2) {
+        for app in MiniApp_List {
+            app.width := 390
+            app.height := 700
+            app.x := -1
+            app.y := -1
+        }
+        MiniApp_Settings.boundsResetV2 := true
+        MiniApp_SaveData()
+        MiniApp_SaveSettings()
+    }
     if (!MiniApp_HooksInstalled) {
         MiniApp_HooksInstalled := true
         OnMessage(0x0083, MiniApp_OnNcCalcSize)        ; WM_NCCALCSIZE
@@ -95,7 +112,7 @@ MiniApp_GetSettingsPath() {
 
 MiniApp_LoadSettings() {
     global MiniApp_Settings
-    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true }
+    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, closeOnX: false, boundsResetV2: false }
     path := MiniApp_GetSettingsPath()
     if (!FileExist(path))
         return
@@ -112,6 +129,10 @@ MiniApp_LoadSettings() {
         MiniApp_Settings.showHeaderOnOpen := JsonGetBool(raw, "showHeaderOnOpen")
     if (RegExMatch(raw, '"blockPopups"\s*:'))
         MiniApp_Settings.blockPopups := JsonGetBool(raw, "blockPopups")
+    if (RegExMatch(raw, '"closeOnX"\s*:'))
+        MiniApp_Settings.closeOnX := JsonGetBool(raw, "closeOnX")
+    if (RegExMatch(raw, '"boundsResetV2"\s*:'))
+        MiniApp_Settings.boundsResetV2 := JsonGetBool(raw, "boundsResetV2")
 }
 
 MiniApp_SaveSettings() {
@@ -120,7 +141,9 @@ MiniApp_SaveSettings() {
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
-        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false") . "}"
+        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
+        . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false")
+        . ',"boundsResetV2":' . (MiniApp_Settings.boundsResetV2 ? "true" : "false") . "}"
     path := MiniApp_GetSettingsPath()
     tmp := path . ".tmp"
     try {
@@ -539,12 +562,27 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
 
 MiniApp_OnActivate(wParam, lParam, msg, hwnd) {
     global MiniApp_DashGui, MiniApp_DashVisible, MiniApp_DashSuppressBlur
+    global MiniApp_MenuGui, MiniApp_MenuVisible
+    state := wParam & 0xFFFF
     if (IsSet(MiniApp_DashGui) && MiniApp_DashGui && hwnd = MiniApp_DashGui.Hwnd) {
-        state := wParam & 0xFFFF
         if (state = 0 && IsSet(MiniApp_DashVisible) && MiniApp_DashVisible && (!IsSet(MiniApp_DashSuppressBlur) || !MiniApp_DashSuppressBlur)) {
             SetTimer(() => MiniApp_CheckDashBlurHide(), -60)
         }
+    } else if (IsSet(MiniApp_MenuGui) && MiniApp_MenuGui && hwnd = MiniApp_MenuGui.Hwnd) {
+        if (state = 0 && IsSet(MiniApp_MenuVisible) && MiniApp_MenuVisible) {
+            SetTimer(() => MiniApp_CheckMenuBlurHide(), -60)
+        }
     }
+}
+
+MiniApp_CheckMenuBlurHide() {
+    global MiniApp_MenuGui, MiniApp_MenuVisible
+    if (!IsSet(MiniApp_MenuVisible) || !MiniApp_MenuVisible || !IsSet(MiniApp_MenuGui) || !MiniApp_MenuGui)
+        return
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (fg = MiniApp_MenuGui.Hwnd)
+        return
+    MiniApp_HideHeaderMenu()
 }
 
 MiniApp_CheckDashBlurHide() {
@@ -574,7 +612,7 @@ MiniApp_GetEffectiveMobileUA(win, w := 0, h := 0) {
 
 MiniApp_ComputeAutoZoom(w, h) {
     if (w > 0 && w < h && w <= 420)
-        return Round(Max(0.72, Min(1.0, w / 390.0)), 2)
+        return Round(Max(0.72, Min(1.0, (w - 8) / 408.0)), 2)
     return 1.0
 }
 
@@ -755,17 +793,17 @@ MiniApp_OnWebViewReady(win, host) {
     useMobile := MiniApp_GetEffectiveMobileUA(win)
     win.lastAutoMobile := useMobile
     MiniApp_ApplyUserAgent(host, useMobile, win.app.url)
-    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc, tự động nhận tiêu đề trang và làm mảnh thanh cuộn
+    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom, tự động nhận tiêu đề trang và làm mảnh thanh cuộn
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
-        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
+        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='html,body{overflow-x:clip!important;max-width:100%!important;}::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
         . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
         . "var lastY=window.scrollY||0,lastT=0,lastTitle='';"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra)msg.title=extra;window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushTitle(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',t);}}"
-        . "window.addEventListener('wheel',function(e){if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
+        . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
-        . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}},true);"
+        . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}}},true);"
         . "window.addEventListener('DOMContentLoaded',pushTitle);"
         . "window.addEventListener('load',pushTitle);"
         . "setTimeout(pushTitle,600);setTimeout(pushTitle,1800);"
@@ -793,6 +831,12 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
             SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
         else
             SetTimer(() => MiniApp_HideWindow(win.id), -10)
+    } else if (ev = "zoomIn") {
+        MiniApp_AdjustZoom(win, 0.1)
+    } else if (ev = "zoomOut") {
+        MiniApp_AdjustZoom(win, -0.1)
+    } else if (ev = "zoomReset") {
+        MiniApp_SetZoom(win, 0.0)
     } else if (ev = "title") {
         newTitle := Trim(JsonGetStr(jsonStr, "title"))
         if (newTitle != "" && win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != newTitle) {
@@ -943,6 +987,14 @@ MiniApp_SetZoom(win, factor) {
     MiniApp_ApplyZoom(win)
 }
 
+MiniApp_AdjustZoom(win, delta) {
+    cur := 1.0
+    if (IsObject(win.wv) && win.wv.Controller)
+        cur := win.wv.GetZoomFactor()
+    newZ := Round(Max(0.5, Min(2.5, cur + delta)), 2)
+    MiniApp_SetZoom(win, newZ)
+}
+
 MiniApp_ToggleFullscreen(win) {
     hwnd := win.gui.Hwnd
     if (!win.isFullscreen) {
@@ -1079,9 +1131,19 @@ MiniApp_OnHeaderMessage(win, jsonStr) {
         case "togglePin":
             MiniApp_ToggleAlwaysOnTop(win)
         case "menu":
-            if (win.menuOpen || (A_TickCount - win.menuClosedTick) < 250)
+            global MiniApp_MenuVisible, MiniApp_MenuLastHideTick
+            if (MiniApp_MenuVisible) {
+                MiniApp_HideHeaderMenu()
+                return
+            }
+            if ((A_TickCount - MiniApp_MenuLastHideTick) < 250)
                 return
             SetTimer(() => MiniApp_ShowHeaderMenu(win), -10)
+        case "closeBtn":
+            if (MiniApp_Settings.closeOnX)
+                MiniApp_CloseWindow(win.id)
+            else
+                MiniApp_HideWindow(win.id)
         case "hide":
             MiniApp_HideWindow(win.id)
         case "drag":
@@ -1248,86 +1310,187 @@ MiniApp_PollHeaderHover(win) {
     }
 }
 
-MiniApp_SetMenuIcon(m, itemName, iconFile, iconIdx := 1) {
-    try m.SetIcon(itemName, iconFile, iconIdx)
+MiniApp_BuildMenuStateJson(win) {
+    app := win.app
+    sizePreset := ""
+    if (!win.isFullscreen) {
+        if (Abs(app.width - 320) <= 15 && Abs(app.height - 580) <= 25)
+            sizePreset := "small"
+        else if (Abs(app.width - 390) <= 15 && Abs(app.height - 700) <= 25)
+            sizePreset := "medium"
+        else if (Abs(app.width - 450) <= 20 && Abs(app.height - 800) <= 30)
+            sizePreset := "large"
+    }
+    viewMode := (!app.HasOwnProp("autoUA") || app.autoUA) ? "auto" : (app.mobileUA ? "mobile" : "desktop")
+    strs := '{"small":"' . EscapeJsonStr(L("MA_MenuSizeSmall")) . '"'
+        . ',"medium":"' . EscapeJsonStr(L("MA_MenuSizeMedium")) . '"'
+        . ',"large":"' . EscapeJsonStr(L("MA_MenuSizeLandscape")) . '"'
+        . ',"viewMode":"' . EscapeJsonStr(L("MA_MenuViewMode")) . '"'
+        . ',"viewAuto":"' . EscapeJsonStr(L("MA_MenuViewAuto")) . '"'
+        . ',"viewMobile":"' . EscapeJsonStr(L("MA_MenuViewMobile")) . '"'
+        . ',"viewDesktop":"' . EscapeJsonStr(L("MA_MenuViewDesktop")) . '"'
+        . ',"fullscreen":"' . EscapeJsonStr(L("MA_MenuFullscreen")) . '"'
+        . ',"alwaysOnTop":"' . EscapeJsonStr(L("MA_MenuAlwaysOnTop")) . '"'
+        . ',"pinTray":"' . EscapeJsonStr(L("MA_MenuPinTray")) . '"'
+        . ',"openBrowser":"' . EscapeJsonStr(L("MA_MenuOpenBrowser")) . '"'
+        . ',"copyUrl":"' . EscapeJsonStr(L("MA_MenuCopyUrl")) . '"'
+        . ',"close":"' . EscapeJsonStr(L("MA_MenuClose")) . '"}'
+    return '{"type":"menuState","sizePreset":"' . sizePreset . '","viewMode":"' . viewMode . '"'
+        . ',"isFullscreen":' . (win.isFullscreen ? "true" : "false")
+        . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
+        . ',"pinTray":' . (app.pinTray ? "true" : "false")
+        . ',"strings":' . strs . '}'
+}
+
+MiniApp_PushMenuState() {
+    global MiniApp_MenuWV, MiniApp_MenuReady, MiniApp_MenuWin
+    if (!MiniApp_MenuWV || !MiniApp_MenuReady || !IsObject(MiniApp_MenuWin))
+        return
+    try MiniApp_MenuWV.PostWebMessageAsJson(MiniApp_BuildMenuStateJson(MiniApp_MenuWin))
 }
 
 MiniApp_ShowHeaderMenu(win) {
-    app := win.app
-    m := Menu()
-
-    lblSmall := L("MA_MenuSizeSmall")
-    lblMed := L("MA_MenuSizeMedium")
-    lblLarge := L("MA_MenuSizeLandscape")
-    m.Add(lblSmall, (*) => MiniApp_ApplySizePreset(win, 320, 580))
-    m.Add(lblMed, (*) => MiniApp_ApplySizePreset(win, 390, 700))
-    m.Add(lblLarge, (*) => MiniApp_ApplySizePreset(win, 660, 420))
-    MiniApp_SetMenuIcon(m, lblSmall, "shell32.dll", 14)
-    MiniApp_SetMenuIcon(m, lblMed, "shell32.dll", 14)
-    MiniApp_SetMenuIcon(m, lblLarge, "shell32.dll", 14)
-    if (!win.isFullscreen) {
-        if (Abs(app.width - 320) <= 15 && Abs(app.height - 580) <= 25)
-            m.Check(lblSmall)
-        else if (Abs(app.width - 390) <= 15 && Abs(app.height - 700) <= 25)
-            m.Check(lblMed)
-        else if (Abs(app.width - 660) <= 25 && Abs(app.height - 420) <= 25)
-            m.Check(lblLarge)
-    }
-    m.Add()
-
-    viewMenu := Menu()
-    lblAuto := L("MA_MenuViewAuto")
-    lblMob := L("MA_MenuViewMobile")
-    lblDesk := L("MA_MenuViewDesktop")
-    viewMenu.Add(lblAuto, (*) => MiniApp_SetViewMode(win, "auto"))
-    viewMenu.Add(lblMob, (*) => MiniApp_SetViewMode(win, "mobile"))
-    viewMenu.Add(lblDesk, (*) => MiniApp_SetViewMode(win, "desktop"))
-    MiniApp_SetMenuIcon(viewMenu, lblAuto, "shell32.dll", 239)
-    MiniApp_SetMenuIcon(viewMenu, lblMob, "shell32.dll", 19)
-    MiniApp_SetMenuIcon(viewMenu, lblDesk, "shell32.dll", 16)
-    isAuto := (!app.HasOwnProp("autoUA") || app.autoUA)
-    if (isAuto)
-        viewMenu.Check(lblAuto)
-    else if (app.mobileUA)
-        viewMenu.Check(lblMob)
-    else
-        viewMenu.Check(lblDesk)
-    m.Add(L("MA_MenuViewMode"), viewMenu)
-    MiniApp_SetMenuIcon(m, L("MA_MenuViewMode"), "shell32.dll", 16)
-
-    m.Add(L("MA_MenuFullscreen"), (*) => MiniApp_ToggleFullscreen(win))
-    MiniApp_SetMenuIcon(m, L("MA_MenuFullscreen"), "shell32.dll", 240)
-    if (win.isFullscreen)
-        m.Check(L("MA_MenuFullscreen"))
-
-    m.Add(L("MA_MenuAlwaysOnTop"), (*) => MiniApp_ToggleAlwaysOnTop(win))
-    MiniApp_SetMenuIcon(m, L("MA_MenuAlwaysOnTop"), "shell32.dll", 247)
-    if (app.alwaysOnTop)
-        m.Check(L("MA_MenuAlwaysOnTop"))
-
-    m.Add(L("MA_MenuPinTray"), (*) => MiniApp_TogglePinTray(app.id))
-    MiniApp_SetMenuIcon(m, L("MA_MenuPinTray"), "shell32.dll", 44)
-    if (app.pinTray)
-        m.Check(L("MA_MenuPinTray"))
-
-    m.Add()
-    m.Add(L("MA_MenuOpenBrowser"), (*) => Run(app.url))
-    MiniApp_SetMenuIcon(m, L("MA_MenuOpenBrowser"), "shell32.dll", 14)
-    m.Add(L("MA_MenuCopyUrl"), (*) => (A_Clipboard := app.url))
-    MiniApp_SetMenuIcon(m, L("MA_MenuCopyUrl"), "shell32.dll", 135)
-    m.Add()
-    m.Add(L("MA_MenuClose"), (*) => MiniApp_CloseWindow(app.id))
-    MiniApp_SetMenuIcon(m, L("MA_MenuClose"), "shell32.dll", 132)
-
+    global MiniApp_MenuGui, MiniApp_MenuWV, MiniApp_MenuReady, MiniApp_MenuVisible, MiniApp_MenuWin
+    MiniApp_MenuWin := win
     win.menuOpen := true
+
+    dpi := A_ScreenDPI / 96.0
+    w := 228
+    h := 312
+    physW := Round(w * dpi)
+    physH := Round(h * dpi)
+    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     try {
-        dpi := A_ScreenDPI / 96.0
-        CoordMode("Menu", "Screen")
         WinGetPos(&hx, &hy, &hw, &hh, "ahk_id " . win.headerGui.Hwnd)
-        m.Show(hx + hw - Round(175 * dpi), hy + hh)
+        x := Max(waL + 8, Min(waR - physW - 8, hx + hw - physW))
+        y := Max(waT + 8, Min(waB - physH - 8, hy + hh + Round(4 * dpi)))
+    } catch {
+        x := waL + 100
+        y := waT + 100
     }
-    win.menuOpen := false
-    win.menuClosedTick := A_TickCount
+
+    if (!MiniApp_MenuGui) {
+        g := Gui("-Caption +ToolWindow +AlwaysOnTop", "MiniAppMenu")
+        g.BackColor := "FFFFFF"
+        g.MarginX := 0
+        g.MarginY := 0
+        g.Show("x" . x . " y" . y . " w" . w . " h" . h)
+        MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
+        MiniApp_MenuGui := g
+        MiniApp_MenuVisible := true
+        wv := WebView2Host(g, "", MiniApp_OnMenuReady, 0xFFFFFFFF, false)
+        wv.OnMessage := MiniApp_OnMenuMessage
+        MiniApp_MenuWV := wv
+        try WinActivate("ahk_id " . g.Hwnd)
+        return
+    }
+
+    MiniApp_MenuVisible := true
+    MiniApp_MenuGui.Show("x" . x . " y" . y . " w" . w . " h" . h)
+    MiniApp_ApplyRoundedCorners(MiniApp_MenuGui.Hwnd, 2)
+    if (MiniApp_MenuWV)
+        MiniApp_MenuWV.SetVisible(true)
+    MiniApp_PushMenuState()
+    try WinActivate("ahk_id " . MiniApp_MenuGui.Hwnd)
+    if (MiniApp_MenuWV)
+        MiniApp_MenuWV.Focus()
+}
+
+MiniApp_HideHeaderMenu() {
+    global MiniApp_MenuGui, MiniApp_MenuWV, MiniApp_MenuVisible, MiniApp_MenuLastHideTick, MiniApp_MenuWin
+    MiniApp_MenuVisible := false
+    MiniApp_MenuLastHideTick := A_TickCount
+    if (IsObject(MiniApp_MenuWin))
+        MiniApp_MenuWin.menuOpen := false
+    if (MiniApp_MenuWV)
+        MiniApp_MenuWV.SetVisible(false)
+    if (MiniApp_MenuGui)
+        MiniApp_MenuGui.Hide()
+}
+
+MiniApp_OnMenuReady(wv) {
+    global MiniApp_MenuReady
+    MiniApp_MenuReady := true
+    uiDir := A_ScriptDir . "\ui"
+    if (wv.SetVirtualHostNameToFolderMapping("miniapp.gm.local", uiDir, 1)) {
+        wv.Navigate("https://miniapp.gm.local/miniapp-menu.html")
+    } else {
+        htmlPath := uiDir . "\miniapp-menu.html"
+        if (FileExist(htmlPath))
+            wv.Navigate("file:///" . StrReplace(htmlPath, "\", "/"))
+    }
+}
+
+MiniApp_OnMenuMessage(jsonStr) {
+    global MiniApp_MenuGui, MiniApp_MenuWV, MiniApp_MenuWin
+    action := JsonGetStr(jsonStr, "action")
+    win := MiniApp_MenuWin
+    switch action {
+        case "ready":
+            MiniApp_PushMenuState()
+        case "dismiss":
+            MiniApp_HideHeaderMenu()
+        case "resizeMenu":
+            h := JsonGetInt(jsonStr, "height", 0)
+            if (h > 100 && MiniApp_MenuGui) {
+                try {
+                    dpi := A_ScreenDPI / 96.0
+                    logicalH := Max(180, Round(h / dpi) + 2)
+                    MiniApp_MenuGui.Show("w228 h" . logicalH . " NoActivate")
+                    if (MiniApp_MenuWV)
+                        MiniApp_MenuWV.Resize()
+                }
+            }
+        case "presetSize":
+            if (!IsObject(win))
+                return
+            sz := JsonGetStr(jsonStr, "size")
+            MiniApp_HideHeaderMenu()
+            if (sz = "small")
+                SetTimer(() => MiniApp_ApplySizePreset(win, 320, 580), -10)
+            else if (sz = "medium")
+                SetTimer(() => MiniApp_ApplySizePreset(win, 390, 700), -10)
+            else if (sz = "large")
+                SetTimer(() => MiniApp_ApplySizePreset(win, 450, 800), -10)
+        case "viewMode":
+            if (!IsObject(win))
+                return
+            mode := JsonGetStr(jsonStr, "mode")
+            MiniApp_HideHeaderMenu()
+            SetTimer(() => MiniApp_SetViewMode(win, mode), -10)
+        case "fullscreen":
+            if (!IsObject(win))
+                return
+            MiniApp_HideHeaderMenu()
+            SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
+        case "alwaysOnTop":
+            if (!IsObject(win))
+                return
+            MiniApp_HideHeaderMenu()
+            SetTimer(() => MiniApp_ToggleAlwaysOnTop(win), -10)
+        case "pinTray":
+            if (!IsObject(win))
+                return
+            MiniApp_HideHeaderMenu()
+            SetTimer(() => MiniApp_TogglePinTray(win.app.id), -10)
+        case "openBrowser":
+            if (!IsObject(win))
+                return
+            url := win.app.url
+            MiniApp_HideHeaderMenu()
+            try Run(url)
+        case "copyUrl":
+            if (!IsObject(win))
+                return
+            A_Clipboard := win.app.url
+            MiniApp_HideHeaderMenu()
+        case "closeApp":
+            if (!IsObject(win))
+                return
+            id := win.app.id
+            MiniApp_HideHeaderMenu()
+            SetTimer(() => MiniApp_CloseWindow(id), -10)
+    }
 }
 
 MiniApp_SetViewMode(win, mode) {
@@ -1755,7 +1918,8 @@ MiniApp_BuildDashboardStateJson() {
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
-        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false") . "}"
+        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
+        . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false") . "}"
     return '{"type":"state","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
 
@@ -1807,6 +1971,7 @@ MiniApp_OnDashMessage(jsonStr) {
             MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
             MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
             MiniApp_Settings.blockPopups := JsonGetBool(jsonStr, "blockPopups")
+            MiniApp_Settings.closeOnX := JsonGetBool(jsonStr, "closeOnX")
             MiniApp_SaveSettings()
             for _, win in MiniApp_Windows {
                 if (IsObject(win.wv))
@@ -1845,7 +2010,38 @@ MiniApp_OnHotkeyEsc() {
     }
 }
 
+MiniApp_GetActiveWindow() {
+    global MiniApp_HwndToId, MiniApp_Windows
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (MiniApp_HwndToId.Has(fg)) {
+        id := MiniApp_HwndToId[fg]
+        return MiniApp_Windows.Has(id) ? MiniApp_Windows[id] : ""
+    }
+    for _, win in MiniApp_Windows {
+        if (IsObject(win.headerGui) && win.headerGui.Hwnd = fg)
+            return win
+    }
+    return ""
+}
+
+MiniApp_OnHotkeyZoom(delta) {
+    win := MiniApp_GetActiveWindow()
+    if (!IsObject(win))
+        return
+    if (delta = 0)
+        MiniApp_SetZoom(win, 0.0)
+    else
+        MiniApp_AdjustZoom(win, delta)
+}
+
 #HotIf MiniApp_IsActiveWindow()
 F11::MiniApp_OnHotkeyF11()
 Esc::MiniApp_OnHotkeyEsc()
+^=::MiniApp_OnHotkeyZoom(0.1)
+^+::MiniApp_OnHotkeyZoom(0.1)
+^NumpadAdd::MiniApp_OnHotkeyZoom(0.1)
+^-::MiniApp_OnHotkeyZoom(-0.1)
+^NumpadSub::MiniApp_OnHotkeyZoom(-0.1)
+^0::MiniApp_OnHotkeyZoom(0)
+^Numpad0::MiniApp_OnHotkeyZoom(0)
 #HotIf

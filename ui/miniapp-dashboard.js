@@ -26,6 +26,8 @@
     lblOptShowHeaderOpen: document.getElementById("lblOptShowHeaderOpen"),
     optBlockPopups: document.getElementById("optBlockPopups"),
     lblOptBlockPopups: document.getElementById("lblOptBlockPopups"),
+    optCloseOnX: document.getElementById("optCloseOnX"),
+    lblOptCloseOnX: document.getElementById("lblOptCloseOnX"),
     formTitle: document.getElementById("formTitle"),
     formError: document.getElementById("formError"),
     editId: document.getElementById("editId"),
@@ -38,7 +40,11 @@
     lblMobileUA: document.getElementById("lblMobileUA"),
     btnCancelForm: document.getElementById("btnCancelForm"),
     btnSaveForm: document.getElementById("btnSaveForm"),
+    appCarouselWrap: document.getElementById("appCarouselWrap"),
     appGrid: document.getElementById("appGrid"),
+    appNavRow: document.getElementById("appNavRow"),
+    btnSlidePrev: document.getElementById("btnSlidePrev"),
+    btnSlideNext: document.getElementById("btnSlideNext"),
     appDots: document.getElementById("appDots"),
     recentSection: document.getElementById("recentSection"),
     recentHeader: document.getElementById("recentHeader"),
@@ -68,6 +74,7 @@
     el.lblOptAutoHideHeader.textContent = t("MA_OptAutoHideHeader", "Tự động ẩn thanh tiêu đề khi cuộn xuống");
     el.lblOptShowHeaderOpen.textContent = t("MA_OptShowHeaderOpen", "Hiện thanh tiêu đề khi vừa mở app");
     el.lblOptBlockPopups.textContent = t("MA_OptBlockPopups", "Chặn mở cửa sổ popup");
+    el.lblOptCloseOnX.textContent = t("MA_OptCloseOnX", "Nhấn nút X để đóng hẳn (thay vì ẩn)");
     el.recentHeader.textContent = t("MA_RecentTitle", "Mở gần đây");
     el.tmEdit.textContent = t("MA_Edit", "Sửa");
     if (!deleteConfirmArmed) {
@@ -114,6 +121,7 @@
     el.optAutoHideHeader.checked = s.autoHideHeader !== undefined ? !!s.autoHideHeader : true;
     el.optShowHeaderOpen.checked = s.showHeaderOnOpen !== undefined ? !!s.showHeaderOnOpen : true;
     el.optBlockPopups.checked = s.blockPopups !== undefined ? !!s.blockPopups : true;
+    el.optCloseOnX.checked = !!s.closeOnX;
   }
 
   function closeSettings() {
@@ -210,7 +218,7 @@
     });
 
     if (filtered.length === 0) {
-      el.appDots.classList.add("hidden");
+      el.appNavRow.classList.add("hidden");
       el.appDots.innerHTML = "";
       el.recentSection.classList.add("hidden");
       const empty = document.createElement("div");
@@ -312,18 +320,17 @@
     }
 
     el.appDots.innerHTML = "";
-    el.appDots.classList.toggle("hidden", totalPages <= 1);
+    el.appNavRow.classList.toggle("hidden", totalPages <= 1);
     if (totalPages > 1) {
       for (let p = 0; p < totalPages; p++) {
         const dot = document.createElement("button");
         dot.className = "app-dot" + (p === 0 ? " active" : "");
-        dot.addEventListener("click", () => {
-          el.appGrid.scrollTo({ left: p * el.appGrid.clientWidth, behavior: "smooth" });
-        });
+        dot.addEventListener("click", () => goToSlide(p));
         el.appDots.appendChild(dot);
       }
     }
     el.appGrid.scrollLeft = 0;
+    updateSlideNav();
 
     // Danh sách mở gần đây bên dưới (gọn để xem được nhiều hơn)
     const recents = query
@@ -464,7 +471,8 @@
       defaultMobileUA: el.optDefaultMobile.checked,
       autoHideHeader: el.optAutoHideHeader.checked,
       showHeaderOnOpen: el.optShowHeaderOpen.checked,
-      blockPopups: el.optBlockPopups.checked
+      blockPopups: el.optBlockPopups.checked,
+      closeOnX: el.optCloseOnX.checked
     });
   }
   el.optAutoPinTray.addEventListener("change", pushSettings);
@@ -472,19 +480,42 @@
   el.optAutoHideHeader.addEventListener("change", pushSettings);
   el.optShowHeaderOpen.addEventListener("change", pushSettings);
   el.optBlockPopups.addEventListener("change", pushSettings);
+  el.optCloseOnX.addEventListener("change", pushSettings);
 
+  let currentSlide = 0;
+  let lastWheelSlideTs = 0;
+  function getTotalSlides() {
+    return el.appGrid.querySelectorAll(".app-slide-page").length || 1;
+  }
+  function updateSlideNav() {
+    const total = getTotalSlides();
+    el.btnSlidePrev.disabled = currentSlide <= 0;
+    el.btnSlideNext.disabled = currentSlide >= total - 1;
+    el.appDots.querySelectorAll(".app-dot").forEach((d, i) => d.classList.toggle("active", i === currentSlide));
+  }
+  function goToSlide(idx) {
+    const total = getTotalSlides();
+    currentSlide = Math.max(0, Math.min(total - 1, idx));
+    const w = el.appGrid.clientWidth || 1;
+    el.appGrid.scrollTo({ left: currentSlide * w, behavior: "smooth" });
+    updateSlideNav();
+  }
+  el.btnSlidePrev.addEventListener("click", () => goToSlide(currentSlide - 1));
+  el.btnSlideNext.addEventListener("click", () => goToSlide(currentSlide + 1));
   el.appGrid.addEventListener("scroll", () => {
     const w = el.appGrid.clientWidth || 1;
-    const idx = Math.round(el.appGrid.scrollLeft / w);
-    const dots = el.appDots.querySelectorAll(".app-dot");
-    dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+    currentSlide = Math.round(el.appGrid.scrollLeft / w);
+    updateSlideNav();
   });
-  el.appGrid.addEventListener("wheel", (e) => {
-    if (el.appGrid.scrollWidth <= el.appGrid.clientWidth) return;
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-      e.preventDefault();
-      el.appGrid.scrollLeft += e.deltaY;
-    }
+  el.appCarouselWrap.addEventListener("wheel", (e) => {
+    if (getTotalSlides() <= 1) return;
+    e.preventDefault();
+    const now = Date.now();
+    if (now - lastWheelSlideTs < 180) return;
+    lastWheelSlideTs = now;
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (delta > 0) goToSlide(currentSlide + 1);
+    else if (delta < 0) goToSlide(currentSlide - 1);
   }, { passive: false });
   el.btnCancelForm.addEventListener("click", closeForm);
   el.btnSaveForm.addEventListener("click", submitForm);

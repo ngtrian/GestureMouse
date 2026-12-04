@@ -75,13 +75,25 @@
           <input id="optBlockPopups" type="checkbox" checked />
           <span id="lblOptBlockPopups">Chặn mở cửa sổ popup</span>
         </label>
+        <label class="checkbox-row">
+          <input id="optCloseOnX" type="checkbox" />
+          <span id="lblOptCloseOnX">Nhấn nút X để đóng hẳn (thay vì ẩn)</span>
+        </label>
       </div>
     </section>
 
     <main class="dash-body">
-      <div class="app-carousel-wrap">
+      <div id="appCarouselWrap" class="app-carousel-wrap">
         <div id="appGrid" class="app-grid"></div>
-        <div id="appDots" class="app-dots hidden"></div>
+        <div id="appNavRow" class="app-nav-row hidden">
+          <button id="btnSlidePrev" class="slide-arrow" title="Previous">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div id="appDots" class="app-dots"></div>
+          <button id="btnSlideNext" class="slide-arrow" title="Next">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
       </div>
       <div id="recentSection" class="recent-section hidden">
         <div id="recentHeader" class="section-label">Mở gần đây</div>

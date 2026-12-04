@@ -36,7 +36,7 @@
   el.btnFwd.addEventListener("click", () => post({ action: "forward" }));
   el.btnReload.addEventListener("click", () => post({ action: "reload" }));
   el.btnMore.addEventListener("click", () => post({ action: "menu" }));
-  el.btnClose.addEventListener("click", () => post({ action: "hide" }));
+  el.btnClose.addEventListener("click", () => post({ action: "closeBtn" }));
 
   // Drag window when pressing on header empty space or title pill
   el.hdrBar.addEventListener("mousedown", (e) => {
