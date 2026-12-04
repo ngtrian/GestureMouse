@@ -33,10 +33,13 @@
   };
 
   function resizeToContent() {
-    const card = document.querySelector(".menu-card");
-    if (card) {
-      post({ action: "resizeMenu", height: Math.ceil(card.scrollHeight) });
-    }
+    requestAnimationFrame(() => {
+      const card = document.querySelector(".menu-card");
+      if (card) {
+        const h = Math.max(card.scrollHeight, Math.ceil(card.getBoundingClientRect().height));
+        post({ action: "resizeMenu", height: h });
+      }
+    });
   }
 
   document.querySelectorAll(".size-pill").forEach((btn) => {

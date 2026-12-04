@@ -838,7 +838,8 @@ MiniApp_OpenWindow(id) {
     MiniApp_ApplyPinState(win)
 
     ; Khởi tạo WebView2 với allowBrowserFeatures = true và padding = 4px cho viền resize
-    wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), isDark ? 0xFF18181B : 0xFFE3E9F4, true)
+    ; Dùng nền trắng mặc định cho canvas web để tránh trang không khai báo background bị nền tối đè chữ đen
+    wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), 0xFFFFFFFF, true)
     wv.Padding := 4
     wv.BlockPopups := MiniApp_Settings.blockPopups
     wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
@@ -877,6 +878,7 @@ MiniApp_OnWebViewReady(win, host) {
         . "window.addEventListener('DOMContentLoaded',function(){pushMeta();scheduleFit();});"
         . "window.addEventListener('load',function(){pushMeta();scheduleFit();});"
         . "window.addEventListener('yt-navigate-finish',function(){pushMeta();scheduleFit();});"
+        . "window.addEventListener('yt-page-data-updated',scheduleFit);"
         . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);setTimeout(checkFit,1200);setTimeout(checkFit,2600);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
@@ -920,7 +922,7 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
                 ratio := Float(rm[1])
                 if (ratio > 0.5 && ratio < 0.99) {
                     curZ := win.wv.GetZoomFactor()
-                    newZ := Round(Max(0.68, Min(1.0, curZ * ratio * 0.98)), 2)
+                    newZ := Round(Max(0.55, Min(1.0, curZ * ratio * 0.98)), 2)
                     if (newZ < curZ - 0.01)
                         win.wv.SetZoomFactor(newZ)
                 }
@@ -1469,8 +1471,8 @@ MiniApp_ShowHeaderMenu(win) {
     win.menuOpen := true
 
     dpi := A_ScreenDPI / 96.0
-    w := 268
-    h := 312
+    w := 232
+    h := 246
     physW := Round(w * dpi)
     physH := Round(h * dpi)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
@@ -1508,11 +1510,12 @@ MiniApp_ShowHeaderMenu(win) {
     MiniApp_MenuVisible := true
     MiniApp_MenuGui.BackColor := isDark ? "222631" : "FFFFFF"
     DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
-    if (MiniApp_MenuWV)
+    if (MiniApp_MenuWV) {
+        MiniApp_MenuWV.Resize()
         MiniApp_MenuWV.SetBackgroundColor(isDark ? 0xFF222631 : 0xFFFFFFFF)
-    MiniApp_ApplyRoundedCorners(MiniApp_MenuGui.Hwnd, 2)
-    if (MiniApp_MenuWV)
         MiniApp_MenuWV.SetVisible(true)
+    }
+    MiniApp_ApplyRoundedCorners(MiniApp_MenuGui.Hwnd, 2)
     MiniApp_PushMenuState()
     try WinActivate("ahk_id " . MiniApp_MenuGui.Hwnd)
     if (MiniApp_MenuWV)
@@ -1558,8 +1561,8 @@ MiniApp_OnMenuMessage(jsonStr) {
             if (h > 100 && MiniApp_MenuGui) {
                 try {
                     dpi := A_ScreenDPI / 96.0
-                    logicalH := Max(220, Integer(h) + 2)
-                    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", Round(268 * dpi), "Int", Round(logicalH * dpi), "UInt", 0x0016)
+                    logicalH := Max(180, Integer(h) + 2)
+                    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", Round(232 * dpi), "Int", Round(logicalH * dpi), "UInt", 0x0016)
                     if (MiniApp_MenuWV)
                         MiniApp_MenuWV.Resize()
                 }
