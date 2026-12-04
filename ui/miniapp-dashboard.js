@@ -4,7 +4,7 @@
     if (wv) wv.postMessage(obj);
   };
 
-  let state = { apps: [], strings: {}, lang: "vi" };
+  let state = { apps: [], settings: {}, strings: {}, lang: "vi" };
   let activeMenuApp = null;
   let deleteConfirmArmed = false;
 
@@ -12,8 +12,18 @@
     inpOmni: document.getElementById("inpOmni"),
     btnClearOmni: document.getElementById("btnClearOmni"),
     btnToggleAdd: document.getElementById("btnToggleAdd"),
-    btnCloseDash: document.getElementById("btnCloseDash"),
+    btnSettings: document.getElementById("btnSettings"),
     formPanel: document.getElementById("formPanel"),
+    settingsPanel: document.getElementById("settingsPanel"),
+    settingsTitle: document.getElementById("settingsTitle"),
+    optAutoPinTray: document.getElementById("optAutoPinTray"),
+    lblOptAutoPinTray: document.getElementById("lblOptAutoPinTray"),
+    optDefaultMobile: document.getElementById("optDefaultMobile"),
+    lblOptDefaultMobile: document.getElementById("lblOptDefaultMobile"),
+    optAutoHideHeader: document.getElementById("optAutoHideHeader"),
+    lblOptAutoHideHeader: document.getElementById("lblOptAutoHideHeader"),
+    optShowHeaderOpen: document.getElementById("optShowHeaderOpen"),
+    lblOptShowHeaderOpen: document.getElementById("lblOptShowHeaderOpen"),
     formTitle: document.getElementById("formTitle"),
     formError: document.getElementById("formError"),
     editId: document.getElementById("editId"),
@@ -48,7 +58,12 @@
     el.lblUrl.textContent = t("MA_FieldUrl", "URL");
     el.lblMobileUA.textContent = t("MA_FieldMobileUA", "Giao diện điện thoại");
     el.btnCancelForm.textContent = t("MA_Cancel", "Hủy");
-    el.btnSaveForm.textContent = el.editId.value ? t("MA_Save", "Lưu") : t("MA_SaveOpen", "Lưu & Mở");
+    el.btnSaveForm.textContent = t("MA_Save", "Lưu");
+    el.settingsTitle.textContent = t("MA_SettingsTitle", "Tùy chọn Mini Apps");
+    el.lblOptAutoPinTray.textContent = t("MA_OptAutoPinTray", "Tự động ghim app mới vào System Tray");
+    el.lblOptDefaultMobile.textContent = t("MA_OptDefaultMobile", "Mặc định dùng giao diện điện thoại");
+    el.lblOptAutoHideHeader.textContent = t("MA_OptAutoHideHeader", "Tự động ẩn thanh tiêu đề khi cuộn xuống");
+    el.lblOptShowHeaderOpen.textContent = t("MA_OptShowHeaderOpen", "Hiện thanh tiêu đề khi vừa mở app");
     el.recentHeader.textContent = t("MA_RecentTitle", "Mở gần đây");
     el.tmEdit.textContent = t("MA_Edit", "Sửa");
     if (!deleteConfirmArmed) {
@@ -88,8 +103,22 @@
     el.inpUrl.classList.remove("input-error");
   }
 
+  function applySettings() {
+    const s = state.settings || {};
+    el.optAutoPinTray.checked = !!s.autoPinTray;
+    el.optDefaultMobile.checked = s.defaultMobileUA !== undefined ? !!s.defaultMobileUA : true;
+    el.optAutoHideHeader.checked = s.autoHideHeader !== undefined ? !!s.autoHideHeader : true;
+    el.optShowHeaderOpen.checked = s.showHeaderOnOpen !== undefined ? !!s.showHeaderOnOpen : true;
+  }
+
+  function closeSettings() {
+    el.settingsPanel.classList.add("hidden");
+    el.btnSettings.classList.remove("active");
+  }
+
   function openForm(app) {
     hideTileMenu();
+    closeSettings();
     clearFormError();
     if (app) {
       el.editId.value = app.id;
@@ -102,7 +131,7 @@
       el.nameRow.style.display = "none";
       el.inpName.value = "";
       el.inpUrl.value = looksLikeUrl(el.inpOmni.value) ? el.inpOmni.value.trim() : "";
-      el.chkMobileUA.checked = true;
+      el.chkMobileUA.checked = state.settings && state.settings.defaultMobileUA !== undefined ? !!state.settings.defaultMobileUA : true;
     }
     applyStrings();
     el.formPanel.classList.remove("hidden");
@@ -134,7 +163,7 @@
       name,
       url,
       mobileUA: el.chkMobileUA.checked,
-      openAfter: !id
+      openAfter: false
     });
     closeForm();
   }
@@ -210,7 +239,7 @@
           chip.className = "preset-chip";
           chip.textContent = "+ " + p.name;
           chip.addEventListener("click", () => {
-            post({ action: "save", id: "", name: p.name, url: p.url, mobileUA: p.mobileUA, openAfter: true });
+            post({ action: "save", id: "", name: p.name, url: p.url, mobileUA: p.mobileUA, openAfter: false });
           });
           presetsWrap.appendChild(chip);
         });
@@ -351,7 +380,8 @@
     if (e.key === "Enter") {
       const val = el.inpOmni.value.trim();
       if (looksLikeUrl(val)) {
-        post({ action: "save", id: "", name: "", url: val, mobileUA: true, openAfter: true });
+        const useMobile = state.settings && state.settings.defaultMobileUA !== undefined ? !!state.settings.defaultMobileUA : true;
+        post({ action: "save", id: "", name: "", url: val, mobileUA: useMobile, openAfter: false });
         el.inpOmni.value = "";
         el.btnClearOmni.classList.add("hidden");
       }
@@ -364,6 +394,8 @@
       hideTileMenu();
     } else if (!el.formPanel.classList.contains("hidden")) {
       closeForm();
+    } else if (!el.settingsPanel.classList.contains("hidden")) {
+      closeSettings();
     } else if (el.inpOmni.value) {
       el.inpOmni.value = "";
       el.btnClearOmni.classList.add("hidden");
@@ -386,7 +418,30 @@
     if (el.formPanel.classList.contains("hidden")) openForm(null);
     else closeForm();
   });
-  el.btnCloseDash.addEventListener("click", () => post({ action: "hide" }));
+  el.btnSettings.addEventListener("click", () => {
+    if (el.settingsPanel.classList.contains("hidden")) {
+      closeForm();
+      hideTileMenu();
+      applySettings();
+      el.settingsPanel.classList.remove("hidden");
+      el.btnSettings.classList.add("active");
+    } else {
+      closeSettings();
+    }
+  });
+  function pushSettings() {
+    post({
+      action: "saveSettings",
+      autoPinTray: el.optAutoPinTray.checked,
+      defaultMobileUA: el.optDefaultMobile.checked,
+      autoHideHeader: el.optAutoHideHeader.checked,
+      showHeaderOnOpen: el.optShowHeaderOpen.checked
+    });
+  }
+  el.optAutoPinTray.addEventListener("change", pushSettings);
+  el.optDefaultMobile.addEventListener("change", pushSettings);
+  el.optAutoHideHeader.addEventListener("change", pushSettings);
+  el.optShowHeaderOpen.addEventListener("change", pushSettings);
   el.btnCancelForm.addEventListener("click", closeForm);
   el.btnSaveForm.addEventListener("click", submitForm);
   el.inpUrl.addEventListener("keydown", (e) => {
@@ -432,11 +487,13 @@
       if (data.type === "dashHidden") {
         hideTileMenu();
         closeForm();
+        closeSettings();
         return;
       }
       if (data.type !== "state") return;
       state = data;
       applyStrings();
+      applySettings();
       renderGrid();
     });
   }

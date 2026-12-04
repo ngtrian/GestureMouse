@@ -21,6 +21,7 @@ global MiniApp_MobileUA := "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit
 global MiniApp_WM_TRAY := 0x8101
 global MiniApp_DASH_TRAY_UID := 5099
 global MiniApp_DashTrayAdded := false
+global MiniApp_Settings := { autoPinTray: false, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true }
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -54,13 +55,13 @@ InitMiniApp() {
     if (IsSet(MiniApp_Initialized) && MiniApp_Initialized)
         return
     MiniApp_Initialized := true
+    MiniApp_LoadSettings()
     MiniApp_LoadData()
     if (!MiniApp_HooksInstalled) {
         MiniApp_HooksInstalled := true
         OnMessage(0x0083, MiniApp_OnNcCalcSize)        ; WM_NCCALCSIZE
         OnMessage(0x0084, MiniApp_OnNcHitTest)         ; WM_NCHITTEST
         OnMessage(0x0214, MiniApp_OnSizing)            ; WM_SIZING (khóa tỷ lệ điện thoại)
-        OnMessage(0x0046, MiniApp_OnWindowPosChanging) ; WM_WINDOWPOSCHANGING
         OnMessage(0x0006, MiniApp_OnActivate)          ; WM_ACTIVATE
         OnExit(MiniApp_OnExit)
     }
@@ -83,6 +84,45 @@ MiniApp_GetFaviconDir() {
 
 MiniApp_GetJsonPath() {
     return MiniApp_GetDataDir() . "\miniapps.json"
+}
+
+MiniApp_GetSettingsPath() {
+    return MiniApp_GetDataDir() . "\miniapp_settings.json"
+}
+
+MiniApp_LoadSettings() {
+    global MiniApp_Settings
+    MiniApp_Settings := { autoPinTray: false, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true }
+    path := MiniApp_GetSettingsPath()
+    if (!FileExist(path))
+        return
+    try raw := FileRead(path, "UTF-8")
+    catch
+        return
+    if (RegExMatch(raw, '"autoPinTray"\s*:'))
+        MiniApp_Settings.autoPinTray := JsonGetBool(raw, "autoPinTray")
+    if (RegExMatch(raw, '"defaultMobileUA"\s*:'))
+        MiniApp_Settings.defaultMobileUA := JsonGetBool(raw, "defaultMobileUA")
+    if (RegExMatch(raw, '"autoHideHeader"\s*:'))
+        MiniApp_Settings.autoHideHeader := JsonGetBool(raw, "autoHideHeader")
+    if (RegExMatch(raw, '"showHeaderOnOpen"\s*:'))
+        MiniApp_Settings.showHeaderOnOpen := JsonGetBool(raw, "showHeaderOnOpen")
+}
+
+MiniApp_SaveSettings() {
+    global MiniApp_Settings
+    out := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
+        . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
+        . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
+        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false") . "}"
+    path := MiniApp_GetSettingsPath()
+    tmp := path . ".tmp"
+    try {
+        if (FileExist(tmp))
+            FileDelete(tmp)
+        FileAppend(out, tmp, "UTF-8")
+        FileMove(tmp, path, 1)
+    }
 }
 
 MiniApp_NormalizeUrl(url) {
@@ -164,13 +204,12 @@ MiniApp_LoadData() {
             name: name,
             autoTitle: JsonGetBool(objStr, "autoTitle"),
             url: url,
-            width: Max(280, JsonGetInt(objStr, "width", 414)),
-            height: Max(360, JsonGetInt(objStr, "height", 896)),
+            width: Max(240, JsonGetInt(objStr, "width", 340)),
+            height: Max(520, JsonGetInt(objStr, "height", 736)),
             x: JsonGetInt(objStr, "x", -1),
             y: JsonGetInt(objStr, "y", -1),
             mobileUA: RegExMatch(objStr, '"mobileUA"\s*:') ? JsonGetBool(objStr, "mobileUA") : true,
             alwaysOnTop: JsonGetBool(objStr, "alwaysOnTop"),
-            pinDesktop: JsonGetBool(objStr, "pinDesktop"),
             pinTray: JsonGetBool(objStr, "pinTray"),
             lastOpened: JsonGetStr(objStr, "lastOpened")
         }
@@ -194,7 +233,6 @@ MiniApp_SaveData() {
             . ',"y":' . Integer(app.y)
             . ',"mobileUA":' . (app.mobileUA ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
-            . ',"pinDesktop":' . (app.pinDesktop ? "true" : "false")
             . ',"pinTray":' . (app.pinTray ? "true" : "false")
             . ',"lastOpened":"' . EscapeJsonStr(app.HasOwnProp("lastOpened") ? app.lastOpened : "") . '"}'
     }
@@ -258,23 +296,25 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     static seq := 0
     seq += 1
     newId := "ma_" . A_TickCount . "_" . seq
+    autoTray := MiniApp_Settings.autoPinTray
     app := {
         id: newId,
         name: cleanName,
         autoTitle: isAutoTitle,
         url: normUrl,
-        width: 414,
-        height: 896,
+        width: 340,
+        height: 736,
         x: -1,
         y: -1,
         mobileUA: mobileUA,
         alwaysOnTop: false,
-        pinDesktop: false,
-        pinTray: false,
+        pinTray: autoTray,
         lastOpened: ""
     }
     MiniApp_List.Push(app)
     MiniApp_SaveData()
+    if (autoTray)
+        MiniApp_AddTrayIcon(newId)
     MiniApp_EnsureFaviconAsync(normUrl)
     MiniApp_PushDashboardState()
     return app
@@ -327,8 +367,7 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
     onRight := (x <= right && x > right - grip)
     onTop := (y >= top && y < top + grip)
     onBottom := (y <= bottom && y > bottom - grip)
-    ; Mobile UA khóa 4 góc để giữ tỷ lệ điện thoại; Desktop UA cho phép kéo đủ 8 hướng
-    isMobile := (MiniApp_Windows.Has(id) ? MiniApp_Windows[id].app.mobileUA : true)
+    ; Chỉ cho phép kéo 4 góc để thu nhỏ/phóng theo tỷ lệ điện thoại (không cho resize dọc/ngang riêng)
     if (onTop && onLeft)
         return 13 ; HTTOPLEFT
     if (onTop && onRight)
@@ -337,16 +376,6 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return 16 ; HTBOTTOMLEFT
     if (onBottom && onRight)
         return 17 ; HTBOTTOMRIGHT
-    if (!isMobile) {
-        if (onLeft)
-            return 10 ; HTLEFT
-        if (onRight)
-            return 11 ; HTRIGHT
-        if (onTop)
-            return 12 ; HTTOP
-        if (onBottom)
-            return 15 ; HTBOTTOM
-    }
 }
 
 MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
@@ -357,48 +386,31 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
     if (!MiniApp_Windows.Has(id) || MiniApp_Windows[id].isFullscreen)
         return
     dpi := A_ScreenDPI / 96.0
-    minW := Round(280 * dpi)
-    minH := Round(360 * dpi)
+    minW := Round(240 * dpi)
+    maxW := Round(414 * dpi)
+    minH := Round(minW * 896 / 414)
     left := NumGet(lParam, 0, "Int")
     top := NumGet(lParam, 4, "Int")
     right := NumGet(lParam, 8, "Int")
     bottom := NumGet(lParam, 12, "Int")
-    w := Max(minW, right - left)
-    if (MiniApp_Windows[id].app.mobileUA) {
-        h := Max(minH, Round(w * 896 / 414))
-    } else {
-        h := Max(minH, bottom - top)
-    }
+    w := Min(maxW, Max(minW, right - left))
+    h := Max(minH, Round(w * 896 / 414))
 
-    ; Giữ cố định cạnh đối diện theo cạnh/góc đang kéo
-    if (wParam = 1 || wParam = 7) { ; WMSZ_LEFT / WMSZ_BOTTOMLEFT
+    ; Giữ cố định cạnh đối diện theo góc đang kéo
+    if (wParam = 7) { ; WMSZ_BOTTOMLEFT
         NumPut("Int", right - w, lParam, 0)
         NumPut("Int", top + h, lParam, 12)
-    } else if (wParam = 3 || wParam = 5) { ; WMSZ_TOP / WMSZ_TOPRIGHT
+    } else if (wParam = 5) { ; WMSZ_TOPRIGHT
         NumPut("Int", bottom - h, lParam, 4)
         NumPut("Int", left + w, lParam, 8)
     } else if (wParam = 4) { ; WMSZ_TOPLEFT
         NumPut("Int", right - w, lParam, 0)
         NumPut("Int", bottom - h, lParam, 4)
-    } else { ; WMSZ_RIGHT / WMSZ_BOTTOM / WMSZ_BOTTOMRIGHT
+    } else { ; WMSZ_BOTTOMRIGHT
         NumPut("Int", left + w, lParam, 8)
         NumPut("Int", top + h, lParam, 12)
     }
     return 1
-}
-
-MiniApp_OnWindowPosChanging(wParam, lParam, msg, hwnd) {
-    global MiniApp_HwndToId, MiniApp_Windows
-    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows) || !MiniApp_HwndToId.Has(hwnd))
-        return
-    id := MiniApp_HwndToId[hwnd]
-    if (!MiniApp_Windows.Has(id))
-        return
-    win := MiniApp_Windows[id]
-    if (win.app.pinDesktop) {
-        ; Giữ cửa sổ ở lớp đáy (HWND_BOTTOM = 1)
-        NumPut("Ptr", 1, lParam, A_PtrSize)
-    }
 }
 
 MiniApp_OnActivate(wParam, lParam, msg, hwnd) {
@@ -449,8 +461,7 @@ MiniApp_OpenOrFocusWindow(id) {
         if (DllCall("IsIconic", "Ptr", win.gui.Hwnd))
             WinRestore("ahk_id " . win.gui.Hwnd)
         MiniApp_ShowWindow(id)
-        if (!app.pinDesktop)
-            try WinActivate("ahk_id " . win.gui.Hwnd)
+        try WinActivate("ahk_id " . win.gui.Hwnd)
         return
     }
     MiniApp_OpenWindow(id)
@@ -487,8 +498,8 @@ MiniApp_OpenWindow(id) {
     ; Tính vị trí mặc định nếu chưa lưu (tính theo DPI thực tế)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     dpi := A_ScreenDPI / 96.0
-    w := Max(280, Integer(app.width))
-    h := Max(360, Integer(app.height))
+    w := Min(414, Max(240, Integer(app.width)))
+    h := Max(520, Round(w * 896 / 414))
     physW := Round(w * dpi)
     physH := Round(h * dpi)
     if (app.x >= waL - 100 && app.x <= waR - 80 && app.y >= waT - 40 && app.y <= waB - 80) {
@@ -500,7 +511,7 @@ MiniApp_OpenWindow(id) {
         y := Max(waT + 16, waT + Round((waB - waT - physH) / 2) + offset)
     }
 
-    g := Gui("+Resize -Caption +MinSize280x360", app.name)
+    g := Gui("+Resize -Caption +MinSize240x520", app.name)
     g.BackColor := "18181B"
     g.MarginX := 0
     g.MarginY := 0
@@ -550,8 +561,10 @@ MiniApp_OpenWindow(id) {
     SetTimer(hoverFn, 90)
 
     MiniApp_EnsureFaviconAsync(app.url, (favPath) => MiniApp_PushHeaderState(win))
-    MiniApp_ShowHeaderBar(win)
-    win.autoHideTicks := 12
+    if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
+        MiniApp_ShowHeaderBar(win)
+        win.autoHideTicks := 12
+    }
     MiniApp_PushDashboardState()
 }
 
@@ -583,7 +596,7 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         win.autoHideTicks := 0
         MiniApp_ShowHeaderBar(win)
     } else if (ev = "scrollDown") {
-        if (!win.menuOpen && !MiniApp_IsCursorInHeader(win))
+        if (MiniApp_Settings.autoHideHeader && !win.menuOpen && !MiniApp_IsCursorInHeader(win))
             MiniApp_HideHeaderBar(win)
     } else if (ev = "f11") {
         SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
@@ -609,10 +622,12 @@ MiniApp_ShowWindow(id) {
         return
     }
     win := MiniApp_Windows[id]
-    win.gui.Show(win.app.pinDesktop ? "NoActivate" : "")
+    win.gui.Show()
     MiniApp_ApplyPinState(win)
-    MiniApp_ShowHeaderBar(win)
-    win.autoHideTicks := 12
+    if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
+        MiniApp_ShowHeaderBar(win)
+        win.autoHideTicks := 12
+    }
     MiniApp_PushDashboardState()
 }
 
@@ -668,7 +683,7 @@ MiniApp_SaveWindowBounds(win) {
         return
     try {
         win.gui.GetPos(&x, &y, &w, &h)
-        if (w >= 280 && h >= 360) {
+        if (w >= 240 && h >= 520) {
             win.app.x := x
             win.app.y := y
             win.app.width := w
@@ -829,17 +844,27 @@ MiniApp_SyncHeaderPosition(win) {
         return
     dpi := A_ScreenDPI / 96.0
     hh := Round(38 * dpi)
-    if (!win.headerVisible && win.headerOffset <= -hh)
+    pad := win.isFullscreen ? 0 : 4
+    if (!win.headerVisible && win.headerOffset <= -hh) {
+        if (IsObject(win.wv)) {
+            win.wv.PaddingTop := pad
+            win.wv.Resize()
+        }
         return
+    }
     try {
         rc := Buffer(16, 0)
         if (!DllCall("GetClientRect", "Ptr", win.gui.Hwnd, "Ptr", rc.Ptr))
             return
         cw := NumGet(rc, 8, "Int")
-        pad := win.isFullscreen ? 0 : 4
         hw := Max(200, cw - pad * 2)
         yPos := pad + win.headerOffset
-        ; Đặt HWND_TOP (0) trên WebView2 con với tọa độ client vật lý để không trễ khi kéo cửa sổ
+        visibleH := Max(0, hh + win.headerOffset)
+        ; Đẩy nội dung WebView2 xuống dưới thanh header thay vì phủ đè lên web
+        if (IsObject(win.wv)) {
+            win.wv.PaddingTop := pad + visibleH
+            win.wv.Resize()
+        }
         DllCall("SetWindowPos", "Ptr", win.headerGui.Hwnd, "Ptr", 0, "Int", pad, "Int", yPos, "Int", hw, "Int", hh, "UInt", 0x0050) ; SWP_NOACTIVATE | SWP_SHOWWINDOW
         if (IsObject(win.headerWV)) {
             win.headerWV.SetVisible(true)
@@ -856,6 +881,7 @@ MiniApp_AnimateHeaderStep(win) {
     }
     dpi := A_ScreenDPI / 96.0
     hh := Round(38 * dpi)
+    pad := win.isFullscreen ? 0 : 4
     target := win.headerTargetOffset
     diff := target - win.headerOffset
     if (Abs(diff) <= 2) {
@@ -864,6 +890,10 @@ MiniApp_AnimateHeaderStep(win) {
             try SetTimer(win.headerAnimFn, 0)
         if (target <= -hh) {
             win.headerVisible := false
+            if (IsObject(win.wv)) {
+                win.wv.PaddingTop := pad
+                win.wv.Resize()
+            }
             if (IsObject(win.headerWV))
                 try win.headerWV.SetVisible(false)
             try DllCall("ShowWindow", "Ptr", win.headerGui.Hwnd, "Int", 0) ; SW_HIDE
@@ -947,6 +977,8 @@ MiniApp_PollHeaderHover(win) {
             win.leaveTicks := 0
             win.autoHideTicks := 0
         } else {
+            if (!MiniApp_Settings.autoHideHeader)
+                return
             win.autoHideTicks += 1
             if (win.autoHideTicks >= 32) { ; ~2.9s không tương tác ngoài header -> tự ẩn
                 win.autoHideTicks := 0
@@ -969,9 +1001,6 @@ MiniApp_ShowHeaderMenu(win) {
     m.Add(L("MA_MenuAlwaysOnTop"), (*) => MiniApp_ToggleAlwaysOnTop(win))
     if (app.alwaysOnTop)
         m.Check(L("MA_MenuAlwaysOnTop"))
-    m.Add(L("MA_MenuPinDesktop"), (*) => MiniApp_TogglePinDesktop(win))
-    if (app.pinDesktop)
-        m.Check(L("MA_MenuPinDesktop"))
     m.Add(L("MA_MenuPinTray"), (*) => MiniApp_TogglePinTray(app.id))
     if (app.pinTray)
         m.Check(L("MA_MenuPinTray"))
@@ -985,6 +1014,7 @@ MiniApp_ShowHeaderMenu(win) {
     win.menuOpen := true
     try {
         dpi := A_ScreenDPI / 96.0
+        CoordMode("Menu", "Screen")
         WinGetPos(&hx, &hy, &hw, &hh, "ahk_id " . win.headerGui.Hwnd)
         m.Show(hx + hw - Round(175 * dpi), hy + hh)
     }
@@ -1003,20 +1033,9 @@ MiniApp_ToggleMobileUA(win) {
 
 MiniApp_ToggleAlwaysOnTop(win) {
     win.app.alwaysOnTop := !win.app.alwaysOnTop
-    if (win.app.alwaysOnTop)
-        win.app.pinDesktop := false
     MiniApp_SaveData()
     MiniApp_ApplyPinState(win)
     MiniApp_PushHeaderState(win)
-    MiniApp_PushDashboardState()
-}
-
-MiniApp_TogglePinDesktop(win) {
-    win.app.pinDesktop := !win.app.pinDesktop
-    if (win.app.pinDesktop)
-        win.app.alwaysOnTop := false
-    MiniApp_SaveData()
-    MiniApp_ApplyPinState(win)
     MiniApp_PushDashboardState()
 }
 
@@ -1025,9 +1044,6 @@ MiniApp_ApplyPinState(win) {
     try {
         if (win.app.alwaysOnTop) {
             WinSetAlwaysOnTop(1, "ahk_id " . hwnd)
-        } else if (win.app.pinDesktop) {
-            WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
-            DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_BOTTOM
         } else {
             WinSetAlwaysOnTop(0, "ahk_id " . hwnd)
             DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", -2, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x0013) ; HWND_NOTOPMOST
@@ -1382,7 +1398,7 @@ MiniApp_OnDashReady(wv) {
 }
 
 MiniApp_BuildDashboardStateJson() {
-    global MiniApp_List, MiniApp_Windows, CurrentLang
+    global MiniApp_List, MiniApp_Windows, CurrentLang, MiniApp_Settings
     arr := "["
     for idx, app in MiniApp_List {
         if (idx > 1)
@@ -1397,12 +1413,15 @@ MiniApp_BuildDashboardStateJson() {
             . ',"mobileUA":' . (app.mobileUA ? "true" : "false")
             . ',"pinTray":' . (app.pinTray ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
-            . ',"pinDesktop":' . (app.pinDesktop ? "true" : "false")
             . ',"lastOpened":"' . EscapeJsonStr(app.HasOwnProp("lastOpened") ? app.lastOpened : "") . '"'
             . ',"isOpen":' . (isVisible ? "true" : "false") . "}"
     }
     arr .= "]"
-    return '{"type":"state","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"strings":' . GetLangJson() . '}'
+    settJson := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
+        . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
+        . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
+        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false") . "}"
+    return '{"type":"state","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
 
 MiniApp_PushDashboardState() {
@@ -1447,6 +1466,13 @@ MiniApp_OnDashMessage(jsonStr) {
             id := JsonGetStr(jsonStr, "id")
             if (id != "")
                 MiniApp_TogglePinTray(id)
+        case "saveSettings":
+            MiniApp_Settings.autoPinTray := JsonGetBool(jsonStr, "autoPinTray")
+            MiniApp_Settings.defaultMobileUA := JsonGetBool(jsonStr, "defaultMobileUA")
+            MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
+            MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
+            MiniApp_SaveSettings()
+            MiniApp_PushDashboardState()
         case "suppressBlur":
             MiniApp_DashSuppressBlur := JsonGetBool(jsonStr, "value")
     }

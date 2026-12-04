@@ -10,6 +10,7 @@ class WebView2Host {
         this.BgColor := bgColor
         this.AllowBrowserFeatures := allowBrowserFeatures
         this.Padding := 0
+        this.PaddingTop := -1
         this.Env := 0
         this.Controller := 0
         this.Core := 0
@@ -184,10 +185,11 @@ class WebView2Host {
         rc := Buffer(16, 0)
         DllCall("GetClientRect", "Ptr", this.Hwnd, "Ptr", rc.Ptr)
         pad := this.Padding
-        if (pad > 0) {
+        padTop := (this.PaddingTop >= 0) ? this.PaddingTop : pad
+        if (pad > 0 || padTop > 0) {
             r := NumGet(rc, 8, "Int")
             b := NumGet(rc, 12, "Int")
-            NumPut("Int", pad, "Int", pad, "Int", Max(pad, r - pad), "Int", Max(pad, b - pad), rc, 0)
+            NumPut("Int", pad, "Int", padTop, "Int", Max(pad, r - pad), "Int", Max(padTop, b - pad), rc, 0)
         }
         if (A_PtrSize = 8) {
             ; x64: struct RECT (16 bytes) passed by pointer

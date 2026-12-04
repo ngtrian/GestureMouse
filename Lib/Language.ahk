@@ -745,6 +745,11 @@ InitLanguage() {
     v["MA_TrayDashTip"]         := "Mini Apps Dashboard"
     v["MA_TrayOpenDash"]        := "Mở Mini Apps Dashboard"
     v["MA_TrayCloseAll"]        := "Đóng tất cả Mini App"
+    v["MA_SettingsTitle"]       := "Tùy chọn Mini Apps"
+    v["MA_OptAutoPinTray"]      := "Tự động ghim app mới vào System Tray"
+    v["MA_OptDefaultMobile"]    := "Mặc định dùng giao diện điện thoại"
+    v["MA_OptAutoHideHeader"]   := "Tự động ẩn thanh tiêu đề khi cuộn xuống"
+    v["MA_OptShowHeaderOpen"]   := "Hiện thanh tiêu đề khi vừa mở app"
 
 
     ; =============================================
@@ -1475,6 +1480,11 @@ InitLanguage() {
     e["MA_TrayDashTip"]         := "Mini Apps Dashboard"
     e["MA_TrayOpenDash"]        := "Open Mini Apps Dashboard"
     e["MA_TrayCloseAll"]        := "Close All Mini Apps"
+    e["MA_SettingsTitle"]       := "Mini Apps Options"
+    e["MA_OptAutoPinTray"]      := "Auto-pin new apps to System Tray"
+    e["MA_OptDefaultMobile"]    := "Use mobile view by default"
+    e["MA_OptAutoHideHeader"]   := "Auto-hide header bar on scroll down"
+    e["MA_OptShowHeaderOpen"]   := "Show header bar when opening app"
 
 }
 

@@ -35,11 +35,13 @@ html, body {
 
 .omni-bar {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 11px;
+  padding: 0 10px;
   background: #ffffff;
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 999px;
@@ -86,6 +88,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .omni-clear.hidden {
@@ -123,8 +126,14 @@ html, body {
   border-color: #2563eb;
 }
 
-.top-btn.active svg {
+#btnToggleAdd.active svg {
   transform: rotate(45deg);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .top-btn svg {
