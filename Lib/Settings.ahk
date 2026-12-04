@@ -195,7 +195,7 @@ OnSettingsGuiClose(guiObj) {
         SettingsWV.SetVisible(false)
     guiObj.Hide()
     if (GM_IsWorkerUI)
-        WorkerIPC_SendToCore("SETTINGS_CLOSED", "")
+        WorkerIPC_SendToCore("SETTINGS_HIDDEN", "")
     SetTimer(CleanupSettingsWebView, -180000) ; Tự giải phóng WebView2 sau 3 phút ẩn để tiết kiệm RAM
     return true ; Ngăn hủy cửa sổ để lần mở lại tức thì
 }
@@ -974,6 +974,8 @@ OnSettingsWebMessage(jsonStr) {
             }
 
         case "openLockCenter":
+            if (!GM_IsWorkerUI)
+                WorkerIPC_SendToUI("CLOSE_SETTINGS", "")
             OpenLockCenterFromUI(SettingsGui)
 
         case "pickLockCenterHotkey":

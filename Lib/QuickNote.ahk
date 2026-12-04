@@ -5492,10 +5492,15 @@ SN_SaveOpenPopouts() {
 }
 
 SN_RestoreOpenPopouts() {
+    global GM_IsWorkerUI
     static restored := false
     if (restored)
         return
     restored := true
+    if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("RESTORE_POPOUTS", "")
+        return
+    }
     regKey := "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse\Popouts"
     rawIds := ""
     try rawIds := RegRead(regKey, "_openIds")
@@ -5518,7 +5523,9 @@ SN_RestoreOpenPopouts() {
 }
 
 SN_ShutdownPopouts() {
-    global SN_PopoutMap, SN_ShuttingDown
+    global SN_PopoutMap, SN_ShuttingDown, GM_IsWorkerUI
+    if (!GM_IsWorkerUI)
+        return
     SN_ShuttingDown := true
     for nid, _ in SN_PopoutMap
         SN_CapturePopoutGeometry(nid)

@@ -150,6 +150,8 @@ _WorkerIPC_OnCopyData(wParam, lParam, msg, hwnd) {
 
     if (GM_IsWorkerUI) {
         if (cmd = "FLUSH_STICKYNOTE") {
+            if (IsSet(SN_ShutdownPopouts))
+                SN_ShutdownPopouts()
             if (IsSet(SN_FlushPendingBackup))
                 SN_FlushPendingBackup()
             return 1
@@ -162,7 +164,7 @@ _WorkerIPC_OnCopyData(wParam, lParam, msg, hwnd) {
 }
 
 _WorkerIPC_HandleInCore(cmd, payload) {
-    global GM_WorkerUIHwnd, GM_WorkerPendingQueue, GM_WorkerSettingsReady, GM_WorkerSettingsHwnd, PendingWebModalMsg
+    global GM_WorkerUIHwnd, GM_WorkerPendingQueue, GM_WorkerSettingsReady, GM_WorkerSettingsHwnd, PendingWebModalMsg, hSettingsGui
     switch cmd {
         case "WORKER_READY":
             GM_WorkerUIHwnd := Integer(payload)
@@ -178,13 +180,18 @@ _WorkerIPC_HandleInCore(cmd, payload) {
         case "SETTINGS_READY":
             GM_WorkerSettingsReady := true
             GM_WorkerSettingsHwnd := payload != "" ? Integer(payload) : 0
+            hSettingsGui := GM_WorkerSettingsHwnd
             if (IsSet(PendingWebModalMsg) && PendingWebModalMsg != "") {
                 WorkerIPC_SendToUI("SETTINGS_POST_WEB", PendingWebModalMsg)
                 PendingWebModalMsg := ""
             }
+        case "SETTINGS_HIDDEN":
+            if (IsSet(CancelInlineHotkeyCapture))
+                CancelInlineHotkeyCapture()
         case "SETTINGS_CLOSED":
             GM_WorkerSettingsReady := false
             GM_WorkerSettingsHwnd := 0
+            hSettingsGui := 0
             if (IsSet(CancelInlineHotkeyCapture))
                 CancelInlineHotkeyCapture()
         case "SETTINGS_WEB_MSG":
@@ -217,8 +224,13 @@ _WorkerIPC_HandleInUI(cmd, payload) {
         case "SHOW_STICKYNOTE":
             _QuickNote_ShowLocal(payload = "1")
         case "FLUSH_STICKYNOTE":
+            if (IsSet(SN_ShutdownPopouts))
+                SN_ShutdownPopouts()
             if (IsSet(SN_FlushPendingBackup))
                 SN_FlushPendingBackup()
+        case "RESTORE_POPOUTS":
+            if (IsSet(SN_RestoreOpenPopouts))
+                SN_RestoreOpenPopouts()
         case "SHOW_TRANSLATE":
             _QuickTranslate_ShowLocal(payload)
         case "QUIT":
