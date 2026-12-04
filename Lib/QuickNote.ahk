@@ -1612,7 +1612,17 @@ OnStickyNoteWebMessage(jsonStr) {
             if (SubStr(dj, 1, 1) = "{") {
                 SaveStickyNoteDataJson(SN_SanitizeJsonRaw(dj))
                 SyncAllStickyNotePopouts()
+            } else {
+                SN_LogClientError("main", "saveData", "Invalid JSON payload", dj)
+                if (IsObject(SN_WV))
+                    try SN_WV.PostWebMessageAsJson('{"type":"syncError","message":"Sync error: invalid note data payload"}')
             }
+        case "logClientError":
+            src := SN_ExtractRawJsonStr(jsonStr, "source")
+            ctx := SN_ExtractRawJsonStr(jsonStr, "context")
+            msg := SN_ExtractRawJsonStr(jsonStr, "message")
+            stk := SN_ExtractRawJsonStr(jsonStr, "stack")
+            SN_LogClientError(src != "" ? src : "main", ctx, msg, stk)
         case "closeTrash":
             SN_TrashOpen := false
         case "copyItem":
@@ -1886,6 +1896,20 @@ SN_GetSharedCtxMenuCss() {
 .sn-ctx-item:disabled { opacity: 0.42; cursor: default; }
 .sn-ctx-k { font-size: 10.5px; color: var(--muted); }
 )'
+}
+
+SN_LogClientError(source, context, message, stack := "") {
+    try {
+        logDir := EnvGet("LOCALAPPDATA") . "\GestureMouse"
+        if (!DirExist(logDir))
+            DirCreate(logDir)
+        logPath := logDir . "\quicknote_error.log"
+        ts := FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")
+        line := "[" . ts . "] [" . source . ":" . context . "] " . message
+        if (stack != "")
+            line .= " | " . StrReplace(StrReplace(stack, "`r", " "), "`n", " -> ")
+        FileAppend(line . "`n", logPath, "UTF-8")
+    }
 }
 
 SN_EnsureNoteEditorAssets() {
@@ -3502,6 +3526,34 @@ const backupLastEmptyRow = document.getElementById("backupLastEmptyRow");
 const backupLastEmptyLbl = document.getElementById("backupLastEmptyLbl");
 const backupLastEmptyVal = document.getElementById("backupLastEmptyVal");
 const backupToast = document.getElementById("backupToast");
+let errorToastTimer = 0;
+function showErrorToast(msg) {
+  if (!backupToast) return;
+  backupToast.textContent = msg || "QuickNote error";
+  backupToast.className = "backup-toast error show";
+  clearTimeout(errorToastTimer);
+  errorToastTimer = setTimeout(() => {
+    backupToast.classList.remove("show", "error");
+  }, 5000);
+}
+if (backupToast) {
+  backupToast.addEventListener("click", () => {
+    clearTimeout(errorToastTimer);
+    backupToast.classList.remove("show", "error");
+  });
+}
+window._snReportError = (context, err) => {
+  const msg = (err && err.message) ? err.message : String(err || "Unknown error");
+  const stack = (err && err.stack) ? String(err.stack) : "";
+  showErrorToast("Lỗi QuickNote (" + context + "): " + msg);
+  try { post({ action: "logClientError", source: "main", context: String(context || ""), message: msg, stack }); } catch {}
+};
+window.addEventListener("error", (e) => {
+  window._snReportError("window.error", e.error || e.message || "Script error");
+});
+window.addEventListener("unhandledrejection", (e) => {
+  window._snReportError("unhandledrejection", e.reason || "Promise rejected");
+});
 const trashBar = document.getElementById("trashBar");
 const trashTitle = document.getElementById("trashTitle");
 const btnTrashClear = document.getElementById("btnTrashClear");
@@ -3522,6 +3574,7 @@ let composerImages = [];
 let pickingImageForEdit = false;
 let activeCardFinishEdit = null;
 let activeCardSession = null;
+let activeCardRefreshThumbs = null;
 let activeImageAddCb = null;
 let activeImageEditor = null;
 let pendingCtxImg = null;
@@ -4482,6 +4535,9 @@ function createNoteCardElement(note, origIdx) {
   };
   removeCardImage = (idx) => {
     if (!Array.isArray(note.images) || idx < 0 || idx >= note.images.length) return;
+    if (activeCardSession && !activeCardSession.finished && activeCardSession.note === note) {
+      activeCardSession.flush();
+    }
     pushUndoSnapshot();
     const removedFn = note.images.splice(idx, 1)[0];
     if (removedFn) delete pendingImgUrls[removedFn];
@@ -4580,7 +4636,10 @@ function createNoteCardElement(note, origIdx) {
       onFormat: (cmd, ed) => applyEditorFormat(cmd, ed, null),
       onBeforeFinish: (ed) => {
         if (activeCardFinishEdit === finishEdit) activeCardFinishEdit = null;
-        if (activeCardSession === session) activeCardSession = null;
+        if (activeCardSession === session) {
+          activeCardSession = null;
+          activeCardRefreshThumbs = null;
+        }
         if (lastFocusedEditor === ed) lastFocusedEditor = null;
         card.classList.remove("editing");
       },
@@ -4618,6 +4677,7 @@ function createNoteCardElement(note, origIdx) {
     if (!session) return;
     session.editor._onImageAdd = onCardImageAdd;
     activeCardSession = session;
+    activeCardRefreshThumbs = () => refreshCardThumbs(!trashMode);
     finishEdit = (skipRender, abort) => session.finish({ skipRender: !!skipRender, abort: !!abort });
     activeCardFinishEdit = finishEdit;
   };
@@ -5029,9 +5089,13 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
-    } else if (msg.cmd === "deleteImg" && pendingCtxImg && pendingCtxCard && pendingCtxCard._deleteImage) {
-      const idx = Number(pendingCtxImg.dataset.imgIdx);
-      if (Number.isInteger(idx) && idx >= 0) pendingCtxCard._deleteImage(idx);
+    } else if (msg.cmd === "deleteImg") {
+      const idx = pendingCtxImg ? Number(pendingCtxImg.dataset.imgIdx) : -1;
+      if (pendingCtxImg && pendingCtxCard && pendingCtxCard._deleteImage && Number.isInteger(idx) && idx >= 0) {
+        pendingCtxCard._deleteImage(idx);
+      } else {
+        showErrorToast("Không thể xóa ảnh (thiếu chỉ mục hoặc thẻ ghi chú)");
+      }
     } else if (msg.cmd === "cardEdit" && pendingCtxCard) {
       pendingCtxCard._enterEdit && pendingCtxCard._enterEdit(pendingCtxPoint);
     } else if (msg.cmd === "cardPin" && pendingCtxCard) {
@@ -5041,6 +5105,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     } else if (msg.cmd === "cardDelete" && pendingCtxCard) {
       pendingCtxCard._deleteNote && pendingCtxCard._deleteNote();
     }
+    return;
+  }
+  if (msg.type === "syncError") {
+    showErrorToast(msg.message || "Lỗi đồng bộ dữ liệu ghi chú");
     return;
   }
   if (msg.type === "saveImageDone") {
@@ -5240,6 +5308,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
         activeCardSession.syncFromNote(incomingMatch);
         const idxInNotes = notes.findIndex(n => n.id === activeId);
         if (idxInNotes !== -1) notes[idxInNotes] = activeCardSession.note;
+        if (activeCardRefreshThumbs) activeCardRefreshThumbs();
       }
     }
     if (trashMode === prevTrash && viewMode === prevView && (activeCardFinishEdit || openMenuEl || pointerDownInWindow)) {
@@ -5569,8 +5638,22 @@ OnPopoutWebMessage(noteId, jsonStr) {
                         SN_SaveOpenPopouts()
                     PushStickyNoteState("data")
                     SyncAllStickyNotePopouts(noteId)
+                } else {
+                    SN_LogClientError("popout", "savePopoutNote", "SN_UpsertNoteInDataJson returned empty", nj)
+                    if (IsObject(info.wv))
+                        try info.wv.PostWebMessageAsJson('{"type":"syncError","message":"Sync error: failed to update note"}')
                 }
+            } else {
+                SN_LogClientError("popout", "savePopoutNote", "Invalid JSON payload", nj)
+                if (IsObject(info.wv))
+                    try info.wv.PostWebMessageAsJson('{"type":"syncError","message":"Sync error: invalid note payload"}')
             }
+        case "logClientError":
+            src := SN_ExtractRawJsonStr(jsonStr, "source")
+            ctx := SN_ExtractRawJsonStr(jsonStr, "context")
+            msg := SN_ExtractRawJsonStr(jsonStr, "message")
+            stk := SN_ExtractRawJsonStr(jsonStr, "stack")
+            SN_LogClientError(src != "" ? src : "popout", ctx, msg, stk)
     }
 }
 
@@ -5921,6 +6004,26 @@ html, body {
   padding: 4px 8px;
 }
 .sn-ctx-k { font-size: 10px; }
+.backup-toast {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: none;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.20);
+  z-index: 65;
+}
+.backup-toast.show { display: flex; }
+.backup-toast.error { border-left-color: var(--danger); color: var(--danger); }
 )' . SN_GetSharedLightboxCss() . '
 (
 </style>
@@ -5949,6 +6052,7 @@ html, body {
     <div class="pop-thumbs note-thumbs" id="popThumbs"></div>
     <div class="pop-view" id="popView"></div>
   </div>
+  <div class="backup-toast" id="popToast"></div>
   <input type="file" id="popImgInput" accept="image/*" multiple hidden />
   <div class="sn-ctx-menu" id="popCtxMenu">
     <div class="sn-ctx-fmt" id="popCtxFmt">
@@ -5994,6 +6098,35 @@ const popCtxPasteLbl = document.getElementById("popCtxPasteLbl");
 const popCtxSelAllLbl = document.getElementById("popCtxSelAllLbl");
 const popImgInput = document.getElementById("popImgInput");
 
+const popToast = document.getElementById("popToast");
+let popToastTimer = 0;
+function showPopErrorToast(msg) {
+  if (!popToast) return;
+  popToast.textContent = msg || "Pop-out error";
+  popToast.className = "backup-toast error show";
+  clearTimeout(popToastTimer);
+  popToastTimer = setTimeout(() => {
+    popToast.classList.remove("show", "error");
+  }, 5000);
+}
+if (popToast) {
+  popToast.addEventListener("click", () => {
+    clearTimeout(popToastTimer);
+    popToast.classList.remove("show", "error");
+  });
+}
+window._snReportError = (context, err) => {
+  const msg = (err && err.message) ? err.message : String(err || "Unknown error");
+  const stack = (err && err.stack) ? String(err.stack) : "";
+  showPopErrorToast("Lỗi Pop-out (" + context + "): " + msg);
+  try { post({ action: "logClientError", source: "popout", context: String(context || ""), message: msg, stack }); } catch {}
+};
+window.addEventListener("error", (e) => {
+  window._snReportError("window.error", e.error || e.message || "Script error");
+});
+window.addEventListener("unhandledrejection", (e) => {
+  window._snReportError("unhandledrejection", e.reason || "Promise rejected");
+});
 let curNoteId = "";
 let curNote = null;
 let isDraftNote = false;
@@ -6433,6 +6566,10 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     tmpImg.src = msg.dataUrl;
     return;
   }
+  if (msg.type === "syncError") {
+    showPopErrorToast(msg.message || "Lỗi đồng bộ ghi chú");
+    return;
+  }
   if (msg.type === "saveImageDone") {
     if (msg.fileName) delete pendingImgUrls[msg.fileName];
     return;
@@ -6442,15 +6579,17 @@ window.chrome?.webview?.addEventListener("message", (e) => {
       post({ action: "copyItem", text: pendingCtxSel });
     } else if (msg.cmd === "copyImg" && pendingCtxImg) {
       copyImageElementToClipboard(pendingCtxImg);
-    } else if (msg.cmd === "deleteImg" && pendingCtxImg && curNote && Array.isArray(curNote.images)) {
-      const idx = Number(pendingCtxImg.dataset.imgIdx);
-      if (Number.isInteger(idx) && idx >= 0 && idx < curNote.images.length) {
+    } else if (msg.cmd === "deleteImg") {
+      const idx = pendingCtxImg ? Number(pendingCtxImg.dataset.imgIdx) : -1;
+      if (pendingCtxImg && curNote && Array.isArray(curNote.images) && Number.isInteger(idx) && idx >= 0 && idx < curNote.images.length) {
         const removedFn = curNote.images.splice(idx, 1)[0];
         if (removedFn) delete pendingImgUrls[removedFn];
         if (curNote.images.length === 0) delete curNote.images;
         curNote.updatedAt = Date.now();
         renderPopThumbs();
         savePopoutNow();
+      } else {
+        showPopErrorToast("Không thể xóa ảnh (thiếu chỉ mục ảnh)");
       }
     } else if (msg.cmd === "cardEdit") {
       enterPopoutEdit(pendingCtxPoint);

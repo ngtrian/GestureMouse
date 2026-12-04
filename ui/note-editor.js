@@ -3,6 +3,16 @@ const SAFE_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR"
 const CANONICAL_TAG_MAP = { B: "strong", I: "em" };
 const INLINE_FORMAT_TAGS = new Set(["STRONG", "EM", "U"]);
 
+function reportEditorError(context, err) {
+  try {
+    if (typeof window !== "undefined" && typeof window._snReportError === "function") {
+      window._snReportError(context, err);
+    } else if (typeof console !== "undefined" && console.error) {
+      console.error("[NoteEditor:" + context + "]", err);
+    }
+  } catch {}
+}
+
 function sanitizeNode(node) {
   if (node.nodeType === Node.TEXT_NODE) {
     return document.createTextNode(node.nodeValue || "");
@@ -605,19 +615,23 @@ function _indentListItem(editorEl, outdent) {
 
 function applyEditorFormat(cmd, editorEl, barEl) {
   if (!editorEl || !cmd) return;
-  editorEl.focus({ preventScroll: true });
-  if (cmd === "insertCheckbox") {
-    insertPlainTextAtCaret(editorEl, "[ ] ");
-  } else if (cmd === "insertUnorderedList") {
-    editorEl._history?.record(true);
-    _toggleListRangeFormat(editorEl);
-    editorEl.dispatchEvent(new Event("input", { bubbles: true }));
-  } else if (FORMAT_TAG_BY_CMD[cmd]) {
-    editorEl._history?.record(true);
-    _toggleInlineRangeFormat(editorEl, FORMAT_TAG_BY_CMD[cmd]);
-    editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+  try {
+    editorEl.focus({ preventScroll: true });
+    if (cmd === "insertCheckbox") {
+      insertPlainTextAtCaret(editorEl, "[ ] ");
+    } else if (cmd === "insertUnorderedList") {
+      editorEl._history?.record(true);
+      _toggleListRangeFormat(editorEl);
+      editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+    } else if (FORMAT_TAG_BY_CMD[cmd]) {
+      editorEl._history?.record(true);
+      _toggleInlineRangeFormat(editorEl, FORMAT_TAG_BY_CMD[cmd]);
+      editorEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    updateFmtBarState(barEl, editorEl);
+  } catch (err) {
+    reportEditorError("applyEditorFormat:" + cmd, err);
   }
-  updateFmtBarState(barEl, editorEl);
 }
 
 function wireFmtBar(barEl, editorEl) {
@@ -892,12 +906,16 @@ function createNoteEditorSession(opts) {
     clearTimeout(syncTimer);
     syncTimer = 0;
     if (!editor.parentNode || editor._isComposing) return;
-    normalizeEditorDom(editor, true);
-    const cleanHtml = sanitizeRichHtml(editor.innerHTML);
-    note.text = htmlToPlainText(cleanHtml);
-    if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
-    else delete note.html;
-    if (snapOf(note) !== beforeSnap) note.updatedAt = Date.now();
+    try {
+      normalizeEditorDom(editor, true);
+      const cleanHtml = sanitizeRichHtml(editor.innerHTML);
+      note.text = htmlToPlainText(cleanHtml);
+      if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
+      else delete note.html;
+      if (snapOf(note) !== beforeSnap) note.updatedAt = Date.now();
+    } catch (err) {
+      reportEditorError("flushModel", err);
+    }
   };
 
   const syncCaret = attachRichEditorBehavior(editor, {
