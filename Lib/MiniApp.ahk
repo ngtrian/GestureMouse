@@ -1403,11 +1403,10 @@ MiniApp_OnHeaderPaint(wParam, lParam, msg, hwnd) {
 MiniApp_DrawHeaderContent(win, pG, w, h) {
     dpi := A_ScreenDPI / 96.0
     isDark := MiniApp_IsDarkTheme()
-    bgCol := isDark ? 0xFF1E222D : 0xFFE3E9F4
-    DllCall("gdiplus\GdipGraphicsClear", "Ptr", pG, "UInt", bgCol)
 
     ; Trạng thái thu gọn (thanh mỏng 6px với grabber ở giữa)
     if (h <= Round(14 * dpi)) {
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", pG, "UInt", isDark ? 0xEB1E222D : 0xEBE3E9F4)
         win.headerBtns := Map()
         gw := Round(44 * dpi), gh := Max(2, Round(3 * dpi))
         gx := (w - gw) / 2.0, gy := (h - gh) / 2.0
@@ -1415,21 +1414,35 @@ MiniApp_DrawHeaderContent(win, pG, w, h) {
         DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
         MiniApp_HeaderAddRoundRect(pPath, gx, gy, gw, gh, gh / 2.0)
         pBrush := 0
-        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0xFF4B5563 : 0xFF94A3B8, "Ptr*", &pBrush)
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0x7A94A3B8 : 0x7A64748B, "Ptr*", &pBrush)
         DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBrush, "Ptr", pPath)
         DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrush)
         DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
         return
     }
 
-    ; Đường viền dưới nhẹ
+    ; Nền gradient giống CSS: linear-gradient(180deg, #eaeff8 0%, #dfe6f2 100%)
+    pt1 := Buffer(8, 0), pt2 := Buffer(8, 0)
+    NumPut("Float", 0, "Float", 0, pt1)
+    NumPut("Float", 0, "Float", h, pt2)
+    pBgGrad := 0
+    colTop := isDark ? 0xFF232834 : 0xFFEAEFF8
+    colBot := isDark ? 0xFF1A1E28 : 0xFFDFE6F2
+    if (DllCall("gdiplus\GdipCreateLineBrush", "Ptr", pt1.Ptr, "Ptr", pt2.Ptr, "UInt", colTop, "UInt", colBot, "Int", 0, "Ptr*", &pBgGrad) = 0 && pBgGrad) {
+        DllCall("gdiplus\GdipFillRectangle", "Ptr", pG, "Ptr", pBgGrad, "Float", 0, "Float", 0, "Float", w, "Float", h)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBgGrad)
+    } else {
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", pG, "UInt", colTop)
+    }
+
+    ; Đường viền dưới nhẹ giống CSS: 1px solid rgba(15, 23, 42, 0.08)
     pPenSep := 0
-    DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x22FFFFFF : 0x1A0F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPenSep)
+    DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x1AFFFFFF : 0x140F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPenSep)
     DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPenSep, "Float", 0, "Float", h - 0.5, "Float", w, "Float", h - 0.5)
     DllCall("gdiplus\GdipDeletePen", "Ptr", pPenSep)
 
     btnSz := Round(26 * dpi)
-    gap := Round(3 * dpi)
+    gap := Round(2 * dpi)
     padX := Round(8 * dpi)
     by := (h - btnSz) / 2.0
 
@@ -1445,104 +1458,118 @@ MiniApp_DrawHeaderContent(win, pG, w, h) {
     btns["menu"] := { x: xR, y: by, w: btnSz, h: btnSz }
     win.headerBtns := btns
 
-    iconCol := isDark ? 0xFFE2E8F0 : 0xFF334155
-    hoverBg := isDark ? 0x1FFFFFFF : 0x140F172A
-    pressBg := isDark ? 0x33FFFFFF : 0x220F172A
+    iconCol := isDark ? 0xFF94A3B8 : 0xFF475569
+    iconHovCol := isDark ? 0xFFF1F5F9 : 0xFF0F172A
+    hoverBg := isDark ? 0x1AFFFFFF : 0x120F172A
+    pressBg := isDark ? 0x2BFFFFFF : 0x1E0F172A
 
     for name, rc in btns {
         isHov := (win.headerHoverBtn = name)
         isPrs := (win.headerPressedBtn = name)
         if (isHov || isPrs) {
-            fill := (name = "close") ? (isPrs ? 0xFFFCA5A5 : 0xFFFEE2E2) : (isPrs ? pressBg : hoverBg)
-            if (name = "close" && isDark)
-                fill := isPrs ? 0x66EF4444 : 0x44EF4444
+            if (name = "close")
+                fill := isDark ? (isPrs ? 0x44EF4444 : 0x2EEF4444) : (isPrs ? 0x38EF4444 : 0x26EF4444)
+            else
+                fill := isPrs ? pressBg : hoverBg
             pPath := 0, pBr := 0
             DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
-            MiniApp_HeaderAddRoundRect(pPath, rc.x, rc.y, rc.w, rc.h, Round(6 * dpi))
+            MiniApp_HeaderAddRoundRect(pPath, rc.x, rc.y, rc.w, rc.h, Round(7 * dpi))
             DllCall("gdiplus\GdipCreateSolidFill", "UInt", fill, "Ptr*", &pBr)
             DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBr, "Ptr", pPath)
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
             DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
         }
-        col := (name = "close" && (isHov || isPrs)) ? (isDark ? 0xFFFCA5A5 : 0xFFDC2626) : iconCol
+        col := (name = "close" && (isHov || isPrs)) ? (isDark ? 0xFFF87171 : 0xFFDC2626) : ((isHov || isPrs) ? iconHovCol : iconCol)
         MiniApp_DrawHeaderButtonIcon(pG, name, rc.x, rc.y, rc.w, rc.h, col, dpi)
     }
 
-    ; Vẽ Title Pill ở giữa
-    pillL := xL + Round(4 * dpi)
-    pillR := xR - Round(6 * dpi)
-    pillW := pillR - pillL
-    if (pillW >= Round(48 * dpi)) {
+    ; Vẽ Title Pill ở giữa (gap 6px, max-width 320px giống CSS)
+    availL := xL + Round(4 * dpi)
+    availR := xR - Round(6 * dpi)
+    availW := availR - availL
+    if (availW >= Round(60 * dpi)) {
+        pillW := Min(availW, Round(320 * dpi))
+        pillL := availL + (availW - pillW) / 2.0
         pillH := Round(26 * dpi)
         pillY := (h - pillH) / 2.0
         pPath := 0, pBr := 0, pPen := 0
         DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
         MiniApp_HeaderAddRoundRect(pPath, pillL, pillY, pillW, pillH, pillH / 2.0)
-        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0xFF282E3D : 0xFFFFFFFF, "Ptr*", &pBr)
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0xEB2A303E : 0xEBFFFFFF, "Ptr*", &pBr)
         DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBr, "Ptr", pPath)
-        DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x22FFFFFF : 0x180F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPen)
+        DllCall("gdiplus\GdipCreatePen1", "UInt", isDark ? 0x1AFFFFFF : 0x120F172A, "Float", 1.0, "Int", 2, "Ptr*", &pPen)
         DllCall("gdiplus\GdipDrawPath", "Ptr", pG, "Ptr", pPen, "Ptr", pPath)
         DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
         DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
         DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
 
-        ; Favicon hoặc chữ cái đầu
+        ; Favicon hoặc chữ cái đầu (15x15px, bo góc 4px giống CSS .pill-icon)
         icoSz := Round(15 * dpi)
         icoX := pillL + Round(8 * dpi)
         icoY := pillY + (pillH - icoSz) / 2.0
         if (win.headerFavBmp) {
+            pClip := 0
+            DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pClip)
+            MiniApp_HeaderAddRoundRect(pClip, icoX, icoY, icoSz, icoSz, Round(4 * dpi))
+            DllCall("gdiplus\GdipSetClipPath", "Ptr", pG, "Ptr", pClip, "Int", 0)
             DllCall("gdiplus\GdipDrawImageRectI", "Ptr", pG, "Ptr", win.headerFavBmp, "Int", Round(icoX), "Int", Round(icoY), "Int", icoSz, "Int", icoSz)
+            DllCall("gdiplus\GdipResetClip", "Ptr", pG)
+            DllCall("gdiplus\GdipDeletePath", "Ptr", pClip)
         } else {
             initChar := StrUpper(SubStr(Trim(win.app.name), 1, 1))
             if (initChar = "")
                 initChar := "?"
-            pBrI := 0
-            DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFF2563EB, "Ptr*", &pBrI)
-            DllCall("gdiplus\GdipFillEllipse", "Ptr", pG, "Ptr", pBrI, "Float", icoX, "Float", icoY, "Float", icoSz, "Float", icoSz)
+            pPathI := 0, pBrI := 0
+            DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPathI)
+            MiniApp_HeaderAddRoundRect(pPathI, icoX, icoY, icoSz, icoSz, Round(4 * dpi))
+            DllCall("gdiplus\GdipCreateSolidFill", "UInt", isDark ? 0x333B82F6 : 0xFFEFF6FF, "Ptr*", &pBrI)
+            DllCall("gdiplus\GdipFillPath", "Ptr", pG, "Ptr", pBrI, "Ptr", pPathI)
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrI)
-            MiniApp_DrawHeaderText(pG, initChar, icoX, icoY, icoSz, icoSz, 0xFFFFFFFF, 9.0 * dpi, 1, 1)
+            DllCall("gdiplus\GdipDeletePath", "Ptr", pPathI)
+            MiniApp_DrawHeaderText(pG, initChar, icoX, icoY, icoSz, icoSz, isDark ? 0xFF60A5FA : 0xFF2563EB, 10.0 * dpi, 1, 1)
         }
 
-        ; Tên app
+        ; Tên app (12px Segoe UI giống CSS .pill-title)
         txtX := icoX + icoSz + Round(6 * dpi)
-        txtW := Max(10, pillL + pillW - Round(8 * dpi) - txtX)
-        MiniApp_DrawHeaderText(pG, win.app.name, txtX, pillY, txtW, pillH, isDark ? 0xFFF1F5F9 : 0xFF0F172A, 9.5 * dpi, 0, 0)
+        txtW := Max(10, pillL + pillW - Round(10 * dpi) - txtX)
+        MiniApp_DrawHeaderText(pG, win.app.name, txtX, pillY, txtW, pillH, isDark ? 0xFFE2E8F0 : 0xFF1E293B, 12.0 * dpi, 0, 0)
     }
 }
 
 MiniApp_DrawHeaderButtonIcon(pG, name, x, y, w, h, argb, dpi) {
     cx := x + w / 2.0, cy := y + h / 2.0
     pPen := 0
-    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", 1.7 * dpi, "Int", 2, "Ptr*", &pPen)
+    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", 1.55 * dpi, "Int", 2, "Ptr*", &pPen)
     DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2)
     DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPen, "Int", 2)
     DllCall("gdiplus\GdipSetPenLineJoin", "Ptr", pPen, "Int", 2)
-    s := 4.0 * dpi
+    s := 14.0 * dpi / 24.0
     switch name {
         case "back":
             pts := Buffer(24, 0)
-            NumPut("Float", cx + s * 0.45, "Float", cy - s, "Float", cx - s * 0.55, "Float", cy, "Float", cx + s * 0.45, "Float", cy + s, pts)
+            NumPut("Float", cx + 3.0 * s, "Float", cy - 6.0 * s, "Float", cx - 3.0 * s, "Float", cy, "Float", cx + 3.0 * s, "Float", cy + 6.0 * s, pts)
             DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
         case "forward":
             pts := Buffer(24, 0)
-            NumPut("Float", cx - s * 0.45, "Float", cy - s, "Float", cx + s * 0.55, "Float", cy, "Float", cx - s * 0.45, "Float", cy + s, pts)
+            NumPut("Float", cx - 3.0 * s, "Float", cy - 6.0 * s, "Float", cx + 3.0 * s, "Float", cy, "Float", cx - 3.0 * s, "Float", cy + 6.0 * s, pts)
             DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
         case "reload":
-            r := 4.8 * dpi
-            DllCall("gdiplus\GdipDrawArc", "Ptr", pG, "Ptr", pPen, "Float", cx - r, "Float", cy - r, "Float", r * 2, "Float", r * 2, "Float", -45, "Float", 295)
+            ; Khớp chính xác SVG: <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+            sr := 13.0 * dpi / 24.0
+            r := 9.0 * sr
+            DllCall("gdiplus\GdipDrawArc", "Ptr", pG, "Ptr", pPen, "Float", cx - r, "Float", cy - r, "Float", r * 2, "Float", r * 2, "Float", 0.0, "Float", 315.0)
             pts := Buffer(24, 0)
-            ax := cx + r * 0.72, ay := cy - r * 0.72
-            NumPut("Float", ax - 3.2 * dpi, "Float", ay, "Float", ax, "Float", ay, "Float", ax, "Float", ay - 3.2 * dpi, pts)
+            NumPut("Float", cx + 9.0 * sr, "Float", cy - 9.0 * sr, "Float", cx + 9.0 * sr, "Float", cy - 3.0 * sr, "Float", cx + 3.0 * sr, "Float", cy - 3.0 * sr, pts)
             DllCall("gdiplus\GdipDrawLines", "Ptr", pG, "Ptr", pPen, "Ptr", pts.Ptr, "Int", 3)
         case "menu":
             pBr := 0
             DllCall("gdiplus\GdipCreateSolidFill", "UInt", argb, "Ptr*", &pBr)
-            dr := 1.5 * dpi
+            dr := 1.45 * dpi
             for dx in [-4.5 * dpi, 0.0, 4.5 * dpi]
                 DllCall("gdiplus\GdipFillEllipse", "Ptr", pG, "Ptr", pBr, "Float", cx + dx - dr, "Float", cy - dr, "Float", dr * 2, "Float", dr * 2)
             DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBr)
         case "close":
-            cs := 3.8 * dpi
+            cs := 3.6 * dpi
             DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx - cs, "Float", cy - cs, "Float", cx + cs, "Float", cy + cs)
             DllCall("gdiplus\GdipDrawLine", "Ptr", pG, "Ptr", pPen, "Float", cx + cs, "Float", cy - cs, "Float", cx - cs, "Float", cy + cs)
     }
@@ -1859,7 +1886,7 @@ MiniApp_ShowHeaderMenu(win) {
 
     dpi := A_ScreenDPI / 96.0
     w := 232
-    h := 246
+    h := 304
     physW := Round(w * dpi)
     physH := Round(h * dpi)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
@@ -1949,9 +1976,13 @@ MiniApp_OnMenuMessage(jsonStr) {
                 try {
                     dpi := A_ScreenDPI / 96.0
                     logicalH := Max(180, Integer(h) + 2)
-                    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", Round(232 * dpi), "Int", Round(logicalH * dpi), "UInt", 0x0016)
-                    if (MiniApp_MenuWV)
+                    physW := Round(232 * dpi)
+                    physH := Round(logicalH * dpi)
+                    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", physW, "Int", physH, "UInt", 0x0016)
+                    if (MiniApp_MenuWV) {
                         MiniApp_MenuWV.Resize()
+                        SetTimer(() => (MiniApp_MenuWV ? MiniApp_MenuWV.Resize() : 0), -25)
+                    }
                 }
             }
         case "presetSize":
