@@ -23,6 +23,7 @@
     btnCancelForm: document.getElementById("btnCancelForm"),
     btnSaveForm: document.getElementById("btnSaveForm"),
     appGrid: document.getElementById("appGrid"),
+    recentList: document.getElementById("recentList"),
     tileMenu: document.getElementById("tileMenu"),
     tmOpen: document.getElementById("tmOpen"),
     tmTray: document.getElementById("tmTray"),
@@ -47,6 +48,26 @@
     const s = str.trim();
     if (!s || /\s/.test(s)) return false;
     return /^https?:\/\//i.test(s) || /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(s);
+  }
+
+  function formatLastOpened(ahkts) {
+    if (!ahkts || ahkts.length < 14) return "";
+    const y = Number(ahkts.slice(0, 4));
+    const m = Number(ahkts.slice(4, 6)) - 1;
+    const d = Number(ahkts.slice(6, 8));
+    const hh = Number(ahkts.slice(8, 10));
+    const mm = Number(ahkts.slice(10, 12));
+    const ss = Number(ahkts.slice(12, 14));
+    const dt = new Date(y, m, d, hh, mm, ss);
+    const diffSec = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 1000));
+    const isEn = state.lang === "en";
+    if (diffSec < 90) return isEn ? "Just now" : "Vừa mở";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return isEn ? diffMin + "m ago" : diffMin + " phút trước";
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return isEn ? diffHr + "h ago" : diffHr + " giờ trước";
+    const diffDay = Math.floor(diffHr / 24);
+    return isEn ? diffDay + " days ago" : diffDay + " ngày trước";
   }
 
   function openForm(app) {
@@ -113,6 +134,8 @@
   function renderGrid() {
     hideTileMenu();
     el.appGrid.innerHTML = "";
+    el.recentList.innerHTML = "";
+
     const query = el.inpOmni.value.trim().toLowerCase();
     const filtered = (state.apps || []).filter((app) => {
       if (!query) return true;
@@ -198,6 +221,46 @@
       tile.appendChild(iconBox);
       tile.appendChild(nameEl);
       el.appGrid.appendChild(tile);
+    });
+
+    // Danh sách mở gần đây bên dưới (giống mẫu)
+    const recents = (state.apps || [])
+      .filter((a) => a.lastOpened)
+      .sort((a, b) => (b.lastOpened || "").localeCompare(a.lastOpened || ""))
+      .slice(0, 5);
+
+    recents.forEach((app) => {
+      const card = document.createElement("div");
+      card.className = "recent-card";
+      card.addEventListener("click", () => post({ action: "open", id: app.id }));
+
+      const rIcon = document.createElement("div");
+      rIcon.className = "recent-icon";
+      const initial = (app.name || app.host || "?").charAt(0).toUpperCase();
+      if (app.favicon) {
+        const img = document.createElement("img");
+        img.src = app.favicon;
+        img.alt = "";
+        img.onerror = () => { rIcon.textContent = initial; };
+        rIcon.appendChild(img);
+      } else {
+        rIcon.textContent = initial;
+      }
+
+      const rInfo = document.createElement("div");
+      rInfo.className = "recent-info";
+      const rName = document.createElement("div");
+      rName.className = "recent-name";
+      rName.textContent = app.name;
+      const rTime = document.createElement("div");
+      rTime.className = "recent-time";
+      rTime.textContent = formatLastOpened(app.lastOpened);
+
+      rInfo.appendChild(rName);
+      rInfo.appendChild(rTime);
+      card.appendChild(rIcon);
+      card.appendChild(rInfo);
+      el.recentList.appendChild(card);
     });
   }
 

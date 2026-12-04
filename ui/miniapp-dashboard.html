@@ -10,11 +10,11 @@
   <div class="dash-shell">
     <header class="dash-top">
       <div class="omni-bar">
-        <span class="omni-icon">🌐</span>
+        <span class="omni-icon">🏠</span>
         <input id="inpOmni" type="text" placeholder="Nhập URL hoặc tìm Mini App..." autocomplete="off" />
         <button id="btnClearOmni" class="omni-clear hidden" title="Clear">✕</button>
       </div>
-      <button id="btnToggleAdd" class="top-btn primary" title="Thêm Mini App">+</button>
+      <button id="btnToggleAdd" class="top-btn" title="Thêm Mini App">+</button>
       <button id="btnCloseDash" class="top-btn" title="Đóng">✕</button>
     </header>
 
@@ -42,8 +42,9 @@
       </div>
     </section>
 
-    <main id="appGridWrap" class="app-grid-wrap">
+    <main class="dash-body">
       <div id="appGrid" class="app-grid"></div>
+      <div id="recentList" class="recent-list"></div>
     </main>
 
     <div id="tileMenu" class="tile-menu hidden">

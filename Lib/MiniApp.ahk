@@ -168,7 +168,8 @@ MiniApp_LoadData() {
             mobileUA: RegExMatch(objStr, '"mobileUA"\s*:') ? JsonGetBool(objStr, "mobileUA") : true,
             alwaysOnTop: JsonGetBool(objStr, "alwaysOnTop"),
             pinDesktop: JsonGetBool(objStr, "pinDesktop"),
-            pinTray: JsonGetBool(objStr, "pinTray")
+            pinTray: JsonGetBool(objStr, "pinTray"),
+            lastOpened: JsonGetStr(objStr, "lastOpened")
         }
         MiniApp_List.Push(item)
     }
@@ -190,7 +191,8 @@ MiniApp_SaveData() {
             . ',"mobileUA":' . (app.mobileUA ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
             . ',"pinDesktop":' . (app.pinDesktop ? "true" : "false")
-            . ',"pinTray":' . (app.pinTray ? "true" : "false") . "}"
+            . ',"pinTray":' . (app.pinTray ? "true" : "false")
+            . ',"lastOpened":"' . EscapeJsonStr(app.HasOwnProp("lastOpened") ? app.lastOpened : "") . '"}'
     }
     out .= "]"
     path := MiniApp_GetJsonPath()
@@ -261,7 +263,8 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
         mobileUA: mobileUA,
         alwaysOnTop: false,
         pinDesktop: false,
-        pinTray: false
+        pinTray: false,
+        lastOpened: ""
     }
     MiniApp_List.Push(app)
     MiniApp_SaveData()
@@ -428,22 +431,27 @@ MiniApp_OpenWindow(id) {
     app := MiniApp_FindById(id)
     if (!IsObject(app))
         return
+    app.lastOpened := A_Now
+    MiniApp_SaveData()
     if (MiniApp_Windows.Has(id)) {
         MiniApp_ShowWindow(id)
         return
     }
 
-    ; Tính vị trí mặc định nếu chưa lưu
+    ; Tính vị trí mặc định nếu chưa lưu (tính theo DPI thực tế)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    dpi := A_ScreenDPI / 96.0
     w := Max(280, Integer(app.width))
     h := Max(360, Integer(app.height))
+    physW := Round(w * dpi)
+    physH := Round(h * dpi)
     if (app.x >= waL - 100 && app.x <= waR - 80 && app.y >= waT - 40 && app.y <= waB - 80) {
         x := Integer(app.x)
         y := Integer(app.y)
     } else {
-        offset := (MiniApp_Windows.Count * 28)
-        x := Max(waL + 16, waR - w - 36 - offset)
-        y := Max(waT + 16, waT + Round((waB - waT - h) / 2) + offset)
+        offset := Round((MiniApp_Windows.Count * 28) * dpi)
+        x := Max(waL + 16, waR - physW - Round(36 * dpi) - offset)
+        y := Max(waT + 16, waT + Round((waB - waT - physH) / 2) + offset)
     }
 
     g := Gui("+Resize -Caption +MinSize280x360", app.name)
@@ -695,7 +703,7 @@ MiniApp_CreateHeaderBar(win) {
         iconCtrl := hg.AddText("x110 y9 w16 h18 Center BackgroundTrans c60A5FA", "●")
     }
     titleCtrl := hg.AddText("x130 y9 w120 h18 +0x8000 BackgroundTrans cF8FAFC", win.app.name) ; SS_ENDELLIPSIS = 0x8000
-    titleCtrl.SetFont("s9.5 Semibold", "Segoe UI")
+    titleCtrl.SetFont("s9.5 w600", "Segoe UI")
 
     moreBtn := hg.AddText("x260 y5 w28 h26 Center +0x200 BackgroundTrans cE2E8F0", "⋯")
     moreBtn.SetFont("s12 Bold", "Segoe UI")
@@ -1100,14 +1108,17 @@ ShowMiniAppDashboard() {
     InitMiniApp()
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    w := 376
-    h := 480
-    x := waR - w - 28
-    y := waB - h - 20
+    dpi := A_ScreenDPI / 96.0
+    w := 360
+    h := 500
+    physW := Round(w * dpi)
+    physH := Round(h * dpi)
+    x := waR - physW - Round(24 * dpi)
+    y := waB - physH - Round(16 * dpi)
 
     if (!MiniApp_DashGui) {
         g := Gui("-Caption +ToolWindow +AlwaysOnTop", "GestureMouse Mini Apps")
-        g.BackColor := "111827"
+        g.BackColor := "F3F6FB"
         g.MarginX := 0
         g.MarginY := 0
         g.Show("x" . x . " y" . y . " w" . w . " h" . h)
@@ -1115,7 +1126,7 @@ ShowMiniAppDashboard() {
         MiniApp_DashGui := g
         MiniApp_DashVisible := true
 
-        wv := WebView2Host(g, "", MiniApp_OnDashReady, 0xFF111827, false)
+        wv := WebView2Host(g, "", MiniApp_OnDashReady, 0xFFF3F6FB, false)
         wv.OnMessage := MiniApp_OnDashMessage
         MiniApp_DashWV := wv
         return
@@ -1170,6 +1181,7 @@ MiniApp_BuildDashboardStateJson() {
             . ',"pinTray":' . (app.pinTray ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
             . ',"pinDesktop":' . (app.pinDesktop ? "true" : "false")
+            . ',"lastOpened":"' . EscapeJsonStr(app.HasOwnProp("lastOpened") ? app.lastOpened : "") . '"'
             . ',"isOpen":' . (isVisible ? "true" : "false") . "}"
     }
     arr .= "]"
