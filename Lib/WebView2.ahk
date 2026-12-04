@@ -278,6 +278,13 @@ class WebView2Host {
             if (host = dom || SubStr(host, -StrLen(dom) - 1) = "." . dom)
                 return true
         }
+        ; Chặn telemetry / logging / ad endpoints của YouTube & Google (giữ lại /api/stats/watchtime để lưu lịch sử)
+        if (host = "play.google.com" && InStr(url, "/log"))
+            return true
+        if (InStr(host, "youtube.com") || InStr(host, "googlevideo.com")) {
+            if (InStr(url, "/youtubei/v1/log_event") || InStr(url, "/api/stats/qoe") || InStr(url, "/api/stats/atr") || InStr(url, "/pagead/") || InStr(url, "/ptracking") || InStr(url, "/get_midroll_info"))
+                return true
+        }
         return false
     }
 
