@@ -807,8 +807,8 @@ MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
         return
-    ; YouTube dùng bản Desktop + CSS responsive để tối ưu thao tác chuột; các trang khác dùng Mobile UA + CDP Client Hints đồng bộ
-    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be)\b"))
+    ; YouTube và TikTok dùng Desktop UA (YouTube tối ưu thao tác chuột; TikTok tránh lệch fingerprint & lỗi đăng nhập mobile web)
+    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be|tiktok\.com)\b"))
     if (useMobile) {
         wv.SetUserAgent(MiniApp_MobileUA)
         cdpUa := '{"userAgent":"' . EscapeJsonStr(MiniApp_MobileUA) . '","acceptLanguage":"vi-VN,vi,en-US,en","platform":"Linux armv8l","userAgentMetadata":{"brands":[{"brand":"Chromium","version":"124"},{"brand":"Google Chrome","version":"124"},{"brand":"Not-A.Brand","version":"99"}],"fullVersionList":[{"brand":"Chromium","version":"124.0.6367.82"},{"brand":"Google Chrome","version":"124.0.6367.82"},{"brand":"Not-A.Brand","version":"99.0.0.0"}],"platform":"Android","platformVersion":"13.0.0","architecture":"","model":"Pixel 7","mobile":true,"bitness":"","wow64":false}}'

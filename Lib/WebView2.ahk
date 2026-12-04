@@ -268,9 +268,38 @@ class WebView2Host {
 
     _OnNewWindowRequested(argsPtr) {
         if (this.BlockPopups && argsPtr) {
+            if (this._IsAuthPopupArgs(argsPtr))
+                return 0
             try ComCall(6, argsPtr, "Int", 1) ; ICoreWebView2NewWindowRequestedEventArgs::put_Handled(true)
         }
         return 0
+    }
+
+    _IsAuthPopupArgs(argsPtr) {
+        static authDomains := [
+            "tiktok.com", "accounts.google.com", "facebook.com",
+            "appleid.apple.com", "twitter.com", "x.com",
+            "access.line.me", "kauth.kakao.com", "login.microsoftonline.com", "github.com"
+        ]
+        try {
+            uriPtr := 0
+            if (ComCall(3, argsPtr, "Ptr*", &uriPtr) < 0 || !uriPtr) ; get_Uri
+                return false
+            url := StrGet(uriPtr, "UTF-16")
+            DllCall("Ole32\CoTaskMemFree", "Ptr", uriPtr)
+            if (!RegExMatch(url, "i)^https?://([^/:?#]+)", &m))
+                return false
+            return this._HostMatchesDomains(StrLower(m[1]), authDomains)
+        }
+        return false
+    }
+
+    _HostMatchesDomains(host, domains) {
+        for dom in domains {
+            if (host = dom || SubStr(host, -StrLen(dom) - 1) = "." . dom)
+                return true
+        }
+        return false
     }
 
     _OnWebResourceRequested(argsPtr) {
@@ -316,10 +345,8 @@ class WebView2Host {
             "sentry.io", "clarity.ms", "mc.yandex.ru", "adform.net", "adsrvr.org",
             "mgid.com", "propellerads.com", "popads.net", "exoclick.com"
         ]
-        for dom in adDomains {
-            if (host = dom || SubStr(host, -StrLen(dom) - 1) = "." . dom)
-                return true
-        }
+        if (this._HostMatchesDomains(host, adDomains))
+            return true
         ; Chặn telemetry / logging / ad endpoints của YouTube & Google (giữ lại /api/stats/watchtime để lưu lịch sử)
         if (host = "play.google.com" && InStr(url, "/log"))
             return true
