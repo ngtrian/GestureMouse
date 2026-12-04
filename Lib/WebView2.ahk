@@ -291,7 +291,7 @@ class WebView2Host {
                 respPtr := 0
                 ; CreateWebResourceResponse(0, 403, "Blocked", "Content-Type: text/plain", &respPtr)
                 if (ComCall(4, this.Env, "Ptr", 0, "Int", 403, "WStr", "Blocked", "WStr", "Content-Type: text/plain", "Ptr*", &respPtr) >= 0 && respPtr) {
-                    try ComCall(6, argsPtr, "Ptr", respPtr) ; put_Response
+                    try ComCall(5, argsPtr, "Ptr", respPtr) ; ICoreWebView2WebResourceRequestedEventArgs::put_Response
                     ObjRelease(respPtr)
                 }
             }
