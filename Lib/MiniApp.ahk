@@ -22,7 +22,34 @@ global MiniApp_WM_TRAY := 0x8101
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
-    if (MiniApp_Initialized)
+    global MiniApp_List, MiniApp_Windows, MiniApp_HwndToId, MiniApp_TrayMap, MiniApp_IdToTray
+    global MiniApp_NextTrayId, MiniApp_TrayMsgGui, MiniApp_DashGui, MiniApp_DashWV
+    global MiniApp_DashReady, MiniApp_DashVisible, MiniApp_DashSuppressBlur
+    if (!IsSet(MiniApp_List))
+        MiniApp_List := []
+    if (!IsSet(MiniApp_Windows))
+        MiniApp_Windows := Map()
+    if (!IsSet(MiniApp_HwndToId))
+        MiniApp_HwndToId := Map()
+    if (!IsSet(MiniApp_TrayMap))
+        MiniApp_TrayMap := Map()
+    if (!IsSet(MiniApp_IdToTray))
+        MiniApp_IdToTray := Map()
+    if (!IsSet(MiniApp_NextTrayId))
+        MiniApp_NextTrayId := 5100
+    if (!IsSet(MiniApp_TrayMsgGui))
+        MiniApp_TrayMsgGui := 0
+    if (!IsSet(MiniApp_DashGui))
+        MiniApp_DashGui := 0
+    if (!IsSet(MiniApp_DashWV))
+        MiniApp_DashWV := 0
+    if (!IsSet(MiniApp_DashReady))
+        MiniApp_DashReady := false
+    if (!IsSet(MiniApp_DashVisible))
+        MiniApp_DashVisible := false
+    if (!IsSet(MiniApp_DashSuppressBlur))
+        MiniApp_DashSuppressBlur := false
+    if (IsSet(MiniApp_Initialized) && MiniApp_Initialized)
         return
     MiniApp_Initialized := true
     MiniApp_LoadData()
@@ -348,9 +375,9 @@ MiniApp_OnWindowPosChanging(wParam, lParam, msg, hwnd) {
 
 MiniApp_OnActivate(wParam, lParam, msg, hwnd) {
     global MiniApp_DashGui, MiniApp_DashVisible, MiniApp_DashSuppressBlur
-    if (MiniApp_DashGui && hwnd = MiniApp_DashGui.Hwnd) {
+    if (IsSet(MiniApp_DashGui) && MiniApp_DashGui && hwnd = MiniApp_DashGui.Hwnd) {
         state := wParam & 0xFFFF
-        if (state = 0 && MiniApp_DashVisible && !MiniApp_DashSuppressBlur) {
+        if (state = 0 && IsSet(MiniApp_DashVisible) && MiniApp_DashVisible && (!IsSet(MiniApp_DashSuppressBlur) || !MiniApp_DashSuppressBlur)) {
             SetTimer(() => MiniApp_CheckDashBlurHide(), -60)
         }
     }
@@ -358,7 +385,7 @@ MiniApp_OnActivate(wParam, lParam, msg, hwnd) {
 
 MiniApp_CheckDashBlurHide() {
     global MiniApp_DashGui, MiniApp_DashVisible, MiniApp_DashSuppressBlur
-    if (!MiniApp_DashVisible || MiniApp_DashSuppressBlur || !MiniApp_DashGui)
+    if (!IsSet(MiniApp_DashVisible) || !MiniApp_DashVisible || (IsSet(MiniApp_DashSuppressBlur) && MiniApp_DashSuppressBlur) || !IsSet(MiniApp_DashGui) || !MiniApp_DashGui)
         return
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (fg = MiniApp_DashGui.Hwnd)
@@ -618,6 +645,8 @@ MiniApp_ToggleFullscreen(win) {
 
 MiniApp_IsActiveWindow() {
     global MiniApp_HwndToId, MiniApp_Windows
+    if (!IsSet(MiniApp_HwndToId) || !IsSet(MiniApp_Windows))
+        return false
     fg := DllCall("GetForegroundWindow", "Ptr")
     if (MiniApp_HwndToId.Has(fg))
         return true
