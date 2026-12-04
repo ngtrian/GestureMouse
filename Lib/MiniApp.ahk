@@ -14,6 +14,7 @@ global MiniApp_DashGui := 0
 global MiniApp_DashWV := 0
 global MiniApp_DashReady := false
 global MiniApp_DashVisible := false
+global MiniApp_DashLastHideTick := 0
 global MiniApp_DashSuppressBlur := false
 global MiniApp_Initialized := false
 global MiniApp_HooksInstalled := false
@@ -199,15 +200,21 @@ MiniApp_LoadData() {
         name := JsonGetStr(objStr, "name")
         if (name = "")
             name := MiniApp_ExtractHost(url)
+        zoomVal := 0.0
+        if (RegExMatch(objStr, '"zoom"\s*:\s*([0-9.]+)', &zm))
+            zoomVal := Float(zm[1])
+        autoUAVal := RegExMatch(objStr, '"autoUA"\s*:') ? JsonGetBool(objStr, "autoUA") : true
         item := {
             id: id,
             name: name,
             autoTitle: JsonGetBool(objStr, "autoTitle"),
             url: url,
-            width: Max(240, JsonGetInt(objStr, "width", 340)),
-            height: Max(520, JsonGetInt(objStr, "height", 736)),
+            width: Max(280, JsonGetInt(objStr, "width", 320)),
+            height: Max(260, JsonGetInt(objStr, "height", 580)),
             x: JsonGetInt(objStr, "x", -1),
             y: JsonGetInt(objStr, "y", -1),
+            zoom: zoomVal,
+            autoUA: autoUAVal,
             mobileUA: RegExMatch(objStr, '"mobileUA"\s*:') ? JsonGetBool(objStr, "mobileUA") : true,
             alwaysOnTop: JsonGetBool(objStr, "alwaysOnTop"),
             pinTray: JsonGetBool(objStr, "pinTray"),
@@ -231,6 +238,8 @@ MiniApp_SaveData() {
             . ',"height":' . Integer(app.height)
             . ',"x":' . Integer(app.x)
             . ',"y":' . Integer(app.y)
+            . ',"zoom":' . Round(app.HasOwnProp("zoom") ? Float(app.zoom) : 0.0, 2)
+            . ',"autoUA":' . ((!app.HasOwnProp("autoUA") || app.autoUA) ? "true" : "false")
             . ',"mobileUA":' . (app.mobileUA ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
             . ',"pinTray":' . (app.pinTray ? "true" : "false")
@@ -302,10 +311,12 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
         name: cleanName,
         autoTitle: isAutoTitle,
         url: normUrl,
-        width: 340,
-        height: 736,
+        width: 320,
+        height: 580,
         x: -1,
         y: -1,
+        zoom: 0.0,
+        autoUA: true,
         mobileUA: mobileUA,
         alwaysOnTop: false,
         pinTray: autoTray,
@@ -367,7 +378,7 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
     onRight := (x <= right && x > right - grip)
     onTop := (y >= top && y < top + grip)
     onBottom := (y <= bottom && y > bottom - grip)
-    ; Chỉ cho phép kéo 4 góc để thu nhỏ/phóng theo tỷ lệ điện thoại (không cho resize dọc/ngang riêng)
+    ; Cho phép kéo resize tự do 4 góc và 4 cạnh
     if (onTop && onLeft)
         return 13 ; HTTOPLEFT
     if (onTop && onRight)
@@ -376,6 +387,14 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return 16 ; HTBOTTOMLEFT
     if (onBottom && onRight)
         return 17 ; HTBOTTOMRIGHT
+    if (onLeft)
+        return 10 ; HTLEFT
+    if (onRight)
+        return 11 ; HTRIGHT
+    if (onTop)
+        return 12 ; HTTOP
+    if (onBottom)
+        return 15 ; HTBOTTOM
 }
 
 MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
@@ -386,30 +405,23 @@ MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
     if (!MiniApp_Windows.Has(id) || MiniApp_Windows[id].isFullscreen)
         return
     dpi := A_ScreenDPI / 96.0
-    minW := Round(240 * dpi)
-    maxW := Round(414 * dpi)
-    minH := Round(minW * 896 / 414)
+    minW := Round(280 * dpi)
+    minH := Round(260 * dpi)
     left := NumGet(lParam, 0, "Int")
     top := NumGet(lParam, 4, "Int")
     right := NumGet(lParam, 8, "Int")
     bottom := NumGet(lParam, 12, "Int")
-    w := Min(maxW, Max(minW, right - left))
-    h := Max(minH, Round(w * 896 / 414))
+    w := Max(minW, right - left)
+    h := Max(minH, bottom - top)
 
-    ; Giữ cố định cạnh đối diện theo góc đang kéo
-    if (wParam = 7) { ; WMSZ_BOTTOMLEFT
+    if (wParam = 1 || wParam = 4 || wParam = 7) ; LEFT / TOPLEFT / BOTTOMLEFT
         NumPut("Int", right - w, lParam, 0)
-        NumPut("Int", top + h, lParam, 12)
-    } else if (wParam = 5) { ; WMSZ_TOPRIGHT
-        NumPut("Int", bottom - h, lParam, 4)
+    else if (wParam = 2 || wParam = 5 || wParam = 8) ; RIGHT / TOPRIGHT / BOTTOMRIGHT
         NumPut("Int", left + w, lParam, 8)
-    } else if (wParam = 4) { ; WMSZ_TOPLEFT
-        NumPut("Int", right - w, lParam, 0)
+    if (wParam = 3 || wParam = 4 || wParam = 5) ; TOP / TOPLEFT / TOPRIGHT
         NumPut("Int", bottom - h, lParam, 4)
-    } else { ; WMSZ_BOTTOMRIGHT
-        NumPut("Int", left + w, lParam, 8)
+    else if (wParam = 6 || wParam = 7 || wParam = 8) ; BOTTOM / BOTTOMLEFT / BOTTOMRIGHT
         NumPut("Int", top + h, lParam, 12)
-    }
     return 1
 }
 
@@ -436,6 +448,48 @@ MiniApp_CheckDashBlurHide() {
 ; ========================================================
 ; CỬA SỔ MINI APP (PHONE VIEWPORT + AUTO-HIDE HEADER)
 ; ========================================================
+MiniApp_GetEffectiveMobileUA(win, w := 0, h := 0) {
+    app := win.app
+    if (!app.HasOwnProp("autoUA") || app.autoUA) {
+        if (w <= 0 || h <= 0) {
+            w := Integer(app.width)
+            h := Integer(app.height)
+        }
+        return (w < h && w <= 480)
+    }
+    return app.mobileUA
+}
+
+MiniApp_ComputeAutoZoom(w, h) {
+    if (w > 0 && w < h && w <= 420)
+        return Round(Max(0.72, Min(1.0, w / 390.0)), 2)
+    return 1.0
+}
+
+MiniApp_ApplyZoom(win) {
+    if (!IsObject(win.wv) || !win.wv.Controller)
+        return
+    if (win.isFullscreen) {
+        win.wv.SetZoomFactor(1.0)
+        return
+    }
+    z := (win.app.HasOwnProp("zoom") && win.app.zoom > 0) ? Float(win.app.zoom) : 0.0
+    if (z <= 0) {
+        w := Integer(win.app.width)
+        h := Integer(win.app.height)
+        try {
+            win.gui.GetPos(, , &pw, &ph)
+            dpi := A_ScreenDPI / 96.0
+            if (pw > 0 && ph > 0) {
+                w := Round(pw / dpi)
+                h := Round(ph / dpi)
+            }
+        }
+        z := MiniApp_ComputeAutoZoom(w, h)
+    }
+    win.wv.SetZoomFactor(z)
+}
+
 MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
@@ -472,10 +526,20 @@ MiniApp_ToggleWindow(id) {
     InitMiniApp()
     if (MiniApp_Windows.Has(id)) {
         win := MiniApp_Windows[id]
-        if (DllCall("IsWindowVisible", "Ptr", win.gui.Hwnd)) {
-            MiniApp_HideWindow(id)
-        } else {
+        hwnd := win.gui.Hwnd
+        if (!DllCall("IsWindowVisible", "Ptr", hwnd) || DllCall("IsIconic", "Ptr", hwnd)) {
+            if (DllCall("IsIconic", "Ptr", hwnd))
+                WinRestore("ahk_id " . hwnd)
             MiniApp_ShowWindow(id)
+            try WinActivate("ahk_id " . hwnd)
+        } else {
+            fg := DllCall("GetForegroundWindow", "Ptr")
+            hdrHwnd := IsObject(win.headerGui) ? win.headerGui.Hwnd : 0
+            if (fg != hwnd && fg != hdrHwnd && !win.app.alwaysOnTop) {
+                try WinActivate("ahk_id " . hwnd)
+            } else {
+                MiniApp_HideWindow(id)
+            }
         }
         return
     }
@@ -498,8 +562,10 @@ MiniApp_OpenWindow(id) {
     ; Tính vị trí mặc định nếu chưa lưu (tính theo DPI thực tế)
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     dpi := A_ScreenDPI / 96.0
-    w := Min(414, Max(240, Integer(app.width)))
-    h := Max(520, Round(w * 896 / 414))
+    maxLogicalW := Max(360, Round((waR - waL) / dpi) - 32)
+    maxLogicalH := Max(360, Round((waB - waT) / dpi) - 32)
+    w := Min(maxLogicalW, Max(280, Integer(app.width)))
+    h := Min(maxLogicalH, Max(260, Integer(app.height)))
     physW := Round(w * dpi)
     physH := Round(h * dpi)
     if (app.x >= waL - 100 && app.x <= waR - 80 && app.y >= waT - 40 && app.y <= waB - 80) {
@@ -511,7 +577,7 @@ MiniApp_OpenWindow(id) {
         y := Max(waT + 16, waT + Round((waB - waT - physH) / 2) + offset)
     }
 
-    g := Gui("+Resize -Caption +MinSize240x520", app.name)
+    g := Gui("+Resize -Caption +MinSize280x260", app.name)
     g.BackColor := "18181B"
     g.MarginX := 0
     g.MarginY := 0
@@ -529,6 +595,8 @@ MiniApp_OpenWindow(id) {
         headerTargetOffset: -Round(38 * (A_ScreenDPI / 96.0)),
         headerAnimFn: "",
         menuOpen: false,
+        menuClosedTick: 0,
+        lastAutoMobile: MiniApp_GetEffectiveMobileUA({ app: app }, w, h),
         leaveTicks: 0,
         autoHideTicks: 0,
         isFullscreen: false,
@@ -569,10 +637,14 @@ MiniApp_OpenWindow(id) {
 }
 
 MiniApp_OnWebViewReady(win, host) {
-    MiniApp_ApplyUserAgent(host, win.app.mobileUA, win.app.url)
-    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc và tự động nhận tiêu đề trang
+    useMobile := MiniApp_GetEffectiveMobileUA(win)
+    win.lastAutoMobile := useMobile
+    MiniApp_ApplyUserAgent(host, useMobile, win.app.url)
+    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc, tự động nhận tiêu đề trang và làm mảnh thanh cuộn
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
+        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
+        . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
         . "var lastY=window.scrollY||0,lastT=0,lastTitle='';"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra)msg.title=extra;window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushTitle(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',t);}}"
@@ -586,6 +658,7 @@ MiniApp_OnWebViewReady(win, host) {
     host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
     host.Resize()
+    MiniApp_ApplyZoom(win)
 }
 
 MiniApp_OnWebViewMessage(win, jsonStr) {
@@ -622,12 +695,16 @@ MiniApp_ShowWindow(id) {
         return
     }
     win := MiniApp_Windows[id]
+    if (DllCall("IsIconic", "Ptr", win.gui.Hwnd))
+        WinRestore("ahk_id " . win.gui.Hwnd)
     win.gui.Show()
     MiniApp_ApplyPinState(win)
+    try WinActivate("ahk_id " . win.gui.Hwnd)
     if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
         MiniApp_ShowHeaderBar(win)
         win.autoHideTicks := 12
     }
+    MiniApp_ApplyZoom(win)
     MiniApp_PushDashboardState()
 }
 
@@ -673,9 +750,23 @@ MiniApp_OnWindowSize(win, minMax, nw, nh) {
     if (IsObject(win.wv))
         win.wv.Resize()
     MiniApp_SyncHeaderPosition(win)
+    MiniApp_ApplyZoom(win)
     if (!win.saveTimerFn)
         win.saveTimerFn := (*) => MiniApp_SaveWindowBounds(win)
     SetTimer(win.saveTimerFn, -350)
+}
+
+MiniApp_CheckAutoUAOnResize(win, w, h) {
+    if (win.isFullscreen || (win.app.HasOwnProp("autoUA") && !win.app.autoUA))
+        return
+    wantMobile := MiniApp_GetEffectiveMobileUA(win, w, h)
+    if (wantMobile != win.lastAutoMobile) {
+        win.lastAutoMobile := wantMobile
+        if (IsObject(win.wv) && win.wv._ready) {
+            MiniApp_ApplyUserAgent(win.wv, wantMobile, win.app.url)
+            win.wv.Reload()
+        }
+    }
 }
 
 MiniApp_SaveWindowBounds(win) {
@@ -683,14 +774,56 @@ MiniApp_SaveWindowBounds(win) {
         return
     try {
         win.gui.GetPos(&x, &y, &w, &h)
-        if (w >= 240 && h >= 520) {
+        if (w >= 280 && h >= 260) {
             win.app.x := x
             win.app.y := y
             win.app.width := w
             win.app.height := h
             MiniApp_SaveData()
+            MiniApp_CheckAutoUAOnResize(win, w, h)
         }
     }
+}
+
+MiniApp_ApplySizePreset(win, w, h) {
+    if (win.isFullscreen)
+        MiniApp_ToggleFullscreen(win)
+    hwnd := win.gui.Hwnd
+    hMon := DllCall("MonitorFromWindow", "Ptr", hwnd, "UInt", 2, "Ptr")
+    mi := Buffer(40, 0)
+    NumPut("UInt", 40, mi, 0)
+    if (DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", mi.Ptr, "Int")) {
+        waL := NumGet(mi, 20, "Int"), waT := NumGet(mi, 24, "Int")
+        waR := NumGet(mi, 28, "Int"), waB := NumGet(mi, 32, "Int")
+    } else {
+        MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    }
+    dpi := A_ScreenDPI / 96.0
+    maxLogicalW := Max(280, Round((waR - waL) / dpi) - 24)
+    maxLogicalH := Max(260, Round((waB - waT) / dpi) - 24)
+    tw := Min(maxLogicalW, Max(280, Integer(w)))
+    th := Min(maxLogicalH, Max(260, Integer(h)))
+    physW := Round(tw * dpi)
+    physH := Round(th * dpi)
+    try {
+        win.gui.GetPos(&cx, &cy)
+        nx := Max(waL + 8, Min(waR - physW - 8, cx))
+        ny := Max(waT + 8, Min(waB - physH - 8, cy))
+        win.gui.Show("x" . nx . " y" . ny . " w" . tw . " h" . th)
+    } catch {
+        win.gui.Show("w" . tw . " h" . th)
+    }
+    win.app.width := tw
+    win.app.height := th
+    MiniApp_SaveData()
+    MiniApp_ApplyZoom(win)
+    MiniApp_CheckAutoUAOnResize(win, tw, th)
+}
+
+MiniApp_SetZoom(win, factor) {
+    win.app.zoom := Float(factor)
+    MiniApp_SaveData()
+    MiniApp_ApplyZoom(win)
 }
 
 MiniApp_ToggleFullscreen(win) {
@@ -730,6 +863,7 @@ MiniApp_ToggleFullscreen(win) {
     if (IsObject(win.wv))
         win.wv.Resize()
     MiniApp_SyncHeaderPosition(win)
+    MiniApp_ApplyZoom(win)
 }
 
 MiniApp_IsActiveWindow() {
@@ -819,6 +953,8 @@ MiniApp_OnHeaderMessage(win, jsonStr) {
         case "togglePin":
             MiniApp_ToggleAlwaysOnTop(win)
         case "menu":
+            if (win.menuOpen || (A_TickCount - win.menuClosedTick) < 250)
+                return
             SetTimer(() => MiniApp_ShowHeaderMenu(win), -10)
         case "drag":
             MiniApp_StartDragWindow(win)
@@ -987,12 +1123,37 @@ MiniApp_PollHeaderHover(win) {
 MiniApp_ShowHeaderMenu(win) {
     app := win.app
     m := Menu()
+    m.Add(L("MA_MenuBack"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.back()") : 0))
+    m.Add(L("MA_MenuForward"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.forward()") : 0))
+    m.Add()
+
+    sizeMenu := Menu()
+    sizeMenu.Add(L("MA_MenuSizeSmall"), (*) => MiniApp_ApplySizePreset(win, 320, 580))
+    sizeMenu.Add(L("MA_MenuSizeMedium"), (*) => MiniApp_ApplySizePreset(win, 390, 700))
+    sizeMenu.Add(L("MA_MenuSizeLandscape"), (*) => MiniApp_ApplySizePreset(win, 660, 420))
+    m.Add(L("MA_MenuSize"), sizeMenu)
+
+    curZoom := (app.HasOwnProp("zoom") && app.zoom > 0) ? Round(Float(app.zoom), 2) : 0.0
+    zoomMenu := Menu()
+    zoomMenu.Add(L("MA_MenuZoomAuto"), (*) => MiniApp_SetZoom(win, 0.0))
+    if (curZoom = 0.0)
+        zoomMenu.Check(L("MA_MenuZoomAuto"))
+    for zVal in [1.0, 0.9, 0.8, 0.75] {
+        lbl := Round(zVal * 100) . "%"
+        zv := zVal
+        zoomMenu.Add(lbl, ((val, *) => MiniApp_SetZoom(win, val)).Bind(zv))
+        if (Abs(curZoom - zv) < 0.01)
+            zoomMenu.Check(lbl)
+    }
+    m.Add(L("MA_MenuZoom"), zoomMenu)
+
     m.Add(L("MA_MenuFullscreen"), (*) => MiniApp_ToggleFullscreen(win))
     if (win.isFullscreen)
         m.Check(L("MA_MenuFullscreen"))
     m.Add()
+    effMobile := MiniApp_GetEffectiveMobileUA(win)
     m.Add(L("MA_MenuMobileUA"), (*) => MiniApp_ToggleMobileUA(win))
-    if (app.mobileUA)
+    if (effMobile)
         m.Check(L("MA_MenuMobileUA"))
     m.Add(L("MA_MenuAlwaysOnTop"), (*) => MiniApp_ToggleAlwaysOnTop(win))
     if (app.alwaysOnTop)
@@ -1015,10 +1176,14 @@ MiniApp_ShowHeaderMenu(win) {
         m.Show(hx + hw - Round(175 * dpi), hy + hh)
     }
     win.menuOpen := false
+    win.menuClosedTick := A_TickCount
 }
 
 MiniApp_ToggleMobileUA(win) {
-    win.app.mobileUA := !win.app.mobileUA
+    eff := MiniApp_GetEffectiveMobileUA(win)
+    win.app.autoUA := false
+    win.app.mobileUA := !eff
+    win.lastAutoMobile := win.app.mobileUA
     MiniApp_SaveData()
     if (IsObject(win.wv) && win.wv._ready) {
         MiniApp_ApplyUserAgent(win.wv, win.app.mobileUA, win.app.url)
@@ -1322,11 +1487,11 @@ MiniApp_OnExit(exitReason, exitCode) {
 ; DASHBOARD POPOUT (GÓC PHẢI DƯỚI MÀN HÌNH)
 ; ========================================================
 ToggleMiniAppDashboard() {
-    global MiniApp_DashVisible
+    global MiniApp_DashVisible, MiniApp_DashLastHideTick
     InitMiniApp()
     if (MiniApp_DashVisible)
         MiniApp_HideDashboard()
-    else
+    else if (!IsSet(MiniApp_DashLastHideTick) || (A_TickCount - MiniApp_DashLastHideTick) > 300)
         ShowMiniAppDashboard()
 }
 
@@ -1365,13 +1530,15 @@ ShowMiniAppDashboard() {
     if (MiniApp_DashWV)
         MiniApp_DashWV.SetVisible(true)
     MiniApp_PushDashboardState()
+    try WinActivate("ahk_id " . MiniApp_DashGui.Hwnd)
     if (MiniApp_DashWV)
         MiniApp_DashWV.Focus()
 }
 
 MiniApp_HideDashboard() {
-    global MiniApp_DashGui, MiniApp_DashWV, MiniApp_DashVisible, MiniApp_DashReady
+    global MiniApp_DashGui, MiniApp_DashWV, MiniApp_DashVisible, MiniApp_DashReady, MiniApp_DashLastHideTick
     MiniApp_DashVisible := false
+    MiniApp_DashLastHideTick := A_TickCount
     if (MiniApp_DashWV && MiniApp_DashReady)
         try MiniApp_DashWV.PostWebMessageAsJson('{"type":"dashHidden"}')
     if (MiniApp_DashWV)

@@ -201,6 +201,32 @@ class WebView2Host {
         }
     }
 
+    SetZoomFactor(factor) {
+        if (!this.Controller)
+            return false
+        try {
+            f := Float(factor)
+            if (f < 0.25)
+                f := 0.25
+            else if (f > 5.0)
+                f := 5.0
+            hr := ComCall(8, this.Controller, "Double", f, "Int") ; ICoreWebView2Controller::put_ZoomFactor
+            return (hr >= 0)
+        }
+        return false
+    }
+
+    GetZoomFactor() {
+        if (!this.Controller)
+            return 1.0
+        try {
+            f := 1.0
+            if (ComCall(7, this.Controller, "Double*", &f) >= 0) ; ICoreWebView2Controller::get_ZoomFactor
+                return f
+        }
+        return 1.0
+    }
+
     GetUserAgent() {
         if (!this.Core)
             return ""
