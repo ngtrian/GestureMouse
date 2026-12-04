@@ -7,6 +7,8 @@ class WebView2Host {
         this.Hwnd := guiObj.Hwnd
         this.OnReady := onReady
         this.OnMessage := ""
+        this.OnFullScreenChanged := ""
+        this.BlockPopups := false
         this.BgColor := bgColor
         this.AllowBrowserFeatures := allowBrowserFeatures
         this.Padding := 0
@@ -15,6 +17,8 @@ class WebView2Host {
         this.Controller := 0
         this.Core := 0
         this.MsgToken := 0
+        this.NewWinToken := 0
+        this.FsToken := 0
         this._defaultUA := ""
         this._handlers := []
         this._ready := false
@@ -127,6 +131,22 @@ class WebView2Host {
         ComCall(34, this.Core, "Ptr", msgHandler, "Int64*", &token)
         this.MsgToken := token
 
+        ; Đăng ký NewWindowRequested (vtable index 44) để chặn popup khi bật BlockPopups
+        newWinHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnNewWindowRequested(argsPtr))
+        nwToken := 0
+        try {
+            ComCall(44, this.Core, "Ptr", newWinHandler, "Int64*", &nwToken)
+            this.NewWinToken := nwToken
+        }
+
+        ; Đăng ký ContainsFullScreenElementChanged (vtable index 52) để đồng bộ fullscreen video (YouTube...)
+        fsHandler := this._MakeComHandler((thisPtr, sender, argsPtr) => this._OnFullScreenElementChanged())
+        fsTok := 0
+        try {
+            ComCall(52, this.Core, "Ptr", fsHandler, "Int64*", &fsTok)
+            this.FsToken := fsTok
+        }
+
         this._ready := true
         this._defaultUA := this.GetUserAgent()
         this.SetBackgroundColor(this.BgColor)
@@ -175,6 +195,24 @@ class WebView2Host {
             jsonStr := StrGet(strPtr, "UTF-16")
             DllCall("Ole32\CoTaskMemFree", "Ptr", strPtr)
             (this.OnMessage)(jsonStr)
+        }
+        return 0
+    }
+
+    _OnNewWindowRequested(argsPtr) {
+        if (this.BlockPopups && argsPtr) {
+            try ComCall(5, argsPtr, "Int", 1) ; put_Handled(true)
+        }
+        return 0
+    }
+
+    _OnFullScreenElementChanged() {
+        if (!this.OnFullScreenChanged || !this.Core)
+            return 0
+        isFs := 0
+        try {
+            if (ComCall(51, this.Core, "Int*", &isFs) >= 0) ; get_ContainsFullScreenElement
+                (this.OnFullScreenChanged)(isFs != 0)
         }
         return 0
     }
@@ -334,6 +372,14 @@ class WebView2Host {
         if (this.Core && this.MsgToken) {
             try ComCall(35, this.Core, "Int64", this.MsgToken)
             this.MsgToken := 0
+        }
+        if (this.Core && this.NewWinToken) {
+            try ComCall(45, this.Core, "Int64", this.NewWinToken)
+            this.NewWinToken := 0
+        }
+        if (this.Core && this.FsToken) {
+            try ComCall(53, this.Core, "Int64", this.FsToken)
+            this.FsToken := 0
         }
         if (this.Controller) {
             try ComCall(24, this.Controller) ; Close

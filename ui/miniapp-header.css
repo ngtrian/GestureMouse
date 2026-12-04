@@ -62,6 +62,11 @@ html, body {
   color: #2563eb;
 }
 
+.hdr-btn.hdr-close:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: #dc2626;
+}
+
 .title-pill {
   flex: 1;
   min-width: 60px;

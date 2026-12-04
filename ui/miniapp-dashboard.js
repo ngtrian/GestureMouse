@@ -24,6 +24,8 @@
     lblOptAutoHideHeader: document.getElementById("lblOptAutoHideHeader"),
     optShowHeaderOpen: document.getElementById("optShowHeaderOpen"),
     lblOptShowHeaderOpen: document.getElementById("lblOptShowHeaderOpen"),
+    optBlockPopups: document.getElementById("optBlockPopups"),
+    lblOptBlockPopups: document.getElementById("lblOptBlockPopups"),
     formTitle: document.getElementById("formTitle"),
     formError: document.getElementById("formError"),
     editId: document.getElementById("editId"),
@@ -37,6 +39,7 @@
     btnCancelForm: document.getElementById("btnCancelForm"),
     btnSaveForm: document.getElementById("btnSaveForm"),
     appGrid: document.getElementById("appGrid"),
+    appDots: document.getElementById("appDots"),
     recentSection: document.getElementById("recentSection"),
     recentHeader: document.getElementById("recentHeader"),
     recentList: document.getElementById("recentList"),
@@ -64,6 +67,7 @@
     el.lblOptDefaultMobile.textContent = t("MA_OptDefaultMobile", "Mặc định dùng giao diện điện thoại");
     el.lblOptAutoHideHeader.textContent = t("MA_OptAutoHideHeader", "Tự động ẩn thanh tiêu đề khi cuộn xuống");
     el.lblOptShowHeaderOpen.textContent = t("MA_OptShowHeaderOpen", "Hiện thanh tiêu đề khi vừa mở app");
+    el.lblOptBlockPopups.textContent = t("MA_OptBlockPopups", "Chặn mở cửa sổ popup");
     el.recentHeader.textContent = t("MA_RecentTitle", "Mở gần đây");
     el.tmEdit.textContent = t("MA_Edit", "Sửa");
     if (!deleteConfirmArmed) {
@@ -105,10 +109,11 @@
 
   function applySettings() {
     const s = state.settings || {};
-    el.optAutoPinTray.checked = !!s.autoPinTray;
+    el.optAutoPinTray.checked = s.autoPinTray !== undefined ? !!s.autoPinTray : true;
     el.optDefaultMobile.checked = s.defaultMobileUA !== undefined ? !!s.defaultMobileUA : true;
     el.optAutoHideHeader.checked = s.autoHideHeader !== undefined ? !!s.autoHideHeader : true;
     el.optShowHeaderOpen.checked = s.showHeaderOnOpen !== undefined ? !!s.showHeaderOnOpen : true;
+    el.optBlockPopups.checked = s.blockPopups !== undefined ? !!s.blockPopups : true;
   }
 
   function closeSettings() {
@@ -205,6 +210,8 @@
     });
 
     if (filtered.length === 0) {
+      el.appDots.classList.add("hidden");
+      el.appDots.innerHTML = "";
       el.recentSection.classList.add("hidden");
       const empty = document.createElement("div");
       empty.className = "empty-state";
@@ -248,62 +255,83 @@
       return;
     }
 
-    filtered.forEach((app) => {
-      const tile = document.createElement("div");
-      tile.className = "app-tile" + (app.isOpen ? " is-open" : "");
-      tile.title = app.name + (app.host ? " (" + app.host + ")" : "");
-      tile.addEventListener("click", (e) => {
-        if (e.target.closest(".tile-more")) return;
-        post({ action: "open", id: app.id });
-      });
-      tile.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        showTileMenu(app, e.clientX, e.clientY);
-      });
+    const pageSize = 8;
+    const totalPages = Math.ceil(filtered.length / pageSize);
+    for (let p = 0; p < totalPages; p++) {
+      const pageEl = document.createElement("div");
+      pageEl.className = "app-slide-page";
+      filtered.slice(p * pageSize, (p + 1) * pageSize).forEach((app) => {
+        const tile = document.createElement("div");
+        tile.className = "app-tile" + (app.isOpen ? " is-open" : "");
+        tile.title = app.name + (app.host ? " (" + app.host + ")" : "");
+        tile.addEventListener("click", (e) => {
+          if (e.target.closest(".tile-more")) return;
+          post({ action: "open", id: app.id });
+        });
+        tile.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          showTileMenu(app, e.clientX, e.clientY);
+        });
 
-      const moreBtn = document.createElement("button");
-      moreBtn.className = "tile-more";
-      moreBtn.textContent = "⋯";
-      moreBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const rect = moreBtn.getBoundingClientRect();
-        showTileMenu(app, rect.right - 150, rect.bottom + 4);
-      });
+        const moreBtn = document.createElement("button");
+        moreBtn.className = "tile-more";
+        moreBtn.textContent = "⋯";
+        moreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const rect = moreBtn.getBoundingClientRect();
+          showTileMenu(app, rect.right - 150, rect.bottom + 4);
+        });
 
-      const iconBox = document.createElement("div");
-      iconBox.className = "tile-icon-box";
-      const initial = (app.name || app.host || "?").charAt(0).toUpperCase();
-      if (app.favicon) {
-        const img = document.createElement("img");
-        img.src = app.favicon;
-        img.alt = "";
-        img.onerror = () => {
+        const iconBox = document.createElement("div");
+        iconBox.className = "tile-icon-box";
+        const initial = (app.name || app.host || "?").charAt(0).toUpperCase();
+        if (app.favicon) {
+          const img = document.createElement("img");
+          img.src = app.favicon;
+          img.alt = "";
+          img.onerror = () => {
+            iconBox.textContent = initial;
+            appendBadges(iconBox, app);
+          };
+          iconBox.appendChild(img);
+        } else {
           iconBox.textContent = initial;
-          appendBadges(iconBox, app);
-        };
-        iconBox.appendChild(img);
-      } else {
-        iconBox.textContent = initial;
+        }
+        appendBadges(iconBox, app);
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "tile-name";
+        nameEl.textContent = app.name;
+
+        tile.appendChild(moreBtn);
+        tile.appendChild(iconBox);
+        tile.appendChild(nameEl);
+        pageEl.appendChild(tile);
+      });
+      el.appGrid.appendChild(pageEl);
+    }
+
+    el.appDots.innerHTML = "";
+    el.appDots.classList.toggle("hidden", totalPages <= 1);
+    if (totalPages > 1) {
+      for (let p = 0; p < totalPages; p++) {
+        const dot = document.createElement("button");
+        dot.className = "app-dot" + (p === 0 ? " active" : "");
+        dot.addEventListener("click", () => {
+          el.appGrid.scrollTo({ left: p * el.appGrid.clientWidth, behavior: "smooth" });
+        });
+        el.appDots.appendChild(dot);
       }
-      appendBadges(iconBox, app);
+    }
+    el.appGrid.scrollLeft = 0;
 
-      const nameEl = document.createElement("div");
-      nameEl.className = "tile-name";
-      nameEl.textContent = app.name;
-
-      tile.appendChild(moreBtn);
-      tile.appendChild(iconBox);
-      tile.appendChild(nameEl);
-      el.appGrid.appendChild(tile);
-    });
-
-    // Danh sách mở gần đây bên dưới (chỉ hiện khi không đang tìm kiếm)
+    // Danh sách mở gần đây bên dưới (gọn để xem được nhiều hơn)
     const recents = query
       ? []
       : (state.apps || [])
           .filter((a) => a.lastOpened)
           .sort((a, b) => (b.lastOpened || "").localeCompare(a.lastOpened || ""))
-          .slice(0, 5);
+          .slice(0, 8);
 
     el.recentSection.classList.toggle("hidden", recents.length === 0);
     recents.forEach((app) => {
@@ -435,13 +463,29 @@
       autoPinTray: el.optAutoPinTray.checked,
       defaultMobileUA: el.optDefaultMobile.checked,
       autoHideHeader: el.optAutoHideHeader.checked,
-      showHeaderOnOpen: el.optShowHeaderOpen.checked
+      showHeaderOnOpen: el.optShowHeaderOpen.checked,
+      blockPopups: el.optBlockPopups.checked
     });
   }
   el.optAutoPinTray.addEventListener("change", pushSettings);
   el.optDefaultMobile.addEventListener("change", pushSettings);
   el.optAutoHideHeader.addEventListener("change", pushSettings);
   el.optShowHeaderOpen.addEventListener("change", pushSettings);
+  el.optBlockPopups.addEventListener("change", pushSettings);
+
+  el.appGrid.addEventListener("scroll", () => {
+    const w = el.appGrid.clientWidth || 1;
+    const idx = Math.round(el.appGrid.scrollLeft / w);
+    const dots = el.appDots.querySelectorAll(".app-dot");
+    dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+  });
+  el.appGrid.addEventListener("wheel", (e) => {
+    if (el.appGrid.scrollWidth <= el.appGrid.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      el.appGrid.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
   el.btnCancelForm.addEventListener("click", closeForm);
   el.btnSaveForm.addEventListener("click", submitForm);
   el.inpUrl.addEventListener("keydown", (e) => {

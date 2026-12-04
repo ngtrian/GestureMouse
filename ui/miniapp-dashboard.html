@@ -71,11 +71,18 @@
           <input id="optShowHeaderOpen" type="checkbox" checked />
           <span id="lblOptShowHeaderOpen">Hiện thanh tiêu đề khi vừa mở app</span>
         </label>
+        <label class="checkbox-row">
+          <input id="optBlockPopups" type="checkbox" checked />
+          <span id="lblOptBlockPopups">Chặn mở cửa sổ popup</span>
+        </label>
       </div>
     </section>
 
     <main class="dash-body">
-      <div id="appGrid" class="app-grid"></div>
+      <div class="app-carousel-wrap">
+        <div id="appGrid" class="app-grid"></div>
+        <div id="appDots" class="app-dots hidden"></div>
+      </div>
       <div id="recentSection" class="recent-section hidden">
         <div id="recentHeader" class="section-label">Mở gần đây</div>
         <div id="recentList" class="recent-list"></div>

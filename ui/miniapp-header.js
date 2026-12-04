@@ -6,11 +6,14 @@
 
   const el = {
     hdrBar: document.getElementById("hdrBar"),
+    btnBack: document.getElementById("btnBack"),
+    btnFwd: document.getElementById("btnFwd"),
     btnReload: document.getElementById("btnReload"),
     titlePill: document.getElementById("titlePill"),
     pillIcon: document.getElementById("pillIcon"),
     pillTitle: document.getElementById("pillTitle"),
-    btnMore: document.getElementById("btnMore")
+    btnMore: document.getElementById("btnMore"),
+    btnClose: document.getElementById("btnClose")
   };
 
   function renderIcon(favicon, title) {
@@ -29,8 +32,11 @@
     }
   }
 
+  el.btnBack.addEventListener("click", () => post({ action: "back" }));
+  el.btnFwd.addEventListener("click", () => post({ action: "forward" }));
   el.btnReload.addEventListener("click", () => post({ action: "reload" }));
   el.btnMore.addEventListener("click", () => post({ action: "menu" }));
+  el.btnClose.addEventListener("click", () => post({ action: "hide" }));
 
   // Drag window when pressing on header empty space or title pill
   el.hdrBar.addEventListener("mousedown", (e) => {

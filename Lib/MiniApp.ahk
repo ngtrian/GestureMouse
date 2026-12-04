@@ -22,7 +22,9 @@ global MiniApp_MobileUA := "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit
 global MiniApp_WM_TRAY := 0x8101
 global MiniApp_DASH_TRAY_UID := 5099
 global MiniApp_DashTrayAdded := false
-global MiniApp_Settings := { autoPinTray: false, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true }
+global MiniApp_IconBig := 0
+global MiniApp_IconSmall := 0
+global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true }
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -93,7 +95,7 @@ MiniApp_GetSettingsPath() {
 
 MiniApp_LoadSettings() {
     global MiniApp_Settings
-    MiniApp_Settings := { autoPinTray: false, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true }
+    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true }
     path := MiniApp_GetSettingsPath()
     if (!FileExist(path))
         return
@@ -108,6 +110,8 @@ MiniApp_LoadSettings() {
         MiniApp_Settings.autoHideHeader := JsonGetBool(raw, "autoHideHeader")
     if (RegExMatch(raw, '"showHeaderOnOpen"\s*:'))
         MiniApp_Settings.showHeaderOnOpen := JsonGetBool(raw, "showHeaderOnOpen")
+    if (RegExMatch(raw, '"blockPopups"\s*:'))
+        MiniApp_Settings.blockPopups := JsonGetBool(raw, "blockPopups")
 }
 
 MiniApp_SaveSettings() {
@@ -115,7 +119,8 @@ MiniApp_SaveSettings() {
     out := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
-        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false") . "}"
+        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
+        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false") . "}"
     path := MiniApp_GetSettingsPath()
     tmp := path . ".tmp"
     try {
@@ -311,8 +316,8 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
         name: cleanName,
         autoTitle: isAutoTitle,
         url: normUrl,
-        width: 320,
-        height: 580,
+        width: 390,
+        height: 700,
         x: -1,
         y: -1,
         zoom: 0.0,
@@ -348,6 +353,113 @@ MiniApp_Delete(id) {
 ; ========================================================
 ; DWM & WIN32 HELPERS
 ; ========================================================
+MiniApp_EnsureGdiplus() {
+    static gdipToken := 0
+    if (!gdipToken) {
+        si := Buffer(24, 0)
+        NumPut("UInt", 1, si, 0)
+        if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
+            return false
+    }
+    return true
+}
+
+MiniApp_CreateTaskbarIcon(size := 32) {
+    if (!MiniApp_EnsureGdiplus())
+        return 0
+    pBitmap := 0
+    if (DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", size, "Int", size, "Int", 0, "UInt", 0x26200A, "Ptr", 0, "Ptr*", &pBitmap) != 0 || !pBitmap)
+        return 0
+    pGraphics := 0
+    if (DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBitmap, "Ptr*", &pGraphics) != 0 || !pGraphics) {
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        return 0
+    }
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", pGraphics, "Int", 4)
+    pBrushBg := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFF2563EB, "Ptr*", &pBrushBg)
+    r := Round(size * 0.22)
+    pad := Round(size * 0.06)
+    s := size - pad * 2
+    pPath := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+    if (pPath && pBrushBg) {
+        d := r * 2
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", pad, "Float", pad, "Float", d, "Float", d, "Float", 180, "Float", 90)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", pad + s - d, "Float", pad, "Float", d, "Float", d, "Float", 270, "Float", 90)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", pad + s - d, "Float", pad + s - d, "Float", d, "Float", d, "Float", 0, "Float", 90)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", pPath, "Float", pad, "Float", pad + s - d, "Float", d, "Float", d, "Float", 90, "Float", 90)
+        DllCall("gdiplus\GdipClosePathFigure", "Ptr", pPath)
+        DllCall("gdiplus\GdipFillPath", "Ptr", pGraphics, "Ptr", pBrushBg, "Ptr", pPath)
+    }
+    if (pPath)
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+    if (pBrushBg)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushBg)
+
+    ; 2x2 white grid inside
+    pBrushFg := 0
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFFFFFFF, "Ptr*", &pBrushFg)
+    if (pBrushFg) {
+        cell := size * 0.21
+        gap := size * 0.10
+        start := (size - (cell * 2 + gap)) / 2.0
+        for row in [0, 1] {
+            for col in [0, 1] {
+                cx := start + col * (cell + gap)
+                cy := start + row * (cell + gap)
+                DllCall("gdiplus\GdipFillRectangle", "Ptr", pGraphics, "Ptr", pBrushFg, "Float", cx, "Float", cy, "Float", cell, "Float", cell)
+            }
+        }
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", pBrushFg)
+    }
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", pGraphics)
+    hIcon := 0
+    DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBitmap, "Ptr*", &hIcon)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+    return hIcon
+}
+
+MiniApp_ApplyWindowIcon(hwnd) {
+    global MiniApp_IconBig, MiniApp_IconSmall
+    if (!MiniApp_IconBig)
+        MiniApp_IconBig := MiniApp_CreateTaskbarIcon(48)
+    if (!MiniApp_IconSmall)
+        MiniApp_IconSmall := MiniApp_CreateTaskbarIcon(16)
+    if (MiniApp_IconBig)
+        DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x0080, "Ptr", 1, "Ptr", MiniApp_IconBig, "Ptr")
+    if (MiniApp_IconSmall)
+        DllCall("SendMessageW", "Ptr", hwnd, "UInt", 0x0080, "Ptr", 0, "Ptr", MiniApp_IconSmall, "Ptr")
+}
+
+MiniApp_SetPropStoreStr(pStore, pid, val) {
+    if (val = "")
+        return
+    pkey := Buffer(20, 0)
+    DllCall("Ole32\CLSIDFromString", "WStr", "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", "Ptr", pkey.Ptr, "Int")
+    NumPut("UInt", pid, pkey, 16)
+    propVar := Buffer(24, 0)
+    NumPut("UShort", 31, propVar, 0) ; VT_LPWSTR
+    NumPut("Ptr", StrPtr(val), propVar, 8)
+    try ComCall(6, pStore, "Ptr", pkey.Ptr, "Ptr", propVar.Ptr, "Int")
+}
+
+MiniApp_SetWindowAppId(hwnd) {
+    if (!hwnd)
+        return
+    iidStore := Buffer(16, 0)
+    if (DllCall("Ole32\CLSIDFromString", "WStr", "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}", "Ptr", iidStore.Ptr, "Int") < 0)
+        return
+    pStore := 0
+    hr := DllCall("Shell32\SHGetPropertyStoreForWindow", "Ptr", hwnd, "Ptr", iidStore.Ptr, "Ptr*", &pStore, "Int")
+    if (hr < 0 || !pStore)
+        return
+    MiniApp_SetPropStoreStr(pStore, 5, "GestureMouse.MiniApp")
+    MiniApp_SetPropStoreStr(pStore, 4, "GestureMouse Mini Apps")
+    try ComCall(7, pStore, "Int")
+    ObjRelease(pStore)
+}
+
 MiniApp_ApplyRoundedCorners(hwnd, cornerPref := 2) {
     ; DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 33, "Int*", cornerPref, "UInt", 4)
@@ -572,9 +684,8 @@ MiniApp_OpenWindow(id) {
         x := Integer(app.x)
         y := Integer(app.y)
     } else {
-        offset := Round((MiniApp_Windows.Count * 28) * dpi)
-        x := Max(waL + 16, waR - physW - Round(36 * dpi) - offset)
-        y := Max(waT + 16, waT + Round((waB - waT - physH) / 2) + offset)
+        x := waL + Round((waR - waL - physW) / 2)
+        y := waT + Round((waB - waT - physH) / 2)
     }
 
     g := Gui("+Resize -Caption +MinSize280x260", app.name)
@@ -615,13 +726,17 @@ MiniApp_OpenWindow(id) {
     MiniApp_CreateHeaderBar(win)
 
     g.Show("x" . x . " y" . y . " w" . w . " h" . h)
+    MiniApp_SetWindowAppId(g.Hwnd)
+    MiniApp_ApplyWindowIcon(g.Hwnd)
     MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
     MiniApp_ApplyPinState(win)
 
     ; Khởi tạo WebView2 với allowBrowserFeatures = true và padding = 4px cho viền resize
     wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), 0xFF18181B, true)
     wv.Padding := 4
+    wv.BlockPopups := MiniApp_Settings.blockPopups
     wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
+    wv.OnFullScreenChanged := (isFs) => SetTimer(() => MiniApp_OnWebFullScreenChanged(win, isFs), -10)
     win.wv := wv
 
     hoverFn := (*) => MiniApp_PollHeaderHover(win)
@@ -676,6 +791,8 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
     } else if (ev = "esc") {
         if (win.isFullscreen)
             SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
+        else
+            SetTimer(() => MiniApp_HideWindow(win.id), -10)
     } else if (ev = "title") {
         newTitle := Trim(JsonGetStr(jsonStr, "title"))
         if (newTitle != "" && win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != newTitle) {
@@ -847,7 +964,7 @@ MiniApp_ToggleFullscreen(win) {
         if (IsObject(win.wv))
             win.wv.Padding := 0
         MiniApp_ApplyRoundedCorners(hwnd, 1) ; DWMWCP_DONOTROUND
-        win.gui.Show("x" . mL . " y" . mT . " w" . (mR - mL) . " h" . (mB - mT))
+        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", mL, "Int", mT, "Int", mR - mL, "Int", mB - mT, "UInt", 0x0044) ; SWP_NOZORDER | SWP_SHOWWINDOW
     } else {
         win.isFullscreen := false
         if (IsObject(win.wv))
@@ -864,6 +981,15 @@ MiniApp_ToggleFullscreen(win) {
         win.wv.Resize()
     MiniApp_SyncHeaderPosition(win)
     MiniApp_ApplyZoom(win)
+}
+
+MiniApp_OnWebFullScreenChanged(win, isFs) {
+    if (!IsObject(win) || !IsObject(win.gui))
+        return
+    if (isFs && !win.isFullscreen)
+        MiniApp_ToggleFullscreen(win)
+    else if (!isFs && win.isFullscreen)
+        MiniApp_ToggleFullscreen(win)
 }
 
 MiniApp_IsActiveWindow() {
@@ -956,6 +1082,8 @@ MiniApp_OnHeaderMessage(win, jsonStr) {
             if (win.menuOpen || (A_TickCount - win.menuClosedTick) < 250)
                 return
             SetTimer(() => MiniApp_ShowHeaderMenu(win), -10)
+        case "hide":
+            MiniApp_HideWindow(win.id)
         case "drag":
             MiniApp_StartDragWindow(win)
     }
@@ -1120,53 +1248,76 @@ MiniApp_PollHeaderHover(win) {
     }
 }
 
+MiniApp_SetMenuIcon(m, itemName, iconFile, iconIdx := 1) {
+    try m.SetIcon(itemName, iconFile, iconIdx)
+}
+
 MiniApp_ShowHeaderMenu(win) {
     app := win.app
     m := Menu()
-    m.Add(L("MA_MenuBack"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.back()") : 0))
-    m.Add(L("MA_MenuForward"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.forward()") : 0))
+
+    lblSmall := L("MA_MenuSizeSmall")
+    lblMed := L("MA_MenuSizeMedium")
+    lblLarge := L("MA_MenuSizeLandscape")
+    m.Add(lblSmall, (*) => MiniApp_ApplySizePreset(win, 320, 580))
+    m.Add(lblMed, (*) => MiniApp_ApplySizePreset(win, 390, 700))
+    m.Add(lblLarge, (*) => MiniApp_ApplySizePreset(win, 660, 420))
+    MiniApp_SetMenuIcon(m, lblSmall, "shell32.dll", 14)
+    MiniApp_SetMenuIcon(m, lblMed, "shell32.dll", 14)
+    MiniApp_SetMenuIcon(m, lblLarge, "shell32.dll", 14)
+    if (!win.isFullscreen) {
+        if (Abs(app.width - 320) <= 15 && Abs(app.height - 580) <= 25)
+            m.Check(lblSmall)
+        else if (Abs(app.width - 390) <= 15 && Abs(app.height - 700) <= 25)
+            m.Check(lblMed)
+        else if (Abs(app.width - 660) <= 25 && Abs(app.height - 420) <= 25)
+            m.Check(lblLarge)
+    }
     m.Add()
 
-    sizeMenu := Menu()
-    sizeMenu.Add(L("MA_MenuSizeSmall"), (*) => MiniApp_ApplySizePreset(win, 320, 580))
-    sizeMenu.Add(L("MA_MenuSizeMedium"), (*) => MiniApp_ApplySizePreset(win, 390, 700))
-    sizeMenu.Add(L("MA_MenuSizeLandscape"), (*) => MiniApp_ApplySizePreset(win, 660, 420))
-    m.Add(L("MA_MenuSize"), sizeMenu)
-
-    curZoom := (app.HasOwnProp("zoom") && app.zoom > 0) ? Round(Float(app.zoom), 2) : 0.0
-    zoomMenu := Menu()
-    zoomMenu.Add(L("MA_MenuZoomAuto"), (*) => MiniApp_SetZoom(win, 0.0))
-    if (curZoom = 0.0)
-        zoomMenu.Check(L("MA_MenuZoomAuto"))
-    for zVal in [1.0, 0.9, 0.8, 0.75] {
-        lbl := Round(zVal * 100) . "%"
-        zv := zVal
-        zoomMenu.Add(lbl, ((val, *) => MiniApp_SetZoom(win, val)).Bind(zv))
-        if (Abs(curZoom - zv) < 0.01)
-            zoomMenu.Check(lbl)
-    }
-    m.Add(L("MA_MenuZoom"), zoomMenu)
+    viewMenu := Menu()
+    lblAuto := L("MA_MenuViewAuto")
+    lblMob := L("MA_MenuViewMobile")
+    lblDesk := L("MA_MenuViewDesktop")
+    viewMenu.Add(lblAuto, (*) => MiniApp_SetViewMode(win, "auto"))
+    viewMenu.Add(lblMob, (*) => MiniApp_SetViewMode(win, "mobile"))
+    viewMenu.Add(lblDesk, (*) => MiniApp_SetViewMode(win, "desktop"))
+    MiniApp_SetMenuIcon(viewMenu, lblAuto, "shell32.dll", 239)
+    MiniApp_SetMenuIcon(viewMenu, lblMob, "shell32.dll", 19)
+    MiniApp_SetMenuIcon(viewMenu, lblDesk, "shell32.dll", 16)
+    isAuto := (!app.HasOwnProp("autoUA") || app.autoUA)
+    if (isAuto)
+        viewMenu.Check(lblAuto)
+    else if (app.mobileUA)
+        viewMenu.Check(lblMob)
+    else
+        viewMenu.Check(lblDesk)
+    m.Add(L("MA_MenuViewMode"), viewMenu)
+    MiniApp_SetMenuIcon(m, L("MA_MenuViewMode"), "shell32.dll", 16)
 
     m.Add(L("MA_MenuFullscreen"), (*) => MiniApp_ToggleFullscreen(win))
+    MiniApp_SetMenuIcon(m, L("MA_MenuFullscreen"), "shell32.dll", 240)
     if (win.isFullscreen)
         m.Check(L("MA_MenuFullscreen"))
-    m.Add()
-    effMobile := MiniApp_GetEffectiveMobileUA(win)
-    m.Add(L("MA_MenuMobileUA"), (*) => MiniApp_ToggleMobileUA(win))
-    if (effMobile)
-        m.Check(L("MA_MenuMobileUA"))
+
     m.Add(L("MA_MenuAlwaysOnTop"), (*) => MiniApp_ToggleAlwaysOnTop(win))
+    MiniApp_SetMenuIcon(m, L("MA_MenuAlwaysOnTop"), "shell32.dll", 247)
     if (app.alwaysOnTop)
         m.Check(L("MA_MenuAlwaysOnTop"))
+
     m.Add(L("MA_MenuPinTray"), (*) => MiniApp_TogglePinTray(app.id))
+    MiniApp_SetMenuIcon(m, L("MA_MenuPinTray"), "shell32.dll", 44)
     if (app.pinTray)
         m.Check(L("MA_MenuPinTray"))
+
     m.Add()
     m.Add(L("MA_MenuOpenBrowser"), (*) => Run(app.url))
+    MiniApp_SetMenuIcon(m, L("MA_MenuOpenBrowser"), "shell32.dll", 14)
     m.Add(L("MA_MenuCopyUrl"), (*) => (A_Clipboard := app.url))
+    MiniApp_SetMenuIcon(m, L("MA_MenuCopyUrl"), "shell32.dll", 135)
     m.Add()
-    m.Add(L("MA_MenuHide"), (*) => MiniApp_HideWindow(app.id))
     m.Add(L("MA_MenuClose"), (*) => MiniApp_CloseWindow(app.id))
+    MiniApp_SetMenuIcon(m, L("MA_MenuClose"), "shell32.dll", 132)
 
     win.menuOpen := true
     try {
@@ -1177,6 +1328,26 @@ MiniApp_ShowHeaderMenu(win) {
     }
     win.menuOpen := false
     win.menuClosedTick := A_TickCount
+}
+
+MiniApp_SetViewMode(win, mode) {
+    if (mode = "auto") {
+        win.app.autoUA := true
+    } else if (mode = "mobile") {
+        win.app.autoUA := false
+        win.app.mobileUA := true
+    } else {
+        win.app.autoUA := false
+        win.app.mobileUA := false
+    }
+    eff := MiniApp_GetEffectiveMobileUA(win)
+    win.lastAutoMobile := eff
+    MiniApp_SaveData()
+    if (IsObject(win.wv) && win.wv._ready) {
+        MiniApp_ApplyUserAgent(win.wv, eff, win.app.url)
+        win.wv.Navigate(win.app.url)
+    }
+    MiniApp_PushDashboardState()
 }
 
 MiniApp_ToggleMobileUA(win) {
@@ -1583,7 +1754,8 @@ MiniApp_BuildDashboardStateJson() {
     settJson := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
-        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false") . "}"
+        . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
+        . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false") . "}"
     return '{"type":"state","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
 
@@ -1634,9 +1806,12 @@ MiniApp_OnDashMessage(jsonStr) {
             MiniApp_Settings.defaultMobileUA := JsonGetBool(jsonStr, "defaultMobileUA")
             MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
             MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
+            MiniApp_Settings.blockPopups := JsonGetBool(jsonStr, "blockPopups")
             MiniApp_SaveSettings()
-            if (!MiniApp_Settings.autoHideHeader) {
-                for _, win in MiniApp_Windows
+            for _, win in MiniApp_Windows {
+                if (IsObject(win.wv))
+                    win.wv.BlockPopups := MiniApp_Settings.blockPopups
+                if (!MiniApp_Settings.autoHideHeader)
                     MiniApp_ShowHeaderBar(win)
             }
             MiniApp_PushDashboardState()
@@ -1645,6 +1820,32 @@ MiniApp_OnDashMessage(jsonStr) {
     }
 }
 
+MiniApp_OnHotkeyEsc() {
+    global MiniApp_HwndToId, MiniApp_Windows
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (MiniApp_HwndToId.Has(fg)) {
+        id := MiniApp_HwndToId[fg]
+        if (MiniApp_Windows.Has(id)) {
+            win := MiniApp_Windows[id]
+            if (win.isFullscreen)
+                MiniApp_ToggleFullscreen(win)
+            else
+                MiniApp_HideWindow(id)
+        }
+        return
+    }
+    for _, win in MiniApp_Windows {
+        if (IsObject(win.headerGui) && win.headerGui.Hwnd = fg) {
+            if (win.isFullscreen)
+                MiniApp_ToggleFullscreen(win)
+            else
+                MiniApp_HideWindow(win.id)
+            return
+        }
+    }
+}
+
 #HotIf MiniApp_IsActiveWindow()
 F11::MiniApp_OnHotkeyF11()
+Esc::MiniApp_OnHotkeyEsc()
 #HotIf
