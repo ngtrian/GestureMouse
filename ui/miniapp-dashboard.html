@@ -10,16 +10,25 @@
   <div class="dash-shell">
     <header class="dash-top">
       <div class="omni-bar">
-        <span class="omni-icon">🏠</span>
+        <span class="omni-icon" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </span>
         <input id="inpOmni" type="text" placeholder="Nhập URL hoặc tìm Mini App..." autocomplete="off" />
-        <button id="btnClearOmni" class="omni-clear hidden" title="Clear">✕</button>
+        <button id="btnClearOmni" class="omni-clear hidden" title="Clear">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <button id="btnToggleAdd" class="top-btn" title="Thêm Mini App">+</button>
-      <button id="btnCloseDash" class="top-btn" title="Đóng">✕</button>
+      <button id="btnToggleAdd" class="top-btn" title="Thêm Mini App">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="btnCloseDash" class="top-btn" title="Đóng">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </header>
 
     <section id="formPanel" class="form-panel hidden">
       <input type="hidden" id="editId" value="" />
+      <div id="formTitle" class="form-title">Thêm Mini App mới</div>
       <div class="form-grid">
         <div class="form-row">
           <label id="lblName" for="inpName">Tên</label>
@@ -30,6 +39,7 @@
           <input id="inpUrl" type="text" placeholder="https://m.youtube.com" autocomplete="off" />
         </div>
       </div>
+      <div id="formError" class="form-error hidden"></div>
       <div class="form-bottom">
         <label class="checkbox-row">
           <input id="chkMobileUA" type="checkbox" checked />
@@ -44,7 +54,10 @@
 
     <main class="dash-body">
       <div id="appGrid" class="app-grid"></div>
-      <div id="recentList" class="recent-list"></div>
+      <div id="recentSection" class="recent-section hidden">
+        <div id="recentHeader" class="section-label">Mở gần đây</div>
+        <div id="recentList" class="recent-list"></div>
+      </div>
     </main>
 
     <div id="tileMenu" class="tile-menu hidden">

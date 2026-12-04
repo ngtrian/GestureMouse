@@ -6,6 +6,7 @@
 
   let state = { apps: [], strings: {}, lang: "vi" };
   let activeMenuApp = null;
+  let deleteConfirmArmed = false;
 
   const el = {
     inpOmni: document.getElementById("inpOmni"),
@@ -13,6 +14,8 @@
     btnToggleAdd: document.getElementById("btnToggleAdd"),
     btnCloseDash: document.getElementById("btnCloseDash"),
     formPanel: document.getElementById("formPanel"),
+    formTitle: document.getElementById("formTitle"),
+    formError: document.getElementById("formError"),
     editId: document.getElementById("editId"),
     lblName: document.getElementById("lblName"),
     inpName: document.getElementById("inpName"),
@@ -23,6 +26,8 @@
     btnCancelForm: document.getElementById("btnCancelForm"),
     btnSaveForm: document.getElementById("btnSaveForm"),
     appGrid: document.getElementById("appGrid"),
+    recentSection: document.getElementById("recentSection"),
+    recentHeader: document.getElementById("recentHeader"),
     recentList: document.getElementById("recentList"),
     tileMenu: document.getElementById("tileMenu"),
     tmOpen: document.getElementById("tmOpen"),
@@ -35,13 +40,19 @@
 
   function applyStrings() {
     el.inpOmni.placeholder = t("MA_OmniPlaceholder", "Nhập URL hoặc tìm Mini App...");
+    el.formTitle.textContent = el.editId.value
+      ? t("MA_FormEditTitle", "Chỉnh sửa Mini App")
+      : t("MA_FormAddTitle", "Thêm Mini App mới");
     el.lblName.textContent = t("MA_FieldName", "Tên");
     el.lblUrl.textContent = t("MA_FieldUrl", "URL");
     el.lblMobileUA.textContent = t("MA_FieldMobileUA", "Giao diện điện thoại");
     el.btnCancelForm.textContent = t("MA_Cancel", "Hủy");
     el.btnSaveForm.textContent = el.editId.value ? t("MA_Save", "Lưu") : t("MA_SaveOpen", "Lưu & Mở");
+    el.recentHeader.textContent = t("MA_RecentTitle", "Mở gần đây");
     el.tmEdit.textContent = t("MA_Edit", "Sửa");
-    el.tmDelete.textContent = t("MA_Delete", "Xóa");
+    if (!deleteConfirmArmed) {
+      el.tmDelete.textContent = t("MA_Delete", "Xóa");
+    }
   }
 
   function looksLikeUrl(str) {
@@ -70,8 +81,15 @@
     return isEn ? diffDay + " days ago" : diffDay + " ngày trước";
   }
 
+  function clearFormError() {
+    el.formError.classList.add("hidden");
+    el.formError.textContent = "";
+    el.inpUrl.classList.remove("input-error");
+  }
+
   function openForm(app) {
     hideTileMenu();
+    clearFormError();
     if (app) {
       el.editId.value = app.id;
       el.inpName.value = app.name || "";
@@ -85,17 +103,23 @@
     }
     applyStrings();
     el.formPanel.classList.remove("hidden");
+    el.btnToggleAdd.classList.add("active");
     (el.inpUrl.value ? el.inpName : el.inpUrl).focus();
   }
 
   function closeForm() {
     el.formPanel.classList.add("hidden");
+    el.btnToggleAdd.classList.remove("active");
     el.editId.value = "";
+    clearFormError();
   }
 
   function submitForm() {
     const url = el.inpUrl.value.trim();
-    if (!url) {
+    if (!url || !looksLikeUrl(url)) {
+      el.inpUrl.classList.add("input-error");
+      el.formError.textContent = t("MA_UrlRequired", "Vui lòng nhập URL hợp lệ");
+      el.formError.classList.remove("hidden");
       el.inpUrl.focus();
       return;
     }
@@ -114,6 +138,9 @@
 
   function showTileMenu(app, clientX, clientY) {
     activeMenuApp = app;
+    deleteConfirmArmed = false;
+    el.tmDelete.classList.remove("confirming");
+    el.tmDelete.textContent = t("MA_Delete", "Xóa");
     el.tmOpen.textContent = app.isOpen ? t("MA_MenuHide", "Ẩn") : t("MA_MenuOpen", "Mở");
     el.tmTray.textContent = app.pinTray ? t("MA_MenuUnpinTray", "Bỏ khỏi System Tray") : t("MA_MenuPinTray", "Thêm vào System Tray");
     el.tileMenu.classList.remove("hidden");
@@ -128,6 +155,9 @@
 
   function hideTileMenu() {
     activeMenuApp = null;
+    deleteConfirmArmed = false;
+    el.tmDelete.classList.remove("confirming");
+    el.tmDelete.textContent = t("MA_Delete", "Xóa");
     el.tileMenu.classList.add("hidden");
   }
 
@@ -143,12 +173,24 @@
     });
 
     if (filtered.length === 0) {
+      el.recentSection.classList.add("hidden");
       const empty = document.createElement("div");
       empty.className = "empty-state";
       if (query && looksLikeUrl(query)) {
         empty.innerHTML =
           '<div class="empty-icon">🚀</div>' +
           '<div class="empty-text">' + escapeHtml(t("MA_OmniPressEnter", "Nhấn Enter để mở nhanh URL này thành Mini App")) + "</div>";
+      } else if (query && (state.apps || []).length > 0) {
+        empty.innerHTML =
+          '<div class="empty-icon">🔍</div>' +
+          '<div class="empty-text">' + escapeHtml(t("MA_SearchEmpty", "Không tìm thấy Mini App phù hợp.")) + "</div>" +
+          '<button class="preset-chip btn-clear-search">' + escapeHtml(t("MA_ClearSearch", "Xóa tìm kiếm")) + "</button>";
+        empty.querySelector(".btn-clear-search").addEventListener("click", () => {
+          el.inpOmni.value = "";
+          el.btnClearOmni.classList.add("hidden");
+          renderGrid();
+          el.inpOmni.focus();
+        });
       } else {
         empty.innerHTML =
           '<div class="empty-icon">📱</div>' +
@@ -176,8 +218,8 @@
 
     filtered.forEach((app) => {
       const tile = document.createElement("div");
-      tile.className = "app-tile";
-      tile.title = app.name;
+      tile.className = "app-tile" + (app.isOpen ? " is-open" : "");
+      tile.title = app.name + (app.host ? " (" + app.host + ")" : "");
       tile.addEventListener("click", (e) => {
         if (e.target.closest(".tile-more")) return;
         post({ action: "open", id: app.id });
@@ -223,12 +265,15 @@
       el.appGrid.appendChild(tile);
     });
 
-    // Danh sách mở gần đây bên dưới (giống mẫu)
-    const recents = (state.apps || [])
-      .filter((a) => a.lastOpened)
-      .sort((a, b) => (b.lastOpened || "").localeCompare(a.lastOpened || ""))
-      .slice(0, 5);
+    // Danh sách mở gần đây bên dưới (chỉ hiện khi không đang tìm kiếm)
+    const recents = query
+      ? []
+      : (state.apps || [])
+          .filter((a) => a.lastOpened)
+          .sort((a, b) => (b.lastOpened || "").localeCompare(a.lastOpened || ""))
+          .slice(0, 5);
 
+    el.recentSection.classList.toggle("hidden", recents.length === 0);
     recents.forEach((app) => {
       const card = document.createElement("div");
       card.className = "recent-card";
@@ -260,6 +305,12 @@
       rInfo.appendChild(rTime);
       card.appendChild(rIcon);
       card.appendChild(rInfo);
+      if (app.isOpen) {
+        const statusEl = document.createElement("span");
+        statusEl.className = "recent-status";
+        statusEl.textContent = t("MA_StatusOpen", "Đang mở");
+        card.appendChild(statusEl);
+      }
       el.recentList.appendChild(card);
     });
   }
@@ -268,12 +319,14 @@
     if (app.isOpen) {
       const dot = document.createElement("span");
       dot.className = "status-dot";
+      dot.title = t("MA_StatusOpen", "Đang mở");
       iconBox.appendChild(dot);
     }
     if (app.pinTray) {
       const badge = document.createElement("span");
       badge.className = "tray-badge";
-      badge.textContent = "T";
+      badge.title = "System Tray";
+      badge.innerHTML = '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
       iconBox.appendChild(badge);
     }
   }
@@ -299,10 +352,25 @@
         el.inpOmni.value = "";
         el.btnClearOmni.classList.add("hidden");
       }
-    } else if (e.key === "Escape") {
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!el.tileMenu.classList.contains("hidden")) {
+      hideTileMenu();
+    } else if (!el.formPanel.classList.contains("hidden")) {
+      closeForm();
+    } else if (el.inpOmni.value) {
+      el.inpOmni.value = "";
+      el.btnClearOmni.classList.add("hidden");
+      renderGrid();
+    } else {
       post({ action: "hide" });
     }
   });
+
+  el.inpUrl.addEventListener("input", clearFormError);
 
   el.btnClearOmni.addEventListener("click", () => {
     el.inpOmni.value = "";
@@ -337,7 +405,14 @@
     if (activeMenuApp) openForm(activeMenuApp);
   });
   el.tmDelete.addEventListener("click", () => {
-    if (activeMenuApp) post({ action: "delete", id: activeMenuApp.id });
+    if (!activeMenuApp) return;
+    if (!deleteConfirmArmed) {
+      deleteConfirmArmed = true;
+      el.tmDelete.classList.add("confirming");
+      el.tmDelete.textContent = t("MA_DeleteConfirm", "Xác nhận xóa?");
+      return;
+    }
+    post({ action: "delete", id: activeMenuApp.id });
     hideTileMenu();
   });
 
@@ -350,7 +425,13 @@
   if (wv) {
     wv.addEventListener("message", (event) => {
       const data = event.data;
-      if (!data || data.type !== "state") return;
+      if (!data) return;
+      if (data.type === "dashHidden") {
+        hideTileMenu();
+        closeForm();
+        return;
+      }
+      if (data.type !== "state") return;
       state = data;
       applyStrings();
       renderGrid();

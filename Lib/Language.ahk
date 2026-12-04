@@ -732,6 +732,16 @@ InitLanguage() {
     v["MA_MenuOpen"]            := "Mở"
     v["MA_MenuHide"]            := "Ẩn"
     v["MA_MenuClose"]           := "Đóng"
+    v["MA_MenuOpenBrowser"]     := "Mở bằng trình duyệt"
+    v["MA_MenuCopyUrl"]         := "Sao chép URL"
+    v["MA_RecentTitle"]         := "Mở gần đây"
+    v["MA_SearchEmpty"]         := "Không tìm thấy Mini App phù hợp."
+    v["MA_ClearSearch"]         := "Xóa tìm kiếm"
+    v["MA_FormAddTitle"]        := "Thêm Mini App mới"
+    v["MA_FormEditTitle"]       := "Chỉnh sửa Mini App"
+    v["MA_UrlRequired"]         := "Vui lòng nhập URL hợp lệ"
+    v["MA_DeleteConfirm"]       := "Xác nhận xóa?"
+    v["MA_StatusOpen"]          := "Đang mở"
 
 
     ; =============================================
@@ -1449,6 +1459,16 @@ InitLanguage() {
     e["MA_MenuOpen"]            := "Open"
     e["MA_MenuHide"]            := "Hide"
     e["MA_MenuClose"]           := "Close"
+    e["MA_MenuOpenBrowser"]     := "Open in browser"
+    e["MA_MenuCopyUrl"]         := "Copy URL"
+    e["MA_RecentTitle"]         := "Recently opened"
+    e["MA_SearchEmpty"]         := "No matching Mini Apps found."
+    e["MA_ClearSearch"]         := "Clear search"
+    e["MA_FormAddTitle"]        := "Add Mini App"
+    e["MA_FormEditTitle"]       := "Edit Mini App"
+    e["MA_UrlRequired"]         := "Please enter a valid URL"
+    e["MA_DeleteConfirm"]       := "Confirm delete?"
+    e["MA_StatusOpen"]          := "Open"
 
 }
 
