@@ -74,7 +74,7 @@
   function looksLikeUrl(str) {
     const s = str.trim();
     if (!s || /\s/.test(s)) return false;
-    return /^https?:\/\//i.test(s) || /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(s);
+    return /^https?:\/\//i.test(s) || /^localhost(:\d+)?(\/|$)/i.test(s) || /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(s);
   }
 
   function formatLastOpened(ahkts) {

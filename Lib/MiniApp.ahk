@@ -362,7 +362,7 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return
     left := NumGet(rc, 0, "Int"), top := NumGet(rc, 4, "Int")
     right := NumGet(rc, 8, "Int"), bottom := NumGet(rc, 12, "Int")
-    grip := 9
+    grip := Round(9 * (A_ScreenDPI / 96.0))
     onLeft := (x >= left && x < left + grip)
     onRight := (x <= right && x > right - grip)
     onTop := (y >= top && y < top + grip)
@@ -960,10 +960,6 @@ MiniApp_PollHeaderHover(win) {
     trigH := Round(12 * dpi)
     hdrH := Round(44 * dpi)
 
-    if (win.headerVisible && GetKeyState("LButton", "P")) {
-        MiniApp_SyncHeaderPosition(win)
-    }
-
     ; Fallback: rê chuột sát mép trên cùng (12px) để mở header khi trang không cuộn được
     inTopTrigger := (mx >= wx + Round(12 * dpi) && mx <= wx + ww - Round(12 * dpi) && my >= wy && my <= wy + trigH)
     inHeaderBar := (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + hdrH)
@@ -1472,6 +1468,10 @@ MiniApp_OnDashMessage(jsonStr) {
             MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
             MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
             MiniApp_SaveSettings()
+            if (!MiniApp_Settings.autoHideHeader) {
+                for _, win in MiniApp_Windows
+                    MiniApp_ShowHeaderBar(win)
+            }
             MiniApp_PushDashboardState()
         case "suppressBlur":
             MiniApp_DashSuppressBlur := JsonGetBool(jsonStr, "value")
