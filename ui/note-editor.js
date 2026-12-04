@@ -270,6 +270,13 @@ function getCaretOffsets(containerEl) {
     let done = false;
     const walk = (node) => {
       if (done) return;
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const tag = node.tagName;
+        const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
+        if (isBlock && node !== containerEl && node.previousSibling && node.previousSibling.nodeName !== "BR") {
+          total += 1;
+        }
+      }
       if (node === targetNode) {
         if (node.nodeType === Node.TEXT_NODE) {
           total += targetOffset;
@@ -297,10 +304,6 @@ function getCaretOffsets(containerEl) {
         if (_isEditorCheckboxInput(node)) {
           total += 4;
           return;
-        }
-        const isBlock = (tag === "DIV" || tag === "P" || tag === "LI");
-        if (isBlock && node !== containerEl && node.previousSibling) {
-          total += 1;
         }
         const kids = node.childNodes;
         for (let i = 0; i < kids.length; i++) {

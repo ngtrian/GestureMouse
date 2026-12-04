@@ -196,3 +196,29 @@ test("Enter on empty list item exits list and syncFromNote rejects stale updated
 
   session.finish();
 });
+
+test("normalizeEditorDom preserves caret on new line after pressing Enter at end of sentence", () => {
+  const { window, document, ctx } = createEditorEnv();
+  const hostEl = document.getElementById("host");
+  const viewEl = document.getElementById("view");
+  const note = { id: "n4", text: "hello", updatedAt: 100 };
+  const session = ctx.createNoteEditorSession({ note, hostEl, viewEl, beforeEl: viewEl });
+
+  // Simulate Chromium Enter at end of "hello" -> "hello<div><br></div>" with caret at (div, 0)
+  session.editor.innerHTML = "hello<div><br></div>";
+  const div = session.editor.querySelector("div");
+  const sel = window.getSelection();
+  const r = document.createRange();
+  r.setStart(div, 0);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+
+  ctx.normalizeEditorDom(session.editor, true);
+  assert.equal(session.editor.innerHTML, "hello<br><br>");
+  const after = sel.getRangeAt(0);
+  assert.equal(after.startContainer, session.editor);
+  assert.equal(after.startOffset, 2); // right after first <br>, on line 2
+
+  session.finish();
+});

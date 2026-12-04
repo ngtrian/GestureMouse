@@ -2710,7 +2710,7 @@ mark.search-hl {
   line-height: 1.48;
   word-break: break-word;
   white-space: pre-wrap;
-  max-height: 145px;
+  max-height: 220px;
   overflow: hidden;
 }
 .note-view.is-truncated {
