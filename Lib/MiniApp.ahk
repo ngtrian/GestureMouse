@@ -677,7 +677,7 @@ MiniApp_GetEffectiveMobileUA(win, w := 0, h := 0) {
 
 MiniApp_ComputeAutoZoom(w, h) {
     if (w > 0 && w < h && w <= 420)
-        return Round(Max(0.72, Min(0.96, (w - 8) / 420.0)), 2)
+        return Round(Max(0.72, Min(0.95, (w - 8) / 440.0)), 2)
     return 1.0
 }
 
@@ -792,8 +792,9 @@ MiniApp_OpenWindow(id) {
         y := waT + Round((waB - waT - physH) / 2)
     }
 
+    isDark := MiniApp_IsDarkTheme()
     g := Gui("+Resize -Caption +MinSize280x260", app.name)
-    g.BackColor := "18181B"
+    g.BackColor := isDark ? "18181B" : "E3E9F4"
     g.MarginX := 0
     g.MarginY := 0
 
@@ -837,7 +838,7 @@ MiniApp_OpenWindow(id) {
     MiniApp_ApplyPinState(win)
 
     ; Khởi tạo WebView2 với allowBrowserFeatures = true và padding = 4px cho viền resize
-    wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), 0xFF18181B, true)
+    wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), isDark ? 0xFF18181B : 0xFFE3E9F4, true)
     wv.Padding := 4
     wv.BlockPopups := MiniApp_Settings.blockPopups
     wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
@@ -860,21 +861,23 @@ MiniApp_OnWebViewReady(win, host) {
     useMobile := MiniApp_GetEffectiveMobileUA(win)
     win.lastAutoMobile := useMobile
     MiniApp_ApplyUserAgent(host, useMobile, win.app.url)
-    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom, tự động nhận tiêu đề trang, làm mảnh thanh cuộn và tự vừa ngang
+    ; Bơm script theo dõi cuộn lên/xuống, phím F11/Esc/Zoom/Preset, tự động nhận tiêu đề trang, làm mảnh thanh cuộn và tự vừa ngang
     js := "(function(){"
         . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
-        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}ytm-slim-video-action-bar-renderer .slim-video-action-bar-actions{max-width:100%!important;overflow-x:auto!important;scrollbar-width:none!important;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
+        . "function injectThinScroll(){try{if(document.getElementById('__gmThinScroll'))return;var st=document.createElement('style');st.id='__gmThinScroll';st.textContent='::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.38);border-radius:999px;}::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.6);}::-webkit-scrollbar-track{background:transparent;}ytm-watch,ytm-single-column-watch-next-results-renderer,ytm-slim-video-metadata-section-renderer,ytm-item-section-renderer{max-width:100vw!important;overflow-x:hidden!important;}ytm-slim-video-action-bar-renderer .slim-video-action-bar-actions{max-width:100%!important;overflow-x:auto!important;scrollbar-width:none!important;}';(document.head||document.documentElement).appendChild(st);}catch(e){}}"
         . "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',injectThinScroll);}else{injectThinScroll();}"
-        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitSent=false;"
+        . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
-        . "function checkFit(){if(fitSent)return;var sw=document.documentElement?document.documentElement.scrollWidth:0;var iw=window.innerWidth||0;if(sw>iw+4&&iw>100){fitSent=true;send('fitZoom',{ratio:iw/sw});}}"
+        . "function checkFit(){var sw=document.documentElement?document.documentElement.scrollWidth:0;var iw=window.innerWidth||0;if(sw>iw+4&&iw>100){send('fitZoom',{ratio:iw/sw});}else if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}}"
+        . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,280);}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
-        . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}}},true);"
-        . "window.addEventListener('DOMContentLoaded',function(){pushMeta();setTimeout(checkFit,350);});"
-        . "window.addEventListener('load',function(){pushMeta();setTimeout(checkFit,300);});"
-        . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);"
+        . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}else if(e.key==='1'){e.preventDefault();send('presetSmall');}else if(e.key==='2'){e.preventDefault();send('presetMedium');}else if(e.key==='3'){e.preventDefault();send('presetLarge');}}},true);"
+        . "window.addEventListener('DOMContentLoaded',function(){pushMeta();scheduleFit();});"
+        . "window.addEventListener('load',function(){pushMeta();scheduleFit();});"
+        . "window.addEventListener('yt-navigate-finish',function(){pushMeta();scheduleFit();});"
+        . "setTimeout(pushMeta,600);setTimeout(pushMeta,1800);setTimeout(checkFit,1200);setTimeout(checkFit,2600);"
         . "})();"
     host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
@@ -905,6 +908,12 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         MiniApp_AdjustZoom(win, -0.1)
     } else if (ev = "zoomReset") {
         MiniApp_SetZoom(win, 0.0)
+    } else if (ev = "presetSmall") {
+        SetTimer(() => MiniApp_ApplySizePreset(win, 320, 580), -10)
+    } else if (ev = "presetMedium") {
+        SetTimer(() => MiniApp_ApplySizePreset(win, 390, 700), -10)
+    } else if (ev = "presetLarge") {
+        SetTimer(() => MiniApp_ApplySizePreset(win, 450, 800), -10)
     } else if (ev = "fitZoom") {
         if ((!win.app.HasOwnProp("zoom") || win.app.zoom <= 0) && !win.isFullscreen && IsObject(win.wv) && win.wv.Controller) {
             if (RegExMatch(jsonStr, '"ratio"\s*:\s*([0-9.]+)', &rm)) {
@@ -1403,19 +1412,9 @@ MiniApp_PollHeaderHover(win) {
         win.leaveTicks := 0
         win.autoHideTicks := 0
         MiniApp_ShowHeaderBar(win)
-    } else if (win.headerVisible) {
-        if (inHeaderBar) {
-            win.leaveTicks := 0
-            win.autoHideTicks := 0
-        } else {
-            if (!MiniApp_Settings.autoHideHeader)
-                return
-            win.autoHideTicks += 1
-            if (win.autoHideTicks >= 32) { ; ~2.9s không tương tác ngoài header -> tự ẩn
-                win.autoHideTicks := 0
-                MiniApp_HideHeaderBar(win)
-            }
-        }
+    } else if (win.headerVisible && inHeaderBar) {
+        win.leaveTicks := 0
+        win.autoHideTicks := 0
     }
 }
 
@@ -1488,16 +1487,18 @@ MiniApp_ShowHeaderMenu(win) {
         y := waT + 100
     }
 
+    isDark := MiniApp_IsDarkTheme()
     if (!MiniApp_MenuGui) {
         g := Gui("-Caption +ToolWindow +AlwaysOnTop", "MiniAppMenu")
-        g.BackColor := "FFFFFF"
+        g.BackColor := isDark ? "222631" : "FFFFFF"
         g.MarginX := 0
         g.MarginY := 0
-        g.Show("x" . x . " y" . y . " w" . w . " h" . h)
+        g.Show("Hide w" . w . " h" . h)
+        DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
         MiniApp_ApplyRoundedCorners(g.Hwnd, 2)
         MiniApp_MenuGui := g
         MiniApp_MenuVisible := true
-        wv := WebView2Host(g, "", MiniApp_OnMenuReady, 0xFFFFFFFF, false)
+        wv := WebView2Host(g, "", MiniApp_OnMenuReady, isDark ? 0xFF222631 : 0xFFFFFFFF, false)
         wv.OnMessage := MiniApp_OnMenuMessage
         MiniApp_MenuWV := wv
         try WinActivate("ahk_id " . g.Hwnd)
@@ -1505,7 +1506,10 @@ MiniApp_ShowHeaderMenu(win) {
     }
 
     MiniApp_MenuVisible := true
-    MiniApp_MenuGui.Show("x" . x . " y" . y . " w" . w . " h" . h)
+    MiniApp_MenuGui.BackColor := isDark ? "222631" : "FFFFFF"
+    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", physW, "Int", physH, "UInt", 0x0044)
+    if (MiniApp_MenuWV)
+        MiniApp_MenuWV.SetBackgroundColor(isDark ? 0xFF222631 : 0xFFFFFFFF)
     MiniApp_ApplyRoundedCorners(MiniApp_MenuGui.Hwnd, 2)
     if (MiniApp_MenuWV)
         MiniApp_MenuWV.SetVisible(true)
@@ -1554,8 +1558,8 @@ MiniApp_OnMenuMessage(jsonStr) {
             if (h > 100 && MiniApp_MenuGui) {
                 try {
                     dpi := A_ScreenDPI / 96.0
-                    logicalH := Max(180, Round(h / dpi) + 2)
-                    MiniApp_MenuGui.Show("w268 h" . logicalH . " NoActivate")
+                    logicalH := Max(220, Integer(h) + 2)
+                    DllCall("SetWindowPos", "Ptr", MiniApp_MenuGui.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", Round(268 * dpi), "Int", Round(logicalH * dpi), "UInt", 0x0016)
                     if (MiniApp_MenuWV)
                         MiniApp_MenuWV.Resize()
                 }
@@ -2157,9 +2161,24 @@ MiniApp_OnHotkeyZoom(delta) {
         MiniApp_AdjustZoom(win, delta)
 }
 
+MiniApp_OnHotkeyPreset(sz) {
+    win := MiniApp_GetActiveWindow()
+    if (!IsObject(win))
+        return
+    if (sz = "small")
+        MiniApp_ApplySizePreset(win, 320, 580)
+    else if (sz = "medium")
+        MiniApp_ApplySizePreset(win, 390, 700)
+    else if (sz = "large")
+        MiniApp_ApplySizePreset(win, 450, 800)
+}
+
 #HotIf MiniApp_IsActiveWindow()
 F11::MiniApp_OnHotkeyF11()
 Esc::MiniApp_OnHotkeyEsc()
+^1::MiniApp_OnHotkeyPreset("small")
+^2::MiniApp_OnHotkeyPreset("medium")
+^3::MiniApp_OnHotkeyPreset("large")
 ^=::MiniApp_OnHotkeyZoom(0.1)
 ^+::MiniApp_OnHotkeyZoom(0.1)
 ^NumpadAdd::MiniApp_OnHotkeyZoom(0.1)

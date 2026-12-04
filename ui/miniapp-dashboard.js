@@ -6,7 +6,6 @@
 
   let state = { apps: [], settings: {}, strings: {}, lang: "vi" };
   let activeMenuApp = null;
-  let deleteConfirmArmed = false;
 
   const el = {
     inpOmni: document.getElementById("inpOmni"),
@@ -16,14 +15,8 @@
     formPanel: document.getElementById("formPanel"),
     settingsPanel: document.getElementById("settingsPanel"),
     settingsTitle: document.getElementById("settingsTitle"),
-    optAutoPinTray: document.getElementById("optAutoPinTray"),
-    lblOptAutoPinTray: document.getElementById("lblOptAutoPinTray"),
-    optDefaultMobile: document.getElementById("optDefaultMobile"),
-    lblOptDefaultMobile: document.getElementById("lblOptDefaultMobile"),
     optAutoHideHeader: document.getElementById("optAutoHideHeader"),
     lblOptAutoHideHeader: document.getElementById("lblOptAutoHideHeader"),
-    optShowHeaderOpen: document.getElementById("optShowHeaderOpen"),
-    lblOptShowHeaderOpen: document.getElementById("lblOptShowHeaderOpen"),
     optBlockPopups: document.getElementById("optBlockPopups"),
     lblOptBlockPopups: document.getElementById("lblOptBlockPopups"),
     optCloseOnX: document.getElementById("optCloseOnX"),
@@ -50,7 +43,6 @@
     recentHeader: document.getElementById("recentHeader"),
     recentList: document.getElementById("recentList"),
     tileMenu: document.getElementById("tileMenu"),
-    tmOpen: document.getElementById("tmOpen"),
     tmTray: document.getElementById("tmTray"),
     tmEdit: document.getElementById("tmEdit"),
     tmDelete: document.getElementById("tmDelete")
@@ -69,17 +61,12 @@
     el.btnCancelForm.textContent = t("MA_Cancel", "Hủy");
     el.btnSaveForm.textContent = t("MA_Save", "Lưu");
     el.settingsTitle.textContent = t("MA_SettingsTitle", "Tùy chọn Mini Apps");
-    el.lblOptAutoPinTray.textContent = t("MA_OptAutoPinTray", "Tự động ghim app mới vào System Tray");
-    el.lblOptDefaultMobile.textContent = t("MA_OptDefaultMobile", "Mặc định dùng giao diện điện thoại");
     el.lblOptAutoHideHeader.textContent = t("MA_OptAutoHideHeader", "Tự động ẩn thanh tiêu đề khi cuộn xuống");
-    el.lblOptShowHeaderOpen.textContent = t("MA_OptShowHeaderOpen", "Hiện thanh tiêu đề khi vừa mở app");
     el.lblOptBlockPopups.textContent = t("MA_OptBlockPopups", "Chặn mở cửa sổ popup");
     el.lblOptCloseOnX.textContent = t("MA_OptCloseOnX", "Nhấn nút X để đóng hẳn (thay vì ẩn)");
     el.recentHeader.textContent = t("MA_RecentTitle", "Mở gần đây");
     el.tmEdit.textContent = t("MA_Edit", "Sửa");
-    if (!deleteConfirmArmed) {
-      el.tmDelete.textContent = t("MA_Delete", "Xóa");
-    }
+    el.tmDelete.textContent = t("MA_Delete", "Xóa");
   }
 
   function looksLikeUrl(str) {
@@ -116,10 +103,7 @@
 
   function applySettings() {
     const s = state.settings || {};
-    el.optAutoPinTray.checked = s.autoPinTray !== undefined ? !!s.autoPinTray : true;
-    el.optDefaultMobile.checked = s.defaultMobileUA !== undefined ? !!s.defaultMobileUA : true;
     el.optAutoHideHeader.checked = s.autoHideHeader !== undefined ? !!s.autoHideHeader : true;
-    el.optShowHeaderOpen.checked = s.showHeaderOnOpen !== undefined ? !!s.showHeaderOnOpen : true;
     el.optBlockPopups.checked = s.blockPopups !== undefined ? !!s.blockPopups : true;
     el.optCloseOnX.checked = !!s.closeOnX;
   }
@@ -183,15 +167,11 @@
 
   function showTileMenu(app, clientX, clientY) {
     activeMenuApp = app;
-    deleteConfirmArmed = false;
-    el.tmDelete.classList.remove("confirming");
-    el.tmDelete.textContent = t("MA_Delete", "Xóa");
-    el.tmOpen.textContent = app.isOpen ? t("MA_MenuHide", "Ẩn") : t("MA_MenuOpen", "Mở");
     el.tmTray.textContent = app.pinTray ? t("MA_MenuUnpinTray", "Bỏ khỏi System Tray") : t("MA_MenuPinTray", "Thêm vào System Tray");
     el.tileMenu.classList.remove("hidden");
 
     const mw = el.tileMenu.offsetWidth || 160;
-    const mh = el.tileMenu.offsetHeight || 140;
+    const mh = el.tileMenu.offsetHeight || 110;
     const x = Math.min(clientX, window.innerWidth - mw - 8);
     const y = Math.min(clientY, window.innerHeight - mh - 8);
     el.tileMenu.style.left = Math.max(8, x) + "px";
@@ -200,9 +180,6 @@
 
   function hideTileMenu() {
     activeMenuApp = null;
-    deleteConfirmArmed = false;
-    el.tmDelete.classList.remove("confirming");
-    el.tmDelete.textContent = t("MA_Delete", "Xóa");
     el.tileMenu.classList.add("hidden");
   }
 
@@ -469,18 +446,15 @@
   function pushSettings() {
     post({
       action: "saveSettings",
-      autoPinTray: el.optAutoPinTray.checked,
-      defaultMobileUA: el.optDefaultMobile.checked,
+      autoPinTray: true,
+      defaultMobileUA: true,
       autoHideHeader: el.optAutoHideHeader.checked,
-      showHeaderOnOpen: el.optShowHeaderOpen.checked,
+      showHeaderOnOpen: true,
       blockPopups: el.optBlockPopups.checked,
       closeOnX: el.optCloseOnX.checked
     });
   }
-  el.optAutoPinTray.addEventListener("change", pushSettings);
-  el.optDefaultMobile.addEventListener("change", pushSettings);
   el.optAutoHideHeader.addEventListener("change", pushSettings);
-  el.optShowHeaderOpen.addEventListener("change", pushSettings);
   el.optBlockPopups.addEventListener("change", pushSettings);
   el.optCloseOnX.addEventListener("change", pushSettings);
 
@@ -528,10 +502,6 @@
     if (e.key === "Enter") submitForm();
   });
 
-  el.tmOpen.addEventListener("click", () => {
-    if (activeMenuApp) post({ action: "open", id: activeMenuApp.id });
-    hideTileMenu();
-  });
   el.tmTray.addEventListener("click", () => {
     if (activeMenuApp) post({ action: "toggleTray", id: activeMenuApp.id });
     hideTileMenu();
@@ -541,12 +511,6 @@
   });
   el.tmDelete.addEventListener("click", () => {
     if (!activeMenuApp) return;
-    if (!deleteConfirmArmed) {
-      deleteConfirmArmed = true;
-      el.tmDelete.classList.add("confirming");
-      el.tmDelete.textContent = t("MA_DeleteConfirm", "Xác nhận xóa?");
-      return;
-    }
     post({ action: "delete", id: activeMenuApp.id });
     hideTileMenu();
   });
