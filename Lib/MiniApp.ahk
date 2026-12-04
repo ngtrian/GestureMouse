@@ -30,6 +30,7 @@ InitMiniApp() {
         MiniApp_HooksInstalled := true
         OnMessage(0x0083, MiniApp_OnNcCalcSize)        ; WM_NCCALCSIZE
         OnMessage(0x0084, MiniApp_OnNcHitTest)         ; WM_NCHITTEST
+        OnMessage(0x0214, MiniApp_OnSizing)            ; WM_SIZING (khóa tỷ lệ điện thoại)
         OnMessage(0x0046, MiniApp_OnWindowPosChanging) ; WM_WINDOWPOSCHANGING
         OnMessage(0x0006, MiniApp_OnActivate)          ; WM_ACTIVATE
         OnExit(MiniApp_OnExit)
@@ -271,8 +272,11 @@ MiniApp_OnNcCalcSize(wParam, lParam, msg, hwnd) {
 }
 
 MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
-    global MiniApp_HwndToId
+    global MiniApp_HwndToId, MiniApp_Windows
     if (!MiniApp_HwndToId.Has(hwnd))
+        return
+    id := MiniApp_HwndToId[hwnd]
+    if (MiniApp_Windows.Has(id) && MiniApp_Windows[id].isFullscreen)
         return
     x := (lParam << 48) >> 48
     y := (lParam << 32) >> 48
@@ -281,11 +285,12 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return
     left := NumGet(rc, 0, "Int"), top := NumGet(rc, 4, "Int")
     right := NumGet(rc, 8, "Int"), bottom := NumGet(rc, 12, "Int")
-    grip := 7
+    grip := 9
     onLeft := (x >= left && x < left + grip)
     onRight := (x <= right && x > right - grip)
     onTop := (y >= top && y < top + grip)
     onBottom := (y <= bottom && y > bottom - grip)
+    ; Chỉ cho phép kéo 4 góc (khóa resize chỉ chiều ngang hoặc chỉ chiều đứng)
     if (onTop && onLeft)
         return 13 ; HTTOPLEFT
     if (onTop && onRight)
@@ -294,14 +299,37 @@ MiniApp_OnNcHitTest(wParam, lParam, msg, hwnd) {
         return 16 ; HTBOTTOMLEFT
     if (onBottom && onRight)
         return 17 ; HTBOTTOMRIGHT
-    if (onLeft)
-        return 10 ; HTLEFT
-    if (onRight)
-        return 11 ; HTRIGHT
-    if (onTop)
-        return 12 ; HTTOP
-    if (onBottom)
-        return 15 ; HTBOTTOM
+}
+
+MiniApp_OnSizing(wParam, lParam, msg, hwnd) {
+    global MiniApp_HwndToId, MiniApp_Windows
+    if (!MiniApp_HwndToId.Has(hwnd))
+        return
+    id := MiniApp_HwndToId[hwnd]
+    if (MiniApp_Windows.Has(id) && MiniApp_Windows[id].isFullscreen)
+        return
+    left := NumGet(lParam, 0, "Int")
+    top := NumGet(lParam, 4, "Int")
+    right := NumGet(lParam, 8, "Int")
+    bottom := NumGet(lParam, 12, "Int")
+    w := Max(280, right - left)
+    h := Max(360, Round(w * 844 / 390))
+
+    ; Giữ cố định cạnh đối diện theo góc đang kéo
+    if (wParam = 7) { ; WMSZ_BOTTOMLEFT
+        NumPut("Int", right - w, lParam, 0)
+        NumPut("Int", top + h, lParam, 12)
+    } else if (wParam = 5) { ; WMSZ_TOPRIGHT
+        NumPut("Int", bottom - h, lParam, 4)
+        NumPut("Int", left + w, lParam, 8)
+    } else if (wParam = 4) { ; WMSZ_TOPLEFT
+        NumPut("Int", right - w, lParam, 0)
+        NumPut("Int", bottom - h, lParam, 4)
+    } else { ; WMSZ_BOTTOMRIGHT = 8 và mặc định
+        NumPut("Int", left + w, lParam, 8)
+        NumPut("Int", top + h, lParam, 12)
+    }
+    return 1
 }
 
 MiniApp_OnWindowPosChanging(wParam, lParam, msg, hwnd) {
@@ -402,12 +430,18 @@ MiniApp_OpenWindow(id) {
         gui: g,
         wv: "",
         headerGui: "",
+        backBtn: "",
+        fwdBtn: "",
+        refBtn: "",
         iconCtrl: "",
         titleCtrl: "",
         moreBtn: "",
         headerVisible: false,
         menuOpen: false,
         leaveTicks: 0,
+        autoHideTicks: 0,
+        isFullscreen: false,
+        preFsBounds: "",
         saveTimerFn: "",
         hoverTimerFn: ""
     }
@@ -428,6 +462,7 @@ MiniApp_OpenWindow(id) {
     ; Khởi tạo WebView2 với allowBrowserFeatures = true và padding = 4px cho viền resize
     wv := WebView2Host(g, "", (host) => MiniApp_OnWebViewReady(win, host), 0xFF18181B, true)
     wv.Padding := 4
+    wv.OnMessage := (jsonStr) => MiniApp_OnWebViewMessage(win, jsonStr)
     win.wv := wv
 
     hoverFn := (*) => MiniApp_PollHeaderHover(win)
@@ -440,8 +475,36 @@ MiniApp_OpenWindow(id) {
 
 MiniApp_OnWebViewReady(win, host) {
     MiniApp_ApplyUserAgent(host, win.app.mobileUA)
+    ; Bơm script theo dõi cuộn lên/xuống và phím F11/Esc trên mọi trang web
+    js := "(function(){"
+        . "if(window.__gmMiniAppHooked)return;window.__gmMiniAppHooked=true;"
+        . "var lastY=window.scrollY||0,lastT=0;"
+        . "function send(ev){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{window.chrome.webview.postMessage({__gmMiniApp:true,event:ev});}catch(e){}}"
+        . "window.addEventListener('wheel',function(e){if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
+        . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
+        . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}},true);"
+        . "})();"
+    host.AddScriptToExecuteOnDocumentCreated(js)
     host.Navigate(win.app.url)
     host.Resize()
+}
+
+MiniApp_OnWebViewMessage(win, jsonStr) {
+    if (!InStr(jsonStr, "__gmMiniApp"))
+        return
+    ev := JsonGetStr(jsonStr, "event")
+    if (ev = "scrollUp") {
+        win.autoHideTicks := 0
+        MiniApp_ShowHeaderBar(win)
+    } else if (ev = "scrollDown") {
+        if (!win.menuOpen && !MiniApp_IsCursorInHeader(win))
+            MiniApp_HideHeaderBar(win)
+    } else if (ev = "f11") {
+        SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
+    } else if (ev = "esc") {
+        if (win.isFullscreen)
+            SetTimer(() => MiniApp_ToggleFullscreen(win), -10)
+    }
 }
 
 MiniApp_ShowWindow(id) {
@@ -500,6 +563,8 @@ MiniApp_OnWindowSize(win, minMax, nw, nh) {
 }
 
 MiniApp_SaveWindowBounds(win) {
+    if (win.isFullscreen)
+        return
     try {
         win.gui.GetPos(&x, &y, &w, &h)
         if (w >= 280 && h >= 360) {
@@ -512,31 +577,111 @@ MiniApp_SaveWindowBounds(win) {
     }
 }
 
+MiniApp_ToggleFullscreen(win) {
+    hwnd := win.gui.Hwnd
+    if (!win.isFullscreen) {
+        try {
+            win.gui.GetPos(&px, &py, &pw, &ph)
+            win.preFsBounds := { x: px, y: py, w: pw, h: ph }
+        }
+        win.isFullscreen := true
+        ; Tìm màn hình chứa cửa sổ hiện tại
+        hMon := DllCall("MonitorFromWindow", "Ptr", hwnd, "UInt", 2, "Ptr")
+        mi := Buffer(40, 0)
+        NumPut("UInt", 40, mi, 0)
+        if (DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", mi.Ptr, "Int")) {
+            mL := NumGet(mi, 4, "Int"), mT := NumGet(mi, 8, "Int")
+            mR := NumGet(mi, 12, "Int"), mB := NumGet(mi, 16, "Int")
+        } else {
+            MonitorGet(, &mL, &mT, &mR, &mB)
+        }
+        if (IsObject(win.wv))
+            win.wv.Padding := 0
+        MiniApp_ApplyRoundedCorners(hwnd, 1) ; DWMWCP_DONOTROUND
+        win.gui.Show("x" . mL . " y" . mT . " w" . (mR - mL) . " h" . (mB - mT))
+    } else {
+        win.isFullscreen := false
+        if (IsObject(win.wv))
+            win.wv.Padding := 4
+        MiniApp_ApplyRoundedCorners(hwnd, 2) ; DWMWCP_ROUND
+        if (IsObject(win.preFsBounds)) {
+            b := win.preFsBounds
+            win.gui.Show("x" . b.x . " y" . b.y . " w" . b.w . " h" . b.h)
+        } else {
+            win.gui.Show("w" . win.app.width . " h" . win.app.height)
+        }
+    }
+    if (IsObject(win.wv))
+        win.wv.Resize()
+    MiniApp_SyncHeaderPosition(win)
+}
+
+MiniApp_IsActiveWindow() {
+    global MiniApp_HwndToId, MiniApp_Windows
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (MiniApp_HwndToId.Has(fg))
+        return true
+    for _, win in MiniApp_Windows {
+        if (IsObject(win.headerGui) && win.headerGui.Hwnd = fg)
+            return true
+    }
+    return false
+}
+
+MiniApp_OnHotkeyF11() {
+    global MiniApp_HwndToId, MiniApp_Windows
+    fg := DllCall("GetForegroundWindow", "Ptr")
+    if (MiniApp_HwndToId.Has(fg)) {
+        id := MiniApp_HwndToId[fg]
+        if (MiniApp_Windows.Has(id))
+            MiniApp_ToggleFullscreen(MiniApp_Windows[id])
+        return
+    }
+    for _, win in MiniApp_Windows {
+        if (IsObject(win.headerGui) && win.headerGui.Hwnd = fg) {
+            MiniApp_ToggleFullscreen(win)
+            return
+        }
+    }
+}
+
 ; ========================================================
-; THANH TIÊU ĐỀ NHỎ GỌN (ẨN MẶC ĐỊNH, HIỆN KHI HOVER HEADER)
+; THANH TIÊU ĐỀ HIỆN ĐẠI (ẨN MẶC ĐỊNH, HIỆN KHI CUỘN LÊN)
 ; ========================================================
 MiniApp_CreateHeaderBar(win) {
     hg := Gui("-Caption +ToolWindow +Owner" . win.gui.Hwnd)
-    hg.BackColor := "202024"
+    hg.BackColor := "1C1E26"
     hg.MarginX := 0
     hg.MarginY := 0
-    hg.SetFont("s9 cF4F4F5", "Segoe UI")
+    hg.SetFont("s10 cE2E8F0", "Segoe UI")
+
+    backBtn := hg.AddText("x6 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "←")
+    fwdBtn := hg.AddText("x32 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "→")
+    refBtn := hg.AddText("x58 y5 w26 h26 Center +0x200 BackgroundTrans cCBD5E1", "↻")
 
     favPath := MiniApp_GetCachedFaviconPath(win.app.url)
     if (favPath != "" && FileExist(favPath)) {
-        iconCtrl := hg.AddPicture("x10 y9 w16 h16 BackgroundTrans", favPath)
+        iconCtrl := hg.AddPicture("x110 y10 w16 h16 BackgroundTrans", favPath)
     } else {
-        iconCtrl := hg.AddText("x10 y8 w16 h18 Center BackgroundTrans cA1A1AA", "●")
+        iconCtrl := hg.AddText("x110 y9 w16 h18 Center BackgroundTrans c60A5FA", "●")
     }
-    titleCtrl := hg.AddText("x32 y8 w200 h18 +0x8000 BackgroundTrans cF4F4F5", win.app.name) ; SS_ENDELLIPSIS = 0x8000
-    moreBtn := hg.AddText("x240 y5 w28 h24 Center +0x200 BackgroundTrans cE4E4E7", "⋯")
+    titleCtrl := hg.AddText("x130 y9 w120 h18 +0x8000 BackgroundTrans cF8FAFC", win.app.name) ; SS_ENDELLIPSIS = 0x8000
+    titleCtrl.SetFont("s9.5 Semibold", "Segoe UI")
+
+    moreBtn := hg.AddText("x260 y5 w28 h26 Center +0x200 BackgroundTrans cE2E8F0", "⋯")
     moreBtn.SetFont("s12 Bold", "Segoe UI")
 
+    backBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.back()") : 0))
+    fwdBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.forward()") : 0))
+    refBtn.OnEvent("Click", (*) => (IsObject(win.wv) ? win.wv.Reload() : 0))
     iconCtrl.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
     titleCtrl.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
     moreBtn.OnEvent("Click", (*) => MiniApp_ShowHeaderMenu(win))
 
     win.headerGui := hg
+    win.backBtn := backBtn
+    win.fwdBtn := fwdBtn
+    win.refBtn := refBtn
     win.iconCtrl := iconCtrl
     win.titleCtrl := titleCtrl
     win.moreBtn := moreBtn
@@ -550,9 +695,10 @@ MiniApp_TryUpdateHeaderIcon(win, favPath) {
             win.iconCtrl.Value := favPath
         } else {
             win.iconCtrl.Visible := false
-            newPic := win.headerGui.AddPicture("x10 y9 w16 h16 BackgroundTrans", favPath)
+            newPic := win.headerGui.AddPicture("x110 y10 w16 h16 BackgroundTrans", favPath)
             newPic.OnEvent("Click", (*) => MiniApp_StartDragWindow(win))
             win.iconCtrl := newPic
+            MiniApp_SyncHeaderPosition(win)
         }
     }
 }
@@ -560,11 +706,14 @@ MiniApp_TryUpdateHeaderIcon(win, favPath) {
 MiniApp_UpdateHeaderTitle(win) {
     if (IsObject(win.titleCtrl)) {
         try win.titleCtrl.Text := win.app.name
+        MiniApp_SyncHeaderPosition(win)
     }
     try win.gui.Title := win.app.name
 }
 
 MiniApp_StartDragWindow(win) {
+    if (win.isFullscreen)
+        return
     try {
         PostMessage(0x00A1, 2, 0, , "ahk_id " . win.gui.Hwnd) ; WM_NCLBUTTONDOWN HTCAPTION
         SetTimer(() => MiniApp_SyncHeaderPosition(win), -30)
@@ -576,15 +725,29 @@ MiniApp_SyncHeaderPosition(win) {
         return
     try {
         win.gui.GetPos(&wx, &wy, &ww, &wh)
-        hw := Max(120, ww - 8)
-        win.headerGui.Show("NoActivate x" . (wx + 4) . " y" . (wy + 4) . " w" . hw . " h34")
-        win.titleCtrl.Move(32, 8, Max(60, hw - 70), 18)
-        win.moreBtn.Move(hw - 34, 5, 28, 24)
-        MiniApp_ApplyRoundedCorners(win.headerGui.Hwnd, 3) ; DWMWCP_ROUNDSMALL = 3
+        pad := win.isFullscreen ? 0 : 4
+        hw := Max(200, ww - pad * 2)
+        win.headerGui.Show("NoActivate x" . (wx + pad) . " y" . (wy + pad) . " w" . hw . " h36")
+
+        ; Bên trái: Back, Forward, Refresh; Bên phải: More (...); Giữa: Icon + Tên app
+        win.backBtn.Move(6, 5, 26, 26)
+        win.fwdBtn.Move(32, 5, 26, 26)
+        win.refBtn.Move(58, 5, 26, 26)
+        win.moreBtn.Move(hw - 34, 5, 28, 26)
+
+        centerAvail := Max(60, hw - 132)
+        estTextW := Min(centerAvail - 22, Max(44, StrLen(win.app.name) * 7 + 8))
+        groupW := 22 + estTextW
+        startX := 90 + Max(0, Round((centerAvail - groupW) / 2))
+        win.iconCtrl.Move(startX, 10, 16, 16)
+        win.titleCtrl.Move(startX + 22, 9, estTextW, 18)
+
+        MiniApp_ApplyRoundedCorners(win.headerGui.Hwnd, win.isFullscreen ? 1 : 3)
     }
 }
 
 MiniApp_ShowHeaderBar(win) {
+    win.autoHideTicks := 0
     if (win.headerVisible) {
         MiniApp_SyncHeaderPosition(win)
         return
@@ -600,6 +763,14 @@ MiniApp_HideHeaderBar(win) {
     try win.headerGui.Hide()
 }
 
+MiniApp_IsCursorInHeader(win) {
+    if (!IsObject(win.gui))
+        return false
+    MouseGetPos(&mx, &my)
+    win.gui.GetPos(&wx, &wy, &ww, &wh)
+    return (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + 40)
+}
+
 MiniApp_PollHeaderHover(win) {
     if (!IsObject(win.gui) || !DllCall("IsWindowVisible", "Ptr", win.gui.Hwnd)) {
         MiniApp_HideHeaderBar(win)
@@ -611,20 +782,28 @@ MiniApp_PollHeaderHover(win) {
     MouseGetPos(&mx, &my)
     win.gui.GetPos(&wx, &wy, &ww, &wh)
 
-    ; Nếu đang kéo cửa sổ thì đồng bộ vị trí header
     if (win.headerVisible && GetKeyState("LButton", "P")) {
         MiniApp_SyncHeaderPosition(win)
     }
 
-    inHeaderZone := (mx >= wx + 4 && mx <= wx + ww - 4 && my >= wy && my <= wy + 38)
-    if (inHeaderZone) {
+    ; Fallback: rê chuột sát mép trên cùng (10px) để mở header khi trang không cuộn được
+    inTopTrigger := (mx >= wx + 12 && mx <= wx + ww - 12 && my >= wy && my <= wy + 10)
+    inHeaderBar := (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + 40)
+
+    if (inTopTrigger) {
         win.leaveTicks := 0
+        win.autoHideTicks := 0
         MiniApp_ShowHeaderBar(win)
     } else if (win.headerVisible) {
-        win.leaveTicks += 1
-        if (win.leaveTicks >= 4) { ; ~360ms sau khi rời chuột
+        if (inHeaderBar) {
             win.leaveTicks := 0
-            MiniApp_HideHeaderBar(win)
+            win.autoHideTicks := 0
+        } else {
+            win.autoHideTicks += 1
+            if (win.autoHideTicks >= 32) { ; ~2.9s không tương tác ngoài header -> tự ẩn
+                win.autoHideTicks := 0
+                MiniApp_HideHeaderBar(win)
+            }
         }
     }
 }
@@ -632,8 +811,9 @@ MiniApp_PollHeaderHover(win) {
 MiniApp_ShowHeaderMenu(win) {
     app := win.app
     m := Menu()
-    m.Add(L("MA_MenuBack"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("history.back()") : 0))
-    m.Add(L("MA_MenuReload"), (*) => (IsObject(win.wv) ? win.wv.ExecuteScript("location.reload()") : 0))
+    m.Add(L("MA_MenuFullscreen"), (*) => MiniApp_ToggleFullscreen(win))
+    if (win.isFullscreen)
+        m.Check(L("MA_MenuFullscreen"))
     m.Add()
     m.Add(L("MA_MenuMobileUA"), (*) => MiniApp_ToggleMobileUA(win))
     if (app.mobileUA)
@@ -654,7 +834,7 @@ MiniApp_ShowHeaderMenu(win) {
     win.menuOpen := true
     try {
         win.headerGui.GetPos(&hx, &hy, &hw, &hh)
-        m.Show(hx + hw - 150, hy + hh)
+        m.Show(hx + hw - 170, hy + hh)
     }
     win.menuOpen := false
 }
@@ -891,10 +1071,10 @@ ShowMiniAppDashboard() {
     InitMiniApp()
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
-    w := 360
-    h := 500
-    x := waR - w - 14
-    y := waB - h - 14
+    w := 376
+    h := 480
+    x := waR - w - 28
+    y := waB - h - 20
 
     if (!MiniApp_DashGui) {
         g := Gui("-Caption +ToolWindow +AlwaysOnTop", "GestureMouse Mini Apps")
@@ -1013,3 +1193,7 @@ MiniApp_OnDashMessage(jsonStr) {
             MiniApp_DashSuppressBlur := JsonGetBool(jsonStr, "value")
     }
 }
+
+#HotIf MiniApp_IsActiveWindow()
+F11::MiniApp_OnHotkeyF11()
+#HotIf

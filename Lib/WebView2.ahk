@@ -250,6 +250,16 @@ class WebView2Host {
             ComCall(29, this.Core, "WStr", js, "Ptr", 0)
     }
 
+    AddScriptToExecuteOnDocumentCreated(js) {
+        if (this.Core)
+            ComCall(27, this.Core, "WStr", js, "Ptr", 0)
+    }
+
+    Reload() {
+        if (this.Core)
+            ComCall(31, this.Core)
+    }
+
     SetVisible(visible) {
         if (this.Controller)
             ComCall(4, this.Controller, "Int", visible ? 1 : 0)

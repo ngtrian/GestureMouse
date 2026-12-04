@@ -8,38 +8,51 @@
 </head>
 <body>
   <div class="dash-shell">
-    <header class="dash-header">
-      <div class="dash-brand">
-        <span class="dash-logo">📱</span>
-        <span id="lblTitle" class="dash-title">Mini Apps</span>
+    <header class="dash-top">
+      <div class="omni-bar">
+        <span class="omni-icon">🌐</span>
+        <input id="inpOmni" type="text" placeholder="Nhập URL hoặc tìm Mini App..." autocomplete="off" />
+        <button id="btnClearOmni" class="omni-clear hidden" title="Clear">✕</button>
       </div>
-      <div class="dash-actions">
-        <button id="btnToggleAdd" class="btn-primary-sm" title="Add">+ <span id="lblAdd">Thêm</span></button>
-        <button id="btnCloseDash" class="btn-icon" title="Close">✕</button>
-      </div>
+      <button id="btnToggleAdd" class="top-btn primary" title="Thêm Mini App">+</button>
+      <button id="btnCloseDash" class="top-btn" title="Đóng">✕</button>
     </header>
 
     <section id="formPanel" class="form-panel hidden">
       <input type="hidden" id="editId" value="" />
-      <div class="form-row">
-        <label id="lblName" for="inpName">Tên</label>
-        <input id="inpName" type="text" placeholder="YouTube, ChatGPT..." autocomplete="off" />
+      <div class="form-grid">
+        <div class="form-row">
+          <label id="lblName" for="inpName">Tên</label>
+          <input id="inpName" type="text" placeholder="YouTube, ChatGPT..." autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label id="lblUrl" for="inpUrl">URL</label>
+          <input id="inpUrl" type="text" placeholder="https://m.youtube.com" autocomplete="off" />
+        </div>
       </div>
-      <div class="form-row">
-        <label id="lblUrl" for="inpUrl">URL</label>
-        <input id="inpUrl" type="text" placeholder="https://m.youtube.com" autocomplete="off" />
-      </div>
-      <label class="checkbox-row">
-        <input id="chkMobileUA" type="checkbox" checked />
-        <span id="lblMobileUA">Giao diện điện thoại (Mobile UA)</span>
-      </label>
-      <div class="form-footer">
-        <button id="btnCancelForm" class="btn-ghost-sm">Hủy</button>
-        <button id="btnSaveForm" class="btn-primary-sm">Lưu &amp; Mở</button>
+      <div class="form-bottom">
+        <label class="checkbox-row">
+          <input id="chkMobileUA" type="checkbox" checked />
+          <span id="lblMobileUA">Giao diện điện thoại</span>
+        </label>
+        <div class="form-footer">
+          <button id="btnCancelForm" class="btn-ghost-sm">Hủy</button>
+          <button id="btnSaveForm" class="btn-primary-sm">Lưu &amp; Mở</button>
+        </div>
       </div>
     </section>
 
-    <main id="appList" class="app-list"></main>
+    <main id="appGridWrap" class="app-grid-wrap">
+      <div id="appGrid" class="app-grid"></div>
+    </main>
+
+    <div id="tileMenu" class="tile-menu hidden">
+      <button id="tmOpen" class="tm-item">Mở / Ẩn</button>
+      <button id="tmTray" class="tm-item">Ghim System Tray</button>
+      <button id="tmEdit" class="tm-item">Sửa</button>
+      <div class="tm-sep"></div>
+      <button id="tmDelete" class="tm-item danger">Xóa</button>
+    </div>
   </div>
 
   <script src="miniapp-dashboard.js"></script>

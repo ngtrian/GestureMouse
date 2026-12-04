@@ -5,11 +5,12 @@
   };
 
   let state = { apps: [], strings: {}, lang: "vi" };
+  let activeMenuApp = null;
 
   const el = {
-    title: document.getElementById("lblTitle"),
+    inpOmni: document.getElementById("inpOmni"),
+    btnClearOmni: document.getElementById("btnClearOmni"),
     btnToggleAdd: document.getElementById("btnToggleAdd"),
-    lblAdd: document.getElementById("lblAdd"),
     btnCloseDash: document.getElementById("btnCloseDash"),
     formPanel: document.getElementById("formPanel"),
     editId: document.getElementById("editId"),
@@ -21,22 +22,35 @@
     lblMobileUA: document.getElementById("lblMobileUA"),
     btnCancelForm: document.getElementById("btnCancelForm"),
     btnSaveForm: document.getElementById("btnSaveForm"),
-    appList: document.getElementById("appList")
+    appGrid: document.getElementById("appGrid"),
+    tileMenu: document.getElementById("tileMenu"),
+    tmOpen: document.getElementById("tmOpen"),
+    tmTray: document.getElementById("tmTray"),
+    tmEdit: document.getElementById("tmEdit"),
+    tmDelete: document.getElementById("tmDelete")
   };
 
   const t = (key, fallback) => (state.strings && state.strings[key]) || fallback;
 
   function applyStrings() {
-    el.title.textContent = t("MA_DashTitle", "Mini Apps");
-    el.lblAdd.textContent = t("MA_Add", "Thêm");
+    el.inpOmni.placeholder = t("MA_OmniPlaceholder", "Nhập URL hoặc tìm Mini App...");
     el.lblName.textContent = t("MA_FieldName", "Tên");
     el.lblUrl.textContent = t("MA_FieldUrl", "URL");
-    el.lblMobileUA.textContent = t("MA_FieldMobileUA", "Giao diện điện thoại (Mobile UA)");
+    el.lblMobileUA.textContent = t("MA_FieldMobileUA", "Giao diện điện thoại");
     el.btnCancelForm.textContent = t("MA_Cancel", "Hủy");
     el.btnSaveForm.textContent = el.editId.value ? t("MA_Save", "Lưu") : t("MA_SaveOpen", "Lưu & Mở");
+    el.tmEdit.textContent = t("MA_Edit", "Sửa");
+    el.tmDelete.textContent = t("MA_Delete", "Xóa");
+  }
+
+  function looksLikeUrl(str) {
+    const s = str.trim();
+    if (!s || /\s/.test(s)) return false;
+    return /^https?:\/\//i.test(s) || /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(s);
   }
 
   function openForm(app) {
+    hideTileMenu();
     if (app) {
       el.editId.value = app.id;
       el.inpName.value = app.name || "";
@@ -45,12 +59,12 @@
     } else {
       el.editId.value = "";
       el.inpName.value = "";
-      el.inpUrl.value = "";
+      el.inpUrl.value = looksLikeUrl(el.inpOmni.value) ? el.inpOmni.value.trim() : "";
       el.chkMobileUA.checked = true;
     }
     applyStrings();
     el.formPanel.classList.remove("hidden");
-    el.inpUrl.focus();
+    (el.inpUrl.value ? el.inpName : el.inpUrl).focus();
   }
 
   function closeForm() {
@@ -77,108 +91,128 @@
     closeForm();
   }
 
-  function renderList() {
-    el.appList.innerHTML = "";
-    if (!state.apps || state.apps.length === 0) {
+  function showTileMenu(app, clientX, clientY) {
+    activeMenuApp = app;
+    el.tmOpen.textContent = app.isOpen ? t("MA_MenuHide", "Ẩn") : t("MA_MenuOpen", "Mở");
+    el.tmTray.textContent = app.pinTray ? t("MA_MenuUnpinTray", "Bỏ khỏi System Tray") : t("MA_MenuPinTray", "Thêm vào System Tray");
+    el.tileMenu.classList.remove("hidden");
+
+    const mw = el.tileMenu.offsetWidth || 160;
+    const mh = el.tileMenu.offsetHeight || 140;
+    const x = Math.min(clientX, window.innerWidth - mw - 8);
+    const y = Math.min(clientY, window.innerHeight - mh - 8);
+    el.tileMenu.style.left = Math.max(8, x) + "px";
+    el.tileMenu.style.top = Math.max(8, y) + "px";
+  }
+
+  function hideTileMenu() {
+    activeMenuApp = null;
+    el.tileMenu.classList.add("hidden");
+  }
+
+  function renderGrid() {
+    hideTileMenu();
+    el.appGrid.innerHTML = "";
+    const query = el.inpOmni.value.trim().toLowerCase();
+    const filtered = (state.apps || []).filter((app) => {
+      if (!query) return true;
+      return (app.name || "").toLowerCase().includes(query) || (app.host || "").toLowerCase().includes(query);
+    });
+
+    if (filtered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
-      empty.innerHTML =
-        '<div class="empty-icon">📱</div>' +
-        '<div class="empty-text">' + escapeHtml(t("MA_Empty", "Chưa có Mini App nào. Thêm trang web yêu thích để mở nhanh như ứng dụng di động.")) + "</div>" +
-        '<div class="presets"></div>';
-      const presetsWrap = empty.querySelector(".presets");
-      const presets = [
-        { name: "YouTube", url: "https://m.youtube.com" },
-        { name: "ChatGPT", url: "https://chatgpt.com" },
-        { name: "Messenger", url: "https://www.messenger.com" }
-      ];
-      presets.forEach((p) => {
-        const chip = document.createElement("button");
-        chip.className = "preset-chip";
-        chip.textContent = "+ " + p.name;
-        chip.addEventListener("click", () => {
-          openForm({ id: "", name: p.name, url: p.url, mobileUA: true });
+      if (query && looksLikeUrl(query)) {
+        empty.innerHTML =
+          '<div class="empty-icon">🚀</div>' +
+          '<div class="empty-text">' + escapeHtml(t("MA_OmniPressEnter", "Nhấn Enter để mở nhanh URL này thành Mini App")) + "</div>";
+      } else {
+        empty.innerHTML =
+          '<div class="empty-icon">📱</div>' +
+          '<div class="empty-text">' + escapeHtml(t("MA_Empty", "Chưa có Mini App nào. Nhập URL ở trên hoặc chọn nhanh bên dưới.")) + "</div>" +
+          '<div class="presets"></div>';
+        const presetsWrap = empty.querySelector(".presets");
+        const presets = [
+          { name: "YouTube", url: "https://m.youtube.com" },
+          { name: "ChatGPT", url: "https://chatgpt.com" },
+          { name: "Messenger", url: "https://www.messenger.com" }
+        ];
+        presets.forEach((p) => {
+          const chip = document.createElement("button");
+          chip.className = "preset-chip";
+          chip.textContent = "+ " + p.name;
+          chip.addEventListener("click", () => {
+            post({ action: "save", id: "", name: p.name, url: p.url, mobileUA: true, openAfter: true });
+          });
+          presetsWrap.appendChild(chip);
         });
-        presetsWrap.appendChild(chip);
-      });
-      el.appList.appendChild(empty);
+      }
+      el.appGrid.appendChild(empty);
       return;
     }
 
-    state.apps.forEach((app) => {
-      const card = document.createElement("div");
-      card.className = "app-card";
-      card.addEventListener("click", (e) => {
-        if (e.target.closest(".card-btn")) return;
+    filtered.forEach((app) => {
+      const tile = document.createElement("div");
+      tile.className = "app-tile";
+      tile.title = app.name;
+      tile.addEventListener("click", (e) => {
+        if (e.target.closest(".tile-more")) return;
         post({ action: "open", id: app.id });
       });
+      tile.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        showTileMenu(app, e.clientX, e.clientY);
+      });
 
-      const iconWrap = document.createElement("div");
-      iconWrap.className = "app-icon-wrap";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "tile-more";
+      moreBtn.textContent = "⋯";
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const rect = moreBtn.getBoundingClientRect();
+        showTileMenu(app, rect.right - 150, rect.bottom + 4);
+      });
+
+      const iconBox = document.createElement("div");
+      iconBox.className = "tile-icon-box";
       const initial = (app.name || app.host || "?").charAt(0).toUpperCase();
       if (app.favicon) {
         const img = document.createElement("img");
         img.src = app.favicon;
         img.alt = "";
         img.onerror = () => {
-          iconWrap.textContent = initial;
-          if (app.isOpen) {
-            const dot = document.createElement("span");
-            dot.className = "status-dot";
-            iconWrap.appendChild(dot);
-          }
+          iconBox.textContent = initial;
+          appendBadges(iconBox, app);
         };
-        iconWrap.appendChild(img);
+        iconBox.appendChild(img);
       } else {
-        iconWrap.textContent = initial;
+        iconBox.textContent = initial;
       }
-      if (app.isOpen) {
-        const dot = document.createElement("span");
-        dot.className = "status-dot";
-        iconWrap.appendChild(dot);
-      }
+      appendBadges(iconBox, app);
 
-      const info = document.createElement("div");
-      info.className = "app-info";
-      const nm = document.createElement("div");
-      nm.className = "app-name";
-      nm.textContent = app.name;
-      const host = document.createElement("div");
-      host.className = "app-host";
-      host.textContent = app.host || app.url;
-      info.appendChild(nm);
-      info.appendChild(host);
+      const nameEl = document.createElement("div");
+      nameEl.className = "tile-name";
+      nameEl.textContent = app.name;
 
-      const actions = document.createElement("div");
-      actions.className = "app-card-actions";
-
-      const btnTray = document.createElement("button");
-      btnTray.className = "card-btn" + (app.pinTray ? " active" : "");
-      btnTray.title = t("MA_MenuPinTray", "Ghim System Tray");
-      btnTray.textContent = "📥";
-      btnTray.addEventListener("click", () => post({ action: "toggleTray", id: app.id }));
-
-      const btnEdit = document.createElement("button");
-      btnEdit.className = "card-btn";
-      btnEdit.title = t("MA_Edit", "Sửa");
-      btnEdit.textContent = "✎";
-      btnEdit.addEventListener("click", () => openForm(app));
-
-      const btnDel = document.createElement("button");
-      btnDel.className = "card-btn danger";
-      btnDel.title = t("MA_Delete", "Xóa");
-      btnDel.textContent = "🗑";
-      btnDel.addEventListener("click", () => post({ action: "delete", id: app.id }));
-
-      actions.appendChild(btnTray);
-      actions.appendChild(btnEdit);
-      actions.appendChild(btnDel);
-
-      card.appendChild(iconWrap);
-      card.appendChild(info);
-      card.appendChild(actions);
-      el.appList.appendChild(card);
+      tile.appendChild(moreBtn);
+      tile.appendChild(iconBox);
+      tile.appendChild(nameEl);
+      el.appGrid.appendChild(tile);
     });
+  }
+
+  function appendBadges(iconBox, app) {
+    if (app.isOpen) {
+      const dot = document.createElement("span");
+      dot.className = "status-dot";
+      iconBox.appendChild(dot);
+    }
+    if (app.pinTray) {
+      const badge = document.createElement("span");
+      badge.className = "tray-badge";
+      badge.textContent = "T";
+      iconBox.appendChild(badge);
+    }
   }
 
   function escapeHtml(str) {
@@ -188,6 +222,31 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
+
+  el.inpOmni.addEventListener("input", () => {
+    el.btnClearOmni.classList.toggle("hidden", !el.inpOmni.value);
+    renderGrid();
+  });
+
+  el.inpOmni.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const val = el.inpOmni.value.trim();
+      if (looksLikeUrl(val)) {
+        post({ action: "save", id: "", name: "", url: val, mobileUA: true, openAfter: true });
+        el.inpOmni.value = "";
+        el.btnClearOmni.classList.add("hidden");
+      }
+    } else if (e.key === "Escape") {
+      post({ action: "hide" });
+    }
+  });
+
+  el.btnClearOmni.addEventListener("click", () => {
+    el.inpOmni.value = "";
+    el.btnClearOmni.classList.add("hidden");
+    renderGrid();
+    el.inpOmni.focus();
+  });
 
   el.btnToggleAdd.addEventListener("click", () => {
     if (el.formPanel.classList.contains("hidden")) openForm(null);
@@ -203,13 +262,35 @@
     if (e.key === "Enter") submitForm();
   });
 
+  el.tmOpen.addEventListener("click", () => {
+    if (activeMenuApp) post({ action: "open", id: activeMenuApp.id });
+    hideTileMenu();
+  });
+  el.tmTray.addEventListener("click", () => {
+    if (activeMenuApp) post({ action: "toggleTray", id: activeMenuApp.id });
+    hideTileMenu();
+  });
+  el.tmEdit.addEventListener("click", () => {
+    if (activeMenuApp) openForm(activeMenuApp);
+  });
+  el.tmDelete.addEventListener("click", () => {
+    if (activeMenuApp) post({ action: "delete", id: activeMenuApp.id });
+    hideTileMenu();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#tileMenu") && !e.target.closest(".tile-more")) {
+      hideTileMenu();
+    }
+  });
+
   if (wv) {
     wv.addEventListener("message", (event) => {
       const data = event.data;
       if (!data || data.type !== "state") return;
       state = data;
       applyStrings();
-      renderList();
+      renderGrid();
     });
   }
 
