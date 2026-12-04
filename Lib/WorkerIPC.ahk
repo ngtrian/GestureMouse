@@ -73,7 +73,9 @@ WorkerUI_EnsureStarted() {
     if (GM_WorkerUIPid && ProcessExist(GM_WorkerUIPid))
         return false ; Đang khởi động, chờ WORKER_READY
 
-    cmd := '"' . A_ScriptFullPath . '" /worker_ui ' . A_ScriptHwnd
+    cmd := A_IsCompiled
+        ? ('"' . A_ScriptFullPath . '" /worker_ui ' . A_ScriptHwnd)
+        : ('"' . A_AhkPath . '" "' . A_ScriptFullPath . '" /worker_ui ' . A_ScriptHwnd)
     pid := 0
     try {
         Run(cmd, A_ScriptDir, "Hide", &pid)
@@ -87,11 +89,13 @@ WorkerUI_EnsureStarted() {
 }
 
 WorkerIPC_SendToUI(cmd, payload := "") {
-    global GM_IsWorkerUI, GM_WorkerUIHwnd, GM_WorkerPendingQueue
+    global GM_IsWorkerUI, GM_WorkerUIHwnd, GM_WorkerPendingQueue, GM_WorkerUIPid
     if (GM_IsWorkerUI)
         return false
 
     if (WorkerUI_EnsureStarted()) {
+        if (GM_WorkerUIPid)
+            try DllCall("User32\AllowSetForegroundWindow", "UInt", GM_WorkerUIPid)
         if (_WorkerIPC_SendCopyData(GM_WorkerUIHwnd, cmd . "|" . payload))
             return true
         GM_WorkerUIHwnd := 0
@@ -118,10 +122,13 @@ _WorkerIPC_SendCopyData(targetHwnd, text) {
     NumPut("Ptr", GM_IPC_MAGIC, cds, 0)
     NumPut("UInt", strBuf.Size, cds, A_PtrSize)
     NumPut("Ptr", strBuf.Ptr, cds, A_PtrSize * 2)
+    prevDHW := DetectHiddenWindows(true)
     try {
         res := SendMessage(0x004A, A_ScriptHwnd, cds.Ptr, , "ahk_id " . targetHwnd, , , , 4000)
+        DetectHiddenWindows(prevDHW)
         return (res = 1)
     } catch {
+        DetectHiddenWindows(prevDHW)
         return false
     }
 }
@@ -159,10 +166,15 @@ _WorkerIPC_HandleInCore(cmd, payload) {
     switch cmd {
         case "WORKER_READY":
             GM_WorkerUIHwnd := Integer(payload)
+            if (GM_WorkerUIHwnd)
+                try DllCall("User32\GetWindowThreadProcessId", "Ptr", GM_WorkerUIHwnd, "UInt*", &GM_WorkerUIPid)
             q := GM_WorkerPendingQueue
             GM_WorkerPendingQueue := []
-            for _, item in q
+            for _, item in q {
+                if (GM_WorkerUIPid)
+                    try DllCall("User32\AllowSetForegroundWindow", "UInt", GM_WorkerUIPid)
                 _WorkerIPC_SendCopyData(GM_WorkerUIHwnd, item.cmd . "|" . item.payload)
+            }
         case "SETTINGS_READY":
             GM_WorkerSettingsReady := true
             GM_WorkerSettingsHwnd := payload != "" ? Integer(payload) : 0
