@@ -208,6 +208,12 @@ _WorkerIPC_HandleInUI(cmd, payload) {
         case "SETTINGS_TITLE":
             if (IsSet(SettingsGui) && IsObject(SettingsGui))
                 SettingsGui.Title := "GestureMouse - " . payload
+        case "CLOSE_SETTINGS":
+            if (IsSet(SettingsGui) && IsObject(SettingsGui))
+                OnSettingsGuiClose(SettingsGui)
+        case "SET_LANG":
+            if (IsSet(InitLanguage))
+                InitLanguage()
         case "SHOW_STICKYNOTE":
             _QuickNote_ShowLocal(payload = "1")
         case "FLUSH_STICKYNOTE":
@@ -231,6 +237,10 @@ _WorkerIPC_OnCoreExit(ExitReason, ExitCode) {
 }
 
 RunWorkerUI(coreHwnd) {
+    if (IsSet(InitLanguage))
+        InitLanguage()
+    if (IsSet(InitQuickTextTransform))
+        InitQuickTextTransform(true)
     WorkerIPC_InitWorker(coreHwnd)
     WorkerIPC_SendToCore("WORKER_READY", String(A_ScriptHwnd))
     SetTimer(PrewarmSettingsWebView, -1200)

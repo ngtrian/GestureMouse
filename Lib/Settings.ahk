@@ -218,8 +218,9 @@ CleanupSettingsWebView() {
 }
 
 UpdateSettingsWebViewLang() {
-    global SettingsGui, GM_IsWorkerUI
+    global SettingsGui, GM_IsWorkerUI, CurrentLang
     if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("SET_LANG", CurrentLang)
         WorkerIPC_SendToUI("SETTINGS_TITLE", L("Set_Title"))
     } else if (IsObject(SettingsGui)) {
         SettingsGui.Title := "GestureMouse - " . L("Set_Title")
@@ -253,7 +254,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
 
-    if (!IsObject(SettingsWV))
+    if (!Settings_IsReady())
         return
 
     activeTab := tab
@@ -988,8 +989,11 @@ OnSettingsWebMessage(jsonStr) {
                 try Run(url)
 
         case "closeSettings":
-            if (IsObject(SettingsGui))
+            if (!GM_IsWorkerUI) {
+                WorkerIPC_SendToUI("CLOSE_SETTINGS", "")
+            } else if (IsObject(SettingsGui)) {
                 OnSettingsGuiClose(SettingsGui)
+            }
     }
 }
 

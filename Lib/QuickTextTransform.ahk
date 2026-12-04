@@ -69,7 +69,7 @@ global SN_AutoSizing := false
 global SN_IsDark := false
 global QT_CtxMenuOpen := false
 
-InitQuickTextTransform() {
+InitQuickTextTransform(isWorker := false) {
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey
     global QuickTextButtons, TR_SourceLang, TR_TargetLang, TR_AutoSaveLang, TR_LastW, TR_LastH
     global SN_Pinned, SN_AutoHide, SN_AutoColor, SN_ViewMode, SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH
@@ -176,6 +176,9 @@ InitQuickTextTransform() {
     }
     try SN_BackupLastNotes := Integer(RegRead(regKey, "SN_BackupLastNotes"))
     try SN_BackupLastImages := Integer(RegRead(regKey, "SN_BackupLastImages"))
+
+    if (isWorker)
+        return
 
     ApplyQuickTextHotkeys()
     OnExit(CleanupQuickTextTransform)
