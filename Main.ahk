@@ -179,6 +179,7 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\QuickTranslate.ahk
 #Include %A_ScriptDir%\Lib\QuickNote.ahk
 #Include %A_ScriptDir%\Lib\EyeCare.ahk
+#Include %A_ScriptDir%\Lib\MiniApp.ahk
 
 ; Khởi tạo hệ thống
 if (isWorkerUI) {

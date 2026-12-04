@@ -2,12 +2,14 @@
 #Requires AutoHotkey v2.0
 
 class WebView2Host {
-    __New(guiObj, userDataFolder := "", onReady := "", bgColor := 0xFFFFFFFF) {
+    __New(guiObj, userDataFolder := "", onReady := "", bgColor := 0xFFFFFFFF, allowBrowserFeatures := false) {
         this.Gui := guiObj
         this.Hwnd := guiObj.Hwnd
         this.OnReady := onReady
         this.OnMessage := ""
         this.BgColor := bgColor
+        this.AllowBrowserFeatures := allowBrowserFeatures
+        this.Padding := 0
         this.Env := 0
         this.Controller := 0
         this.Core := 0
@@ -71,37 +73,49 @@ class WebView2Host {
         ComCall(25, this.Controller, "Ptr*", &corePtr)
         this.Core := corePtr
 
-        ; Khóa các tính năng trình duyệt mặc định (DevTools, phím tắt Chrome, menu chuột phải, zoom, dialog, kéo thả ngoài)
-        try {
-            settingsPtr := 0
-            ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
-            if (settingsPtr) {
-                try ComCall(8, settingsPtr, "Int", 0)  ; put_AreDefaultScriptDialogsEnabled = false (chặn alert/confirm/prompt/beforeunload)
-                try ComCall(10, settingsPtr, "Int", 0) ; put_IsStatusBarEnabled = false
-                try ComCall(12, settingsPtr, "Int", 0) ; put_AreDevToolsEnabled = false (chặn F12 / DevTools)
-                try ComCall(14, settingsPtr, "Int", 0) ; put_AreDefaultContextMenusEnabled = false
-                try ComCall(18, settingsPtr, "Int", 0) ; put_IsZoomControlEnabled = false (chặn Ctrl+Plus/Minus/Wheel)
-                try ComCall(20, settingsPtr, "Int", 0) ; put_IsBuiltInErrorPageEnabled = false
+        ; Khóa các tính năng trình duyệt mặc định (trừ khi allowBrowserFeatures = true cho Mini App)
+        if (!this.AllowBrowserFeatures) {
+            try {
+                settingsPtr := 0
+                ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
+                if (settingsPtr) {
+                    try ComCall(8, settingsPtr, "Int", 0)  ; put_AreDefaultScriptDialogsEnabled = false (chặn alert/confirm/prompt/beforeunload)
+                    try ComCall(10, settingsPtr, "Int", 0) ; put_IsStatusBarEnabled = false
+                    try ComCall(12, settingsPtr, "Int", 0) ; put_AreDevToolsEnabled = false (chặn F12 / DevTools)
+                    try ComCall(14, settingsPtr, "Int", 0) ; put_AreDefaultContextMenusEnabled = false
+                    try ComCall(18, settingsPtr, "Int", 0) ; put_IsZoomControlEnabled = false (chặn Ctrl+Plus/Minus/Wheel)
+                    try ComCall(20, settingsPtr, "Int", 0) ; put_IsBuiltInErrorPageEnabled = false
 
-                if (settings3 := this._QueryInterface(settingsPtr, "{FDB5AB74-AF33-4854-84F0-0A631DEB5EBA}")) { ; ICoreWebView2Settings3
-                    try ComCall(24, settings3, "Int", 0) ; put_AreBrowserAcceleratorKeysEnabled = false (chặn Ctrl+P, Ctrl+Shift+C, F5, Ctrl+U...)
-                    ObjRelease(settings3)
+                    if (settings3 := this._QueryInterface(settingsPtr, "{FDB5AB74-AF33-4854-84F0-0A631DEB5EBA}")) { ; ICoreWebView2Settings3
+                        try ComCall(24, settings3, "Int", 0) ; put_AreBrowserAcceleratorKeysEnabled = false (chặn Ctrl+P, Ctrl+Shift+C, F5, Ctrl+U...)
+                        ObjRelease(settings3)
+                    }
+                    if (settings5 := this._QueryInterface(settingsPtr, "{183E7052-1D03-43A0-AB99-98E043B66B39}")) { ; ICoreWebView2Settings5
+                        try ComCall(30, settings5, "Int", 0) ; put_IsPinchZoomEnabled = false
+                        ObjRelease(settings5)
+                    }
+                    if (settings6 := this._QueryInterface(settingsPtr, "{11CB3ACD-9BC8-43B8-83BF-F40753714F87}")) { ; ICoreWebView2Settings6
+                        try ComCall(32, settings6, "Int", 0) ; put_IsSwipeNavigationEnabled = false
+                        ObjRelease(settings6)
+                    }
+                    ObjRelease(settingsPtr)
                 }
-                if (settings5 := this._QueryInterface(settingsPtr, "{183E7052-1D03-43A0-AB99-98E043B66B39}")) { ; ICoreWebView2Settings5
-                    try ComCall(30, settings5, "Int", 0) ; put_IsPinchZoomEnabled = false
-                    ObjRelease(settings5)
-                }
-                if (settings6 := this._QueryInterface(settingsPtr, "{11CB3ACD-9BC8-43B8-83BF-F40753714F87}")) { ; ICoreWebView2Settings6
-                    try ComCall(32, settings6, "Int", 0) ; put_IsSwipeNavigationEnabled = false
-                    ObjRelease(settings6)
-                }
-                ObjRelease(settingsPtr)
             }
-        }
-        try {
-            if (ctrl4 := this._QueryInterface(this.Controller, "{97D418D5-A426-4E49-A151-E1A10F327D9E}")) { ; ICoreWebView2Controller4
-                try ComCall(37, ctrl4, "Int", 0) ; put_AllowExternalDrop = false (chặn kéo thả file/URL vào cửa sổ)
-                ObjRelease(ctrl4)
+            try {
+                if (ctrl4 := this._QueryInterface(this.Controller, "{97D418D5-A426-4E49-A151-E1A10F327D9E}")) { ; ICoreWebView2Controller4
+                    try ComCall(37, ctrl4, "Int", 0) ; put_AllowExternalDrop = false (chặn kéo thả file/URL vào cửa sổ)
+                    ObjRelease(ctrl4)
+                }
+            }
+        } else {
+            try {
+                settingsPtr := 0
+                ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
+                if (settingsPtr) {
+                    try ComCall(10, settingsPtr, "Int", 0) ; put_IsStatusBarEnabled = false
+                    try ComCall(12, settingsPtr, "Int", 0) ; put_AreDevToolsEnabled = false
+                    ObjRelease(settingsPtr)
+                }
             }
         }
 
@@ -167,6 +181,12 @@ class WebView2Host {
             return
         rc := Buffer(16, 0)
         DllCall("GetClientRect", "Ptr", this.Hwnd, "Ptr", rc.Ptr)
+        pad := this.Padding
+        if (pad > 0) {
+            r := NumGet(rc, 8, "Int")
+            b := NumGet(rc, 12, "Int")
+            NumPut("Int", pad, "Int", pad, "Int", Max(pad, r - pad), "Int", Max(pad, b - pad), rc, 0)
+        }
         if (A_PtrSize = 8) {
             ; x64: struct RECT (16 bytes) passed by pointer
             ComCall(6, this.Controller, "Ptr", rc.Ptr)
@@ -175,6 +195,26 @@ class WebView2Host {
             r := NumGet(rc, 8, "Int"), b := NumGet(rc, 12, "Int")
             ComCall(6, this.Controller, "Int", l, "Int", t, "Int", r, "Int", b)
         }
+    }
+
+    SetUserAgent(ua) {
+        if (!this.Core || ua = "")
+            return false
+        try {
+            settingsPtr := 0
+            ComCall(3, this.Core, "Ptr*", &settingsPtr) ; get_Settings
+            if (settingsPtr) {
+                ok := false
+                if (settings2 := this._QueryInterface(settingsPtr, "{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")) { ; ICoreWebView2Settings2
+                    hr := ComCall(22, settings2, "WStr", ua, "Int") ; put_UserAgent
+                    ok := (hr >= 0)
+                    ObjRelease(settings2)
+                }
+                ObjRelease(settingsPtr)
+                return ok
+            }
+        }
+        return false
     }
 
     Navigate(url) {

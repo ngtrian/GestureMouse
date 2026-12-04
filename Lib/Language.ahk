@@ -706,6 +706,30 @@ InitLanguage() {
     v["Ex_BtnAdd"]              := "Thêm"
     v["Ex_BtnBrowse"]           := "Chọn file..."
 
+    ; Mini Apps
+    v["Tray_MiniApps"]          := "Mini Apps..."
+    v["MA_DashTitle"]           := "Mini Apps"
+    v["MA_Add"]                 := "Thêm"
+    v["MA_FieldName"]           := "Tên"
+    v["MA_FieldUrl"]            := "URL"
+    v["MA_FieldMobileUA"]       := "Giao diện điện thoại (Mobile UA)"
+    v["MA_Cancel"]              := "Hủy"
+    v["MA_Save"]                := "Lưu"
+    v["MA_SaveOpen"]            := "Lưu & Mở"
+    v["MA_Empty"]               := "Chưa có Mini App nào. Thêm trang web yêu thích để mở nhanh như ứng dụng di động."
+    v["MA_Edit"]                := "Sửa"
+    v["MA_Delete"]              := "Xóa"
+    v["MA_MenuBack"]            := "Quay lại"
+    v["MA_MenuReload"]          := "Tải lại"
+    v["MA_MenuMobileUA"]        := "Giao diện điện thoại (Mobile UA)"
+    v["MA_MenuAlwaysOnTop"]     := "Ghim nổi trên cùng"
+    v["MA_MenuPinDesktop"]      := "Ghim trên Desktop"
+    v["MA_MenuPinTray"]         := "Thêm vào System Tray"
+    v["MA_MenuUnpinTray"]       := "Bỏ khỏi System Tray"
+    v["MA_MenuOpen"]            := "Mở"
+    v["MA_MenuHide"]            := "Ẩn"
+    v["MA_MenuClose"]           := "Đóng"
+
 
     ; =============================================
     ; ĐỊNH NGHĨA CHUỖI TIẾNG ANH
@@ -1395,6 +1419,30 @@ InitLanguage() {
     e["Unlock_PromptConfirm"]   := "Confirm new unlock code:"
     e["Ex_BtnAdd"]              := "Add"
     e["Ex_BtnBrowse"]           := "Browse..."
+
+    ; Mini Apps
+    e["Tray_MiniApps"]          := "Mini Apps..."
+    e["MA_DashTitle"]           := "Mini Apps"
+    e["MA_Add"]                 := "Add"
+    e["MA_FieldName"]           := "Name"
+    e["MA_FieldUrl"]            := "URL"
+    e["MA_FieldMobileUA"]       := "Mobile view (Mobile UA)"
+    e["MA_Cancel"]              := "Cancel"
+    e["MA_Save"]                := "Save"
+    e["MA_SaveOpen"]            := "Save & Open"
+    e["MA_Empty"]               := "No Mini Apps yet. Add your favorite websites to launch them in a compact mobile window."
+    e["MA_Edit"]                := "Edit"
+    e["MA_Delete"]              := "Delete"
+    e["MA_MenuBack"]            := "Back"
+    e["MA_MenuReload"]          := "Reload"
+    e["MA_MenuMobileUA"]        := "Mobile view (Mobile UA)"
+    e["MA_MenuAlwaysOnTop"]     := "Always on Top"
+    e["MA_MenuPinDesktop"]      := "Pin to Desktop"
+    e["MA_MenuPinTray"]         := "Pin to System Tray"
+    e["MA_MenuUnpinTray"]       := "Unpin from System Tray"
+    e["MA_MenuOpen"]            := "Open"
+    e["MA_MenuHide"]            := "Hide"
+    e["MA_MenuClose"]           := "Close"
 
 }
 

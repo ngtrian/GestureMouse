@@ -28,6 +28,7 @@ InitMenu() {
     InitAudioSwitcher()
     InitQuickTextTransform()
     InitEyeCare()
+    InitMiniApp()
 
     ; Xây dựng menu khay hệ thống ban đầu
     RebuildTrayMenu()
@@ -108,6 +109,7 @@ RebuildTrayMenu() {
     A_TrayMenu.Add(L("Tray_Settings"), MenuActionSettings)
     lockCenterMenuTxt := RegExReplace(L("Sub_LockCenter"), "\t.*$", "") . ((IsSet(LockCenterHotkey) && LockCenterHotkey != "") ? ("`t" . FormatHotkeyText(LockCenterHotkey)) : "")
     A_TrayMenu.Add(lockCenterMenuTxt, MenuActionLockCenter)
+    A_TrayMenu.Add(L("Tray_MiniApps"), MenuActionMiniApps)
 
     ; Mục Cài đặt vào hệ thống (chỉ hiển thị khi file .exe chưa nằm trong Program Files)
     isInstalledDir := (InStr(A_ScriptDir, "Program Files") > 0)
@@ -212,6 +214,10 @@ MenuActionQuickPickPopup(*) {
 
 MenuActionLockCenter(*) {
     SetTimer(() => OpenLockCenterFromUI(), -1)
+}
+
+MenuActionMiniApps(*) {
+    SetTimer(() => ToggleMiniAppDashboard(), -10)
 }
 
 SetLangVI(*) {

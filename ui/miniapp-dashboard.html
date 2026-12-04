@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Apps</title>
+  <link rel="stylesheet" href="miniapp-dashboard.css" />
+</head>
+<body>
+  <div class="dash-shell">
+    <header class="dash-header">
+      <div class="dash-brand">
+        <span class="dash-logo">📱</span>
+        <span id="lblTitle" class="dash-title">Mini Apps</span>
+      </div>
+      <div class="dash-actions">
+        <button id="btnToggleAdd" class="btn-primary-sm" title="Add">+ <span id="lblAdd">Thêm</span></button>
+        <button id="btnCloseDash" class="btn-icon" title="Close">✕</button>
+      </div>
+    </header>
+
+    <section id="formPanel" class="form-panel hidden">
+      <input type="hidden" id="editId" value="" />
+      <div class="form-row">
+        <label id="lblName" for="inpName">Tên</label>
+        <input id="inpName" type="text" placeholder="YouTube, ChatGPT..." autocomplete="off" />
+      </div>
+      <div class="form-row">
+        <label id="lblUrl" for="inpUrl">URL</label>
+        <input id="inpUrl" type="text" placeholder="https://m.youtube.com" autocomplete="off" />
+      </div>
+      <label class="checkbox-row">
+        <input id="chkMobileUA" type="checkbox" checked />
+        <span id="lblMobileUA">Giao diện điện thoại (Mobile UA)</span>
+      </label>
+      <div class="form-footer">
+        <button id="btnCancelForm" class="btn-ghost-sm">Hủy</button>
+        <button id="btnSaveForm" class="btn-primary-sm">Lưu &amp; Mở</button>
+      </div>
+    </section>
+
+    <main id="appList" class="app-list"></main>
+  </div>
+
+  <script src="miniapp-dashboard.js"></script>
+</body>
+</html>
