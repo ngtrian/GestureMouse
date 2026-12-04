@@ -27,7 +27,44 @@ ResolveSettingsIsDark(theme := "") {
     return IsSystemDarkMode()
 }
 
+Settings_IsReady() {
+    global GM_IsWorkerUI, SettingsWebReady, GM_WorkerSettingsReady
+    return GM_IsWorkerUI ? SettingsWebReady : GM_WorkerSettingsReady
+}
+
+Settings_PostWebJson(msg) {
+    global GM_IsWorkerUI, SettingsWV
+    if (GM_IsWorkerUI) {
+        if (IsObject(SettingsWV))
+            try SettingsWV.PostWebMessageAsJson(msg)
+    } else {
+        WorkerIPC_SendToUI("SETTINGS_POST_WEB", msg)
+    }
+}
+
+_Settings_OnWorkerWebMessage(jsonStr) {
+    global SettingsWebReady, hSettingsGui
+    action := JsonGetStr(jsonStr, "action")
+    if (action = "ready") {
+        SettingsWebReady := true
+        WorkerIPC_SendToCore("SETTINGS_READY", String(hSettingsGui))
+    }
+    WorkerIPC_SendToCore("SETTINGS_WEB_MSG", jsonStr)
+}
+
 OpenSettings(tab := "general") {
+    global GM_IsWorkerUI, SettingsInitialTab
+    SettingsInitialTab := tab
+    if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("OPEN_SETTINGS", tab)
+        if (Settings_IsReady())
+            PushSettingsState(tab, false, false)
+        return
+    }
+    _Settings_OpenLocal(tab)
+}
+
+_Settings_OpenLocal(tab := "general") {
     global SettingsGui, SettingsWV, hSettingsGui, SettingsInitialTab, SettingsWebReady, SettingsTheme
 
     SetTimer(CleanupSettingsWebView, 0)
@@ -41,8 +78,6 @@ OpenSettings(tab := "general") {
             SettingsWV.SetVisible(true)
         SettingsGui.Show("w980 h680 Center")
         WinActivate("ahk_id " . hSettingsGui)
-        if (SettingsWebReady)
-            PushSettingsState(tab, false, false)
         return
     }
 
@@ -81,7 +116,7 @@ _CreateSettingsHost(isDark, showNow := true) {
     try {
         bgArgb := isDark ? 0xFF181A20 : 0xFFF5F6FA
         SettingsWV := WebView2Host(SettingsGui, "", OnSettingsWebViewReady, bgArgb)
-        SettingsWV.OnMessage := OnSettingsWebMessage
+        SettingsWV.OnMessage := _Settings_OnWorkerWebMessage
         if (!showNow)
             SettingsWV.SetVisible(false)
     } catch as err {
@@ -154,19 +189,23 @@ OnSettingsGuiSize(guiObj, minMax, width, height) {
 }
 
 OnSettingsGuiClose(guiObj) {
-    global SettingsWV
+    global SettingsWV, GM_IsWorkerUI
     CancelInlineHotkeyCapture()
     if (IsObject(SettingsWV))
         SettingsWV.SetVisible(false)
     guiObj.Hide()
+    if (GM_IsWorkerUI)
+        WorkerIPC_SendToCore("SETTINGS_CLOSED", "")
     SetTimer(CleanupSettingsWebView, -180000) ; Tự giải phóng WebView2 sau 3 phút ẩn để tiết kiệm RAM
     return true ; Ngăn hủy cửa sổ để lần mở lại tức thì
 }
 
 CleanupSettingsWebView() {
-    global SettingsWV, SettingsGui, hSettingsGui, SettingsWebReady
+    global SettingsWV, SettingsGui, hSettingsGui, SettingsWebReady, GM_IsWorkerUI
     SetTimer(CleanupSettingsWebView, 0)
     SettingsWebReady := false
+    if (GM_IsWorkerUI)
+        WorkerIPC_SendToCore("SETTINGS_CLOSED", "")
     if (IsObject(SettingsWV)) {
         SettingsWV.Close()
         SettingsWV := ""
@@ -179,16 +218,18 @@ CleanupSettingsWebView() {
 }
 
 UpdateSettingsWebViewLang() {
-    global SettingsWebReady, SettingsGui
-    if (IsObject(SettingsGui))
+    global SettingsGui, GM_IsWorkerUI
+    if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("SETTINGS_TITLE", L("Set_Title"))
+    } else if (IsObject(SettingsGui)) {
         SettingsGui.Title := "GestureMouse - " . L("Set_Title")
-    if (SettingsWebReady)
+    }
+    if (Settings_IsReady())
         PushSettingsState("", true, false)
 }
 
 SyncSettingsWebViewState() {
-    global SettingsWebReady
-    if (SettingsWebReady)
+    if (Settings_IsReady())
         PushSettingsState("", false, false)
 }
 
@@ -355,7 +396,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
         . '}'
     . '}'
 
-    SettingsWV.PostWebMessageAsJson(payload)
+    Settings_PostWebJson(payload)
 }
 
 OnSettingsWebMessage(jsonStr) {
@@ -370,8 +411,8 @@ OnSettingsWebMessage(jsonStr) {
         case "ready":
             SettingsWebReady := true
             PushSettingsState(SettingsInitialTab, true, true)
-            if (PendingWebModalMsg != "" && IsObject(SettingsWV)) {
-                try SettingsWV.PostWebMessageAsJson(PendingWebModalMsg)
+            if (PendingWebModalMsg != "") {
+                Settings_PostWebJson(PendingWebModalMsg)
                 PendingWebModalMsg := ""
             }
 
@@ -400,12 +441,16 @@ OnSettingsWebMessage(jsonStr) {
                 SettingsTheme := tVal
                 try RegWrite(tVal, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "SettingsTheme")
                 isDark := ResolveSettingsIsDark(tVal)
-                if (IsObject(SettingsGui) && hSettingsGui) {
-                    SettingsGui.BackColor := isDark ? "181a20" : "f3f5f9"
-                    ApplySettingsWindowTheme(hSettingsGui, isDark)
+                if (!GM_IsWorkerUI) {
+                    WorkerIPC_SendToUI("SETTINGS_THEME", isDark ? "1" : "0")
+                } else {
+                    if (IsObject(SettingsGui) && hSettingsGui) {
+                        SettingsGui.BackColor := isDark ? "181a20" : "f3f5f9"
+                        ApplySettingsWindowTheme(hSettingsGui, isDark)
+                    }
+                    if (IsObject(SettingsWV))
+                        SettingsWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F5F9)
                 }
-                if (IsObject(SettingsWV))
-                    SettingsWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F5F9)
             }
 
         case "clearHotkey":
@@ -964,26 +1009,25 @@ StartSettingsInlineHotkey(id, currentHk, defaultHk, onSave, allowSingleMod := fa
 }
 
 OnInlineHotkeyPreview(id, formattedTxt, rawHk, conflictWith) {
-    global SettingsWV, SettingsWebReady
-    if (!SettingsWebReady || !IsObject(SettingsWV))
+    if (!Settings_IsReady())
         return
     msg := '{"type":"hotkeyPreview","id":"' . EscapeJsonStr(id) . '","text":"' . EscapeJsonStr(formattedTxt) . '","conflict":"' . EscapeJsonStr(conflictWith) . '"}'
-    try SettingsWV.PostWebMessageAsJson(msg)
+    Settings_PostWebJson(msg)
 }
 
 OpenSettingsPopupBlocker() {
-    global SettingsWV, SettingsWebReady, PendingWebModalMsg
+    global PendingWebModalMsg
     OpenSettings("utils")
     msg := '{"type":"openPopupModal"}'
-    if (SettingsWebReady && IsObject(SettingsWV)) {
-        try SettingsWV.PostWebMessageAsJson(msg)
+    if (Settings_IsReady()) {
+        Settings_PostWebJson(msg)
     } else {
         PendingWebModalMsg := msg
     }
 }
 
 NotifyWebViewPopupPicked(mode, pickedData) {
-    global SettingsWV, SettingsWebReady, PendingWebModalMsg
+    global PendingWebModalMsg
     if (IsObject(pickedData)) {
         btnsJson := ""
         for i, b in pickedData.buttons
@@ -993,16 +1037,16 @@ NotifyWebViewPopupPicked(mode, pickedData) {
         dataJson := "null"
     }
     msg := '{"type":"popupPickedWindow","mode":"' . EscapeJsonStr(mode) . '","data":' . dataJson . '}'
-    if (SettingsWebReady && IsObject(SettingsWV)) {
-        try SettingsWV.PostWebMessageAsJson(msg)
+    if (Settings_IsReady()) {
+        Settings_PostWebJson(msg)
     } else {
         PendingWebModalMsg := msg
     }
 }
 
 PushExcludedAppsData(ctx, rescan := false) {
-    global SettingsWV, SettingsWebReady, ExcludedStores, AllRunningAppsData
-    if (!SettingsWebReady || !IsObject(SettingsWV) || !ExcludedStores.Has(ctx))
+    global ExcludedStores, AllRunningAppsData
+    if (!Settings_IsReady() || !ExcludedStores.Has(ctx))
         return
     if (rescan)
         ScanAllRunningApps()
@@ -1013,12 +1057,12 @@ PushExcludedAppsData(ctx, rescan := false) {
     for i, item in AllRunningAppsData
         runJson .= (i > 1 ? "," : "") . '{"proc":"' . EscapeJsonStr(item.proc) . '","display":"' . EscapeJsonStr(item.display) . '"}'
     msg := '{"type":"excludedAppsData","context":"' . EscapeJsonStr(ctx) . '","excluded":[' . exJson . '],"running":[' . runJson . ']}'
-    try SettingsWV.PostWebMessageAsJson(msg)
+    Settings_PostWebJson(msg)
 }
 
 PushPopupBlockerData() {
-    global SettingsWV, SettingsWebReady, PopupRules, PopupBlockerLogs, PopupBlockerEnabled, PopupBlockerBlockedCount, PopupActiveRuleCount
-    if (!SettingsWebReady || !IsObject(SettingsWV))
+    global PopupRules, PopupBlockerLogs, PopupBlockerEnabled, PopupBlockerBlockedCount, PopupActiveRuleCount
+    if (!Settings_IsReady())
         return
     rulesJson := ""
     for i, r in PopupRules {
@@ -1036,15 +1080,14 @@ PushPopupBlockerData() {
     msg := '{"type":"popupBlockerData","enabled":' . (PopupBlockerEnabled ? "true" : "false")
         . ',"blockedCount":' . PopupBlockerBlockedCount . ',"activeRuleCount":' . PopupActiveRuleCount
         . ',"rules":[' . rulesJson . '],"logs":[' . logsJson . ']}'
-    try SettingsWV.PostWebMessageAsJson(msg)
+    Settings_PostWebJson(msg)
 }
 
 OnInlineHotkeyDone(id, cancelled, conflictWith) {
-    global SettingsWV, SettingsWebReady
-    if (!SettingsWebReady || !IsObject(SettingsWV))
+    if (!Settings_IsReady())
         return
     msg := '{"type":"inlineHotkeyDone","id":"' . EscapeJsonStr(id) . '","cancelled":' . (cancelled ? "true" : "false") . ',"conflict":"' . EscapeJsonStr(conflictWith) . '"}'
-    try SettingsWV.PostWebMessageAsJson(msg)
+    Settings_PostWebJson(msg)
 }
 
 OnSaveAotHotkey(newHk) {

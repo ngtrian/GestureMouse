@@ -901,7 +901,9 @@ SN_RunAutoBackupTimer() {
 }
 
 SN_FlushPendingBackup() {
-    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir
+    global SN_BackupDirty, SN_BackupAuto, SN_BackupDir, GM_IsWorkerUI
+    if (!GM_IsWorkerUI)
+        return
     SetTimer(SN_RunAutoBackupTimer, 0)
     if (SN_BackupDirty && SN_BackupAuto && SN_BackupDir != "" && DirExist(SN_BackupDir))
         SN_RunAutoBackupTimer()
@@ -1433,6 +1435,15 @@ ToggleStickyNote() {
 }
 
 ShowStickyNote(noActivate := false) {
+    global GM_IsWorkerUI
+    if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("SHOW_STICKYNOTE", noActivate ? "1" : "0")
+        return
+    }
+    _QuickNote_ShowLocal(noActivate)
+}
+
+_QuickNote_ShowLocal(noActivate := false) {
     global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
     global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
     global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark, SN_UserResized

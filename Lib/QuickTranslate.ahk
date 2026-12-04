@@ -30,6 +30,15 @@ ToggleQuickTranslatePopup() {
 }
 
 ShowQuickTranslatePopup(srcText) {
+    global GM_IsWorkerUI
+    if (!GM_IsWorkerUI) {
+        WorkerIPC_SendToUI("SHOW_TRANSLATE", srcText)
+        return
+    }
+    _QuickTranslate_ShowLocal(srcText)
+}
+
+_QuickTranslate_ShowLocal(srcText) {
     global TR_Gui, TR_Hwnd, TR_BodyHost, TR_WV, TR_WebReady, TR_IsVisible
     global TR_SourceText, TR_TargetLang, TR_IsDark, TR_UserResized
     global TR_LastX, TR_LastY, TR_WasMoved

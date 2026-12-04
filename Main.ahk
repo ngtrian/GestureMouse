@@ -9,8 +9,9 @@ SetWorkingDir(A_ScriptDir)
 WM_GM_IPC := DllCall("RegisterWindowMessageW", "WStr", "GestureMouse_IPC", "UInt")
 isQuickNoteLaunch := (A_Args.Length > 0 && A_Args[1] = "/quicknote")
 isCliTool := (A_Args.Length > 0 && (A_Args[1] = "/install" || A_Args[1] = "/uninstall" || A_Args[1] = "/uninstall_confirmed"))
+isWorkerUI := (A_Args.Length >= 2 && A_Args[1] = "/worker_ui")
 
-if (!isCliTool) {
+if (!isCliTool && !isWorkerUI) {
     prevDHW := DetectHiddenWindows(true)
     for hwnd in WinGetList("ahk_class AutoHotkey") {
         if (hwnd = A_ScriptHwnd)
@@ -55,9 +56,11 @@ if (A_Args.Length > 0) {
     }
 }
 
-InstallMouseHook()
-InstallKeybdHook()
-A_MenuMaskKey := "vkE8"
+if (!isCliTool && !isWorkerUI) {
+    InstallMouseHook()
+    InstallKeybdHook()
+    A_MenuMaskKey := "vkE8"
+}
 
 ;@Ahk2Exe-ExeName bin\GestureMouse.exe
 ;@Ahk2Exe-SetName GestureMouse
@@ -158,6 +161,7 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\SettingsIcons.ahk
 #Include %A_ScriptDir%\Lib\HotkeyPicker.ahk
 #Include %A_ScriptDir%\Lib\WebView2.ahk
+#Include %A_ScriptDir%\Lib\WorkerIPC.ahk
 #Include %A_ScriptDir%\Lib\Settings.ahk
 #Include %A_ScriptDir%\Lib\About.ahk
 #Include %A_ScriptDir%\Lib\ToggleGesture.ahk
@@ -177,11 +181,18 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\EyeCare.ahk
 
 ; Khởi tạo hệ thống
+if (isWorkerUI) {
+    Suspend(true)
+    RunWorkerUI(Integer(A_Args[2]))
+    return
+}
 LoadIcons()
 OnExit(CleanupIcons)
 InitMenu()
 InitPowerAndSessionWatch()
 SetTimer(UpdateExplorerSelectionState, 500)
+WorkerIPC_InitCore()
+WorkerUI_EnsureStarted()
 
 ; ========================================================
 ; INCLUDE CÁC MODULE CÓ #HotIf / HOTKEY Ở TOP-LEVEL
