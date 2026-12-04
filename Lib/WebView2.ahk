@@ -265,7 +265,7 @@ class WebView2Host {
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
             "google-analytics.com", "googletagmanager.com", "googletagservices.com",
             "pagead2.googlesyndication.com", "adservice.google.com", "ads.youtube.com",
-            "connect.facebook.net", "pixel.facebook.com", "an.facebook.com",
+            "pixel.facebook.com", "an.facebook.com",
             "ads-twitter.com", "analytics.tiktok.com", "bat.bing.com",
             "criteo.com", "criteo.net", "outbrain.com", "taboola.com",
             "adnxs.com", "rubiconproject.com", "pubmatic.com", "openx.net",

@@ -724,8 +724,8 @@ MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
     global MiniApp_MobileUA
     if (!IsObject(wv) || !wv.Core)
         return
-    ; YouTube trong WebView2 bị lỗi phát video nếu dùng UA giả lập lệch Client Hints (Sec-CH-UA-Platform)
-    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be)\b"))
+    ; YouTube & Facebook trong WebView2 bị lỗi phát video / chặn đăng nhập nếu dùng UA giả lập lệch Client Hints (Sec-CH-UA-Platform)
+    useMobile := isMobile && !(url != "" && RegExMatch(url, "i)(^|//|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.com|messenger\.com)\b"))
     if (useMobile) {
         wv.SetUserAgent(MiniApp_MobileUA)
     } else {
