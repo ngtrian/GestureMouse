@@ -10,6 +10,7 @@ global MiniApp_TrayMap := Map()      ; uID -> id
 global MiniApp_IdToTray := Map()     ; id -> uID
 global MiniApp_NextTrayId := 5100
 global MiniApp_TrayMsgGui := 0
+global MiniApp_ActiveTrayMenu := 0
 global MiniApp_DashGui := 0
 global MiniApp_DashWV := 0
 global MiniApp_DashReady := false
@@ -2361,7 +2362,7 @@ MiniApp_RemoveDashboardTrayIcon() {
 }
 
 MiniApp_ShowDashTrayContextMenu() {
-    global MiniApp_List, MiniApp_Windows
+    global MiniApp_List, MiniApp_Windows, MiniApp_ActiveTrayMenu
     m := Menu()
     m.Add(L("MA_TrayOpenDash"), (*) => ShowMiniAppDashboard())
     if (MiniApp_List.Length > 0) {
@@ -2375,8 +2376,11 @@ MiniApp_ShowDashTrayContextMenu() {
         m.Add()
         m.Add(L("MA_TrayCloseAll"), (*) => MiniApp_CloseAllWindows())
     }
+    ; Giữ Menu ở biến toàn cục để không bị hủy trước khi WM_COMMAND được xử lý
+    MiniApp_ActiveTrayMenu := m
     DllCall("SetForegroundWindow", "Ptr", A_ScriptHwnd)
     m.Show()
+    PostMessage(0x0000, 0, 0, A_ScriptHwnd)
 }
 
 MiniApp_CloseAllWindows() {
@@ -2503,6 +2507,7 @@ MiniApp_OnTrayCallback(wParam, lParam, msg, hwnd) {
             SetTimer(() => ToggleMiniAppDashboard(), -10)
             return 0
         } else if (eventId = 0x0205) { ; WM_RBUTTONUP
+            DllCall("SetForegroundWindow", "Ptr", A_ScriptHwnd)
             SetTimer(() => MiniApp_ShowDashTrayContextMenu(), -10)
             return 0
         }
@@ -2515,27 +2520,34 @@ MiniApp_OnTrayCallback(wParam, lParam, msg, hwnd) {
         SetTimer(() => MiniApp_ToggleWindow(id), -10)
         return 0
     } else if (eventId = 0x0205) { ; WM_RBUTTONUP
-        SetTimer(() => MiniApp_ShowTrayContextMenu(id), -10)
+        DllCall("SetForegroundWindow", "Ptr", A_ScriptHwnd)
+        SetTimer(((appId, *) => MiniApp_ShowTrayContextMenu(appId)).Bind(id), -10)
         return 0
     }
 }
 
 MiniApp_ShowTrayContextMenu(id) {
-    global MiniApp_Windows
+    global MiniApp_Windows, MiniApp_ActiveTrayMenu
     app := MiniApp_FindById(id)
     if (!IsObject(app))
         return
     isOpen := (MiniApp_Windows.Has(id) && DllCall("IsWindowVisible", "Ptr", MiniApp_Windows[id].gui.Hwnd))
     m := Menu()
-    m.Add(isOpen ? L("MA_MenuHide") : L("MA_MenuOpen"), (*) => MiniApp_ToggleWindow(id))
+    if (isOpen)
+        m.Add(L("MA_MenuHide"), ((appId, *) => MiniApp_HideWindow(appId)).Bind(id))
+    else
+        m.Add(L("MA_MenuOpen"), ((appId, *) => MiniApp_OpenOrFocusWindow(appId)).Bind(id))
     if (MiniApp_Windows.Has(id))
-        m.Add(L("MA_MenuReload"), (*) => (IsObject(MiniApp_Windows[id].wv) ? MiniApp_Windows[id].wv.ExecuteScript("location.reload()") : 0))
+        m.Add(L("MA_MenuReload"), ((appId, *) => (MiniApp_Windows.Has(appId) && IsObject(MiniApp_Windows[appId].wv) ? MiniApp_Windows[appId].wv.ExecuteScript("location.reload()") : 0)).Bind(id))
     m.Add()
-    m.Add(L("MA_MenuUnpinTray"), (*) => MiniApp_TogglePinTray(id))
+    m.Add(L("MA_MenuUnpinTray"), ((appId, *) => MiniApp_TogglePinTray(appId)).Bind(id))
     if (MiniApp_Windows.Has(id))
-        m.Add(L("MA_MenuClose"), (*) => MiniApp_CloseWindow(id))
+        m.Add(L("MA_MenuClose"), ((appId, *) => MiniApp_CloseWindow(appId)).Bind(id))
+    ; Giữ Menu ở biến toàn cục để không bị hủy trước khi WM_COMMAND được xử lý
+    MiniApp_ActiveTrayMenu := m
     DllCall("SetForegroundWindow", "Ptr", A_ScriptHwnd)
     m.Show()
+    PostMessage(0x0000, 0, 0, A_ScriptHwnd)
 }
 
 MiniApp_OnExit(exitReason, exitCode) {
