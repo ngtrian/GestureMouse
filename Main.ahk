@@ -4,6 +4,8 @@
 CoordMode("Mouse", "Screen")
 SendMode("Input")
 SetWorkingDir(A_ScriptDir)
+; Tạm khóa toàn bộ hotkey/#HotIf trong lúc khởi tạo để tránh đánh giá biến toàn cục khi SendMessage/pumping
+Suspend(true)
 
 ; IPC để mở Quick Note trên tiến trình đang chạy (không khởi động lại app chính)
 WM_GM_IPC := DllCall("RegisterWindowMessageW", "WStr", "GestureMouse_IPC", "UInt")
@@ -194,6 +196,7 @@ InitPowerAndSessionWatch()
 SetTimer(UpdateExplorerSelectionState, 500)
 WorkerIPC_InitCore()
 WorkerUI_EnsureStarted()
+Suspend(false)
 
 ; ========================================================
 ; INCLUDE CÁC MODULE CÓ #HotIf / HOTKEY Ở TOP-LEVEL
