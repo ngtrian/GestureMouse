@@ -85,6 +85,8 @@ SN_CreateStickyNoteIcon(size := 32) {
 
 SN_EnsureStickyNoteIcoFile() {
     icoPath := GetStickyNoteDataDir() . "\quicknote.ico"
+    if (FileExist(icoPath))
+        return icoPath
     pBitmap := SN_DrawStickyNoteBitmap(48)
     if (!pBitmap)
         return FileExist(icoPath) ? icoPath : ""
@@ -1143,7 +1145,7 @@ AppendToStickyNote(txt) {
     if (SN_FindJsonArrayBounds(dataJson, "notes", &arrStart, &arrEnd)) {
         inner := Trim(SubStr(dataJson, arrStart + 1, arrEnd - arrStart - 1), " `t`r`n")
         if (inner != "" && RegExMatch(inner, '^\{\s*.*?"color"\s*:\s*(\d+)', &cm))
-            colorIdx := Mod(Integer(cm[1]) + 1, 4)
+            colorIdx := Mod(Integer(cm[1]) + 1, 10)
         newItem := '{"id":"n' . nowMs . '","updatedAt":' . nowMs . ',"text":"' . EscapeJsonStr(trimmed) . '","color":' . colorIdx . '}'
         updatedJson := SubStr(dataJson, 1, arrStart) . newItem . (inner != "" ? "," : "") . SubStr(dataJson, arrStart + 1)
     } else {
@@ -1443,15 +1445,21 @@ ShowStickyNote(noActivate := false) {
     _QuickNote_ShowLocal(noActivate)
 }
 
+PrewarmQuickNoteWebView() {
+    global SN_Gui, SN_Hwnd
+    if (IsObject(SN_Gui) && SN_Hwnd && DllCall("IsWindow", "Ptr", SN_Hwnd))
+        return
+    isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
+    _QuickNote_CreateHost(isDark, false, true)
+}
+
 _QuickNote_ShowLocal(noActivate := false) {
-    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
-    global SN_Pinned, SN_ViewMode, SN_TrashOpen, SN_Collapsed
-    global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark, SN_UserResized
+    global SN_Gui, SN_Hwnd, SN_WV, SN_WebReady, SN_IsVisible
+    global SN_Collapsed, SN_IsDark, SN_UserResized, SN_AutoHide
 
     SN_UserResized := false
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
     SN_IsDark := isDark
-    bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
 
     if (IsObject(SN_Gui) && SN_Hwnd && DllCall("IsWindow", "Ptr", SN_Hwnd)) {
         if (SN_Collapsed)
@@ -1476,6 +1484,16 @@ _QuickNote_ShowLocal(noActivate := false) {
         return
     }
 
+    _QuickNote_CreateHost(isDark, true, noActivate)
+}
+
+_QuickNote_CreateHost(isDark, showNow := true, noActivate := false) {
+    global SN_Gui, SN_Hwnd, SN_BodyHost, SN_WV, SN_WebReady, SN_IsVisible
+    global SN_Pinned, SN_TrashOpen, SN_SettingsOpen, SN_Collapsed, SN_AutoHide
+    global SN_LastX, SN_LastY, SN_LastWidth, SN_LastExpandedH, SN_IsDark
+
+    SN_IsDark := isDark
+    bgArgb := isDark ? 0xFF1E2028 : 0xFFFFFFFF
     SN_WebReady := false
     SN_Collapsed := false
     SN_TrashOpen := false
@@ -1513,18 +1531,22 @@ _QuickNote_ShowLocal(noActivate := false) {
         px := waL + ((waR - waL - initW) // 2)
         py := waT + ((waB - waT - initH) // 2)
     }
-    g.Show((noActivate ? "NoActivate " : "") . "x" . px . " y" . py . " w" . initW . " h" . initH)
+    showOpts := (showNow ? (noActivate ? "NoActivate " : "") : "Hide ") . "x" . px . " y" . py . " w" . initW . " h" . initH
+    g.Show(showOpts)
 
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
     try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", SN_Hwnd, "UInt", 34, "Int*", isDark ? 0x003B342E : 0x00E2E8F0, "UInt", 4)
 
-    SN_IsVisible := true
-    SaveStickyNoteWinState()
+    SN_IsVisible := showNow
+    if (showNow)
+        SaveStickyNoteWinState()
     try {
         SN_WV := WebView2Host(SN_BodyHost, "", OnStickyNoteWebReady, bgArgb)
         SN_WV.OnMessage := OnStickyNoteWebMessage
+        if (!showNow)
+            SN_WV.SetVisible(false)
     }
-    if (SN_AutoHide)
+    if (showNow && SN_AutoHide)
         SetTimer(CheckStickyNoteFocus, 90)
 }
 
@@ -1640,6 +1662,9 @@ ToggleStickyNoteCollapse(*) {
 }
 
 OnStickyNoteWebReady(wv) {
+    global SN_Hwnd
+    if (SN_Hwnd && !DllCall("IsWindowVisible", "Ptr", SN_Hwnd))
+        wv.SetVisible(false)
     wv.SetVirtualHostNameToFolderMapping("sn-images.local", GetStickyNoteImagesDir(), 1)
     wv.NavigateToString(GetStickyNoteHtml())
 }
@@ -1783,7 +1808,7 @@ PushStickyNoteState(mode := "full") {
     }
     SN_BackfillLastBackupMetadata()
     dataJson := LoadStickyNoteDataJson()
-    if (!cloudScanned || mode = "settings" || mode = "full") {
+    if (mode = "settings" || (!cloudScanned && SN_SettingsOpen)) {
         cachedGdList := SN_GetAllGoogleDriveAccounts()
         cachedOdList := SN_GetAllOneDriveAccounts()
         cloudScanned := true
@@ -2817,10 +2842,22 @@ mark.search-hl {
 .note-card.c1 { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.20); }
 .note-card.c2 { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.20); }
 .note-card.c3 { background: rgba(168, 85, 247, 0.08); border-color: rgba(168, 85, 247, 0.20); }
+.note-card.c4 { background: rgba(236, 72, 153, 0.08); border-color: rgba(236, 72, 153, 0.20); }
+.note-card.c5 { background: rgba(6, 182, 212, 0.08); border-color: rgba(6, 182, 212, 0.20); }
+.note-card.c6 { background: rgba(249, 115, 22, 0.08); border-color: rgba(249, 115, 22, 0.20); }
+.note-card.c7 { background: rgba(99, 102, 241, 0.08); border-color: rgba(99, 102, 241, 0.20); }
+.note-card.c8 { background: rgba(132, 204, 22, 0.08); border-color: rgba(132, 204, 22, 0.20); }
+.note-card.c9 { background: rgba(239, 68, 68, 0.08); border-color: rgba(239, 68, 68, 0.20); }
 [data-theme="dark"] .note-card.c0 { background: rgba(56, 189, 248, 0.11); border-color: rgba(56, 189, 248, 0.22); }
 [data-theme="dark"] .note-card.c1 { background: rgba(52, 211, 153, 0.11); border-color: rgba(52, 211, 153, 0.22); }
 [data-theme="dark"] .note-card.c2 { background: rgba(251, 191, 36, 0.11); border-color: rgba(251, 191, 36, 0.22); }
 [data-theme="dark"] .note-card.c3 { background: rgba(192, 132, 252, 0.11); border-color: rgba(192, 132, 252, 0.22); }
+[data-theme="dark"] .note-card.c4 { background: rgba(244, 114, 182, 0.11); border-color: rgba(244, 114, 182, 0.22); }
+[data-theme="dark"] .note-card.c5 { background: rgba(34, 211, 238, 0.11); border-color: rgba(34, 211, 238, 0.22); }
+[data-theme="dark"] .note-card.c6 { background: rgba(251, 146, 60, 0.11); border-color: rgba(251, 146, 60, 0.22); }
+[data-theme="dark"] .note-card.c7 { background: rgba(129, 140, 248, 0.11); border-color: rgba(129, 140, 248, 0.22); }
+[data-theme="dark"] .note-card.c8 { background: rgba(163, 230, 53, 0.11); border-color: rgba(163, 230, 53, 0.22); }
+[data-theme="dark"] .note-card.c9 { background: rgba(248, 113, 113, 0.11); border-color: rgba(248, 113, 113, 0.22); }
 .app.no-color .note-card { background: var(--composer-bg); border-color: var(--border); }
 
 .note-view {
@@ -3586,6 +3623,7 @@ const btnRestoreBackup = document.getElementById("btnRestoreBackup");
 const btnRestoreBackupLbl = document.getElementById("btnRestoreBackupLbl");
 const backupAutoTitle = document.getElementById("backupAutoTitle");
 const appearanceTitle = document.getElementById("appearanceTitle");
+const NOTE_COLOR_COUNT = 10;
 const autoColorDesc = document.getElementById("autoColorDesc");
 const chkAutoColor = document.getElementById("chkAutoColor");
 const chkAutoColorLbl = document.getElementById("chkAutoColorLbl");
@@ -4421,7 +4459,24 @@ function submitComposer() {
   if (!val && composerImages.length === 0) return;
   pushUndoSnapshot();
   const now = Date.now();
-  const nextColor = notes.length > 0 ? ((Number(notes[0].color || 0) + 1) % 4) : 0;
+  const sortedForNew = [...notes].sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    return getNoteUpdatedTs(b) - getNoteUpdatedTs(a);
+  });
+  const firstUnpinnedIdx = sortedForNew.findIndex(n => !n.pinned);
+  const prevNeighborColor = firstUnpinnedIdx > 0 ? (Number(sortedForNew[firstUnpinnedIdx - 1].color || 0) % NOTE_COLOR_COUNT) : (firstUnpinnedIdx === -1 && sortedForNew.length > 0 ? (Number(sortedForNew[sortedForNew.length - 1].color || 0) % NOTE_COLOR_COUNT) : -1);
+  const nextNeighborColor = (firstUnpinnedIdx !== -1 && firstUnpinnedIdx < sortedForNew.length) ? (Number(sortedForNew[firstUnpinnedIdx].color || 0) % NOTE_COLOR_COUNT) : -1;
+  let nextColor = nextNeighborColor >= 0 ? ((nextNeighborColor + 1) % NOTE_COLOR_COUNT) : (prevNeighborColor >= 0 ? ((prevNeighborColor + 1) % NOTE_COLOR_COUNT) : 0);
+  if (nextColor === prevNeighborColor || nextColor === nextNeighborColor) {
+    for (let step = 1; step < NOTE_COLOR_COUNT; step++) {
+      const cand = (nextColor + step) % NOTE_COLOR_COUNT;
+      if (cand !== prevNeighborColor && cand !== nextNeighborColor) {
+        nextColor = cand;
+        break;
+      }
+    }
+  }
   const noteObj = { id: "n" + now, updatedAt: now, text: val, color: nextColor };
   if (hasRichFormatting(cleanHtml)) noteObj.html = cleanHtml;
   if (composerImages.length > 0) noteObj.images = [...composerImages];
@@ -4602,10 +4657,12 @@ function buildViewContent(note, viewEl, readOnly) {
   });
 }
 
-function createNoteCardElement(note, origIdx) {
+function createNoteCardElement(note, origIdx, displayColor) {
   const card = document.createElement("div");
-  card.className = "note-card c" + (Number(note.color ?? (origIdx % 4)) % 4) + (!trashMode && note.pinned ? " pinned" : "");
+  const colorIdx = Number.isFinite(displayColor) ? displayColor : (Number(note.color ?? (origIdx % NOTE_COLOR_COUNT)) % NOTE_COLOR_COUNT);
+  card.className = "note-card c" + colorIdx + (!trashMode && note.pinned ? " pinned" : "");
   card.dataset.noteId = note.id || "";
+  card.dataset.colorIdx = String(colorIdx);
   card._isPinned = !!note.pinned;
 
   const viewEl = document.createElement("div");
@@ -4999,8 +5056,7 @@ function renderNextBatch() {
   const end = Math.min(renderedCount + BATCH_SIZE, currentFiltered.length);
   if (!trashMode && viewMode === "card" && masonryCols.length > 0) {
     for (let i = renderedCount; i < end; i++) {
-      const { note, origIdx } = currentFiltered[i];
-      const card = createNoteCardElement(note, origIdx);
+      const { note, origIdx, displayColor } = currentFiltered[i];
       let bestCol = masonryCols[0];
       let minH = bestCol.offsetHeight;
       for (let c = 1; c < masonryCols.length; c++) {
@@ -5010,6 +5066,20 @@ function renderNextBatch() {
           bestCol = masonryCols[c];
         }
       }
+      let finalColor = displayColor;
+      const colPrev = bestCol.lastElementChild ? Number(bestCol.lastElementChild.dataset.colorIdx ?? -1) : -1;
+      const listPrev = i > 0 ? currentFiltered[i - 1].displayColor : -1;
+      if (finalColor === colPrev) {
+        for (let step = 1; step < NOTE_COLOR_COUNT; step++) {
+          const cand = (finalColor + step) % NOTE_COLOR_COUNT;
+          if (cand !== colPrev && cand !== listPrev) {
+            finalColor = cand;
+            break;
+          }
+        }
+        if (finalColor === colPrev) finalColor = (colPrev + 1) % NOTE_COLOR_COUNT;
+      }
+      const card = createNoteCardElement(note, origIdx, finalColor);
       bestCol.appendChild(card);
     }
     renderedCount = end;
@@ -5018,8 +5088,8 @@ function renderNextBatch() {
   }
   const frag = document.createDocumentFragment();
   for (let i = renderedCount; i < end; i++) {
-    const { note, origIdx } = currentFiltered[i];
-    frag.appendChild(createNoteCardElement(note, origIdx));
+    const { note, origIdx, displayColor } = currentFiltered[i];
+    frag.appendChild(createNoteCardElement(note, origIdx, displayColor));
   }
   notesWrap.appendChild(frag);
   renderedCount = end;
@@ -5033,6 +5103,34 @@ notesScroll.addEventListener("scroll", () => {
   }
 });
 
+function assignNonAdjacentColors(list, persistChanges) {
+  let changed = false;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    const raw = Number(item.note.color);
+    let c = (Number.isFinite(raw) && raw >= 0) ? (Math.floor(raw) % NOTE_COLOR_COUNT) : (i % NOTE_COLOR_COUNT);
+    const prevC = i > 0 ? list[i - 1].displayColor : -1;
+    const nextRaw = (i + 1 < list.length) ? Number(list[i + 1].note.color) : -1;
+    const nextC = (Number.isFinite(nextRaw) && nextRaw >= 0) ? (Math.floor(nextRaw) % NOTE_COLOR_COUNT) : -1;
+    if (c === prevC) {
+      for (let step = 1; step < NOTE_COLOR_COUNT; step++) {
+        const cand = (c + step) % NOTE_COLOR_COUNT;
+        if (cand !== prevC && cand !== nextC) {
+          c = cand;
+          break;
+        }
+      }
+      if (c === prevC) c = (prevC + 1) % NOTE_COLOR_COUNT;
+      if (persistChanges && item.note.color !== c) {
+        item.note.color = c;
+        changed = true;
+      }
+    }
+    item.displayColor = c;
+  }
+  if (changed) scheduleSave();
+}
+
 function renderNotes() {
   const prevScrollTop = notesScroll.scrollTop;
   closeCardMenu();
@@ -5045,7 +5143,7 @@ function renderNotes() {
   renderedCount = 0;
 
   if (trashMode) {
-    currentFiltered = trash.map((n, i) => ({ note: n, origIdx: i }));
+    currentFiltered = trash.map((n, i) => ({ note: n, origIdx: i, displayColor: 0 }));
     if (currentFiltered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
@@ -5053,12 +5151,13 @@ function renderNotes() {
       notesWrap.appendChild(empty);
       return;
     }
+    assignNonAdjacentColors(currentFiltered, false);
     renderNextBatch();
     return;
   }
 
   currentFiltered = notes
-    .map((n, i) => ({ note: n, origIdx: i }))
+    .map((n, i) => ({ note: n, origIdx: i, displayColor: 0 }))
     .filter(({ note }) => !searchQuery || (note.text || "").toLowerCase().includes(searchQuery))
     .sort((a, b) => {
       const pinDiff = (b.note.pinned ? 1 : 0) - (a.note.pinned ? 1 : 0);
@@ -5073,6 +5172,7 @@ function renderNotes() {
     notesWrap.appendChild(empty);
     return;
   }
+  assignNonAdjacentColors(currentFiltered, !searchQuery);
   if (isCard) {
     masonryColCount = getCardMasonryColCount();
     for (let c = 0; c < masonryColCount; c++) {
@@ -5854,7 +5954,7 @@ SN_ExtractSingleNoteJson(dataJson, noteId, &nextColor := 0) {
                     if (!firstSeen) {
                         firstSeen := true
                         if (RegExMatch(objStr, '"color"\s*:\s*(\d+)', &cm))
-                            nextColor := Mod(Integer(cm[1]) + 1, 4)
+                            nextColor := Mod(Integer(cm[1]) + 1, 10)
                     }
                     if (SN_ExtractRawJsonStr(objStr, "id") = noteId)
                         return objStr
@@ -6016,10 +6116,22 @@ html, body {
 .pop-app.c1 { background: rgba(16, 185, 129, 0.08); }
 .pop-app.c2 { background: rgba(245, 158, 11, 0.08); }
 .pop-app.c3 { background: rgba(168, 85, 247, 0.08); }
+.pop-app.c4 { background: rgba(236, 72, 153, 0.08); }
+.pop-app.c5 { background: rgba(6, 182, 212, 0.08); }
+.pop-app.c6 { background: rgba(249, 115, 22, 0.08); }
+.pop-app.c7 { background: rgba(99, 102, 241, 0.08); }
+.pop-app.c8 { background: rgba(132, 204, 22, 0.08); }
+.pop-app.c9 { background: rgba(239, 68, 68, 0.08); }
 [data-theme="dark"] .pop-app.c0 { background: rgba(56, 189, 248, 0.11); }
 [data-theme="dark"] .pop-app.c1 { background: rgba(52, 211, 153, 0.11); }
 [data-theme="dark"] .pop-app.c2 { background: rgba(251, 191, 36, 0.11); }
 [data-theme="dark"] .pop-app.c3 { background: rgba(192, 132, 252, 0.11); }
+[data-theme="dark"] .pop-app.c4 { background: rgba(244, 114, 182, 0.11); }
+[data-theme="dark"] .pop-app.c5 { background: rgba(34, 211, 238, 0.11); }
+[data-theme="dark"] .pop-app.c6 { background: rgba(251, 146, 60, 0.11); }
+[data-theme="dark"] .pop-app.c7 { background: rgba(129, 140, 248, 0.11); }
+[data-theme="dark"] .pop-app.c8 { background: rgba(163, 230, 53, 0.11); }
+[data-theme="dark"] .pop-app.c9 { background: rgba(248, 113, 113, 0.11); }
 .pop-app.no-color { background: var(--bg); }
 .pop-hdr {
   position: absolute;
@@ -6728,7 +6840,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
 
   let found = msg.note && msg.note.id === curNoteId ? msg.note : null;
   if (!found && msg.isDraft) {
-    const nextColor = Number(msg.nextColor || 0) % 4;
+    const nextColor = Number(msg.nextColor || 0) % 10;
     found = { id: curNoteId, updatedAt: Date.now(), text: "", color: nextColor };
   }
   if (!found) {
@@ -6736,7 +6848,7 @@ window.chrome?.webview?.addEventListener("message", (e) => {
     return;
   }
   curNote = found;
-  const colorIdx = Number(found.color || 0) % 4;
+  const colorIdx = Number(found.color || 0) % 10;
   popApp.className = "pop-app c" + colorIdx + (msg.autoColor === false ? " no-color" : "");
   if (isEditing && activePopSession) {
     if (!document.hasFocus() || !activePopSession.isDirty()) {

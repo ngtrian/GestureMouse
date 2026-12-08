@@ -255,6 +255,8 @@ RunWorkerUI(coreHwnd) {
         InitQuickTextTransform(true)
     WorkerIPC_InitWorker(coreHwnd)
     WorkerIPC_SendToCore("WORKER_READY", String(A_ScriptHwnd))
+    if (IsSet(PrewarmQuickNoteWebView))
+        SetTimer(PrewarmQuickNoteWebView, -500)
     SetTimer(PrewarmSettingsWebView, -1200)
     SetTimer(_WorkerUI_WatchCore, 2000)
 }

@@ -54,7 +54,7 @@ if (A_Args.Length > 0) {
     } else if (arg = "/installed_notify") {
         SetTimer(ShowInstallSuccessNotify, -800)
     } else if (arg = "/quicknote") {
-        SetTimer(() => ShowStickyNote(), -600)
+        SetTimer(() => ShowStickyNote(), -50)
     }
 }
 
