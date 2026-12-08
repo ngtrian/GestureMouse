@@ -1064,6 +1064,7 @@ document.getElementById("chkEyeCareEnabled").addEventListener("change", (e) => {
 document.getElementById("numEyeWorkMins").addEventListener("change", (e) => sendChange({ action: "setEyeCareWorkMinutes", value: Number(e.target.value) }));
 document.getElementById("numEyeBreakSecs").addEventListener("change", (e) => sendChange({ action: "setEyeCareBreakSeconds", value: Number(e.target.value) }));
 document.getElementById("chkEyeDimScreen").addEventListener("change", (e) => sendChange({ action: "setEyeCareDimScreen", value: e.target.checked }));
+document.getElementById("btnPreviewEyeCareOsd").addEventListener("click", () => post({ action: "previewEyeCareOsd" }));
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
 document.getElementById("btnPickLockCenterHk").addEventListener("click", () => startInlineHotkey("lockCenter"));

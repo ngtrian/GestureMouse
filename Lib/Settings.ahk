@@ -742,6 +742,9 @@ OnSettingsWebMessage(jsonStr) {
             global EyeCareDimScreen := JsonGetBool(jsonStr, "value") ? 1 : 0
             SaveEyeCareSettings()
 
+        case "previewEyeCareOsd":
+            PreviewEyeCareOsd()
+
         case "resetAllHotkeys":
             ResetAllHotkeysToDefaults()
 

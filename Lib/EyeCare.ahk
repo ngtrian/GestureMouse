@@ -24,6 +24,9 @@ global EyeCareOsdY := 0
 global EyeCareOsdHover := ""
 global EyeCareOsdBtnRects := Map()
 global EyeCareOsdMsgHooked := false
+global EyeCareIsPreview := false
+global EyeCareAnimTick := 0
+global EyeCareAnimModeOffset := 0
 
 InitEyeCare() {
     global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
@@ -107,17 +110,29 @@ CheckEyeCareWorkTick() {
 }
 
 ShowEyeCareBreakPrompt() {
-    global EyeCareBreakSeconds, EyeCareBreakRemaining, EyeCarePhase
+    StartEyeCareOsdSession("pre", 8, false)
+}
+
+PreviewEyeCareOsd() {
+    global EyeCareBreakSeconds
+    StartEyeCareOsdSession("break", EyeCareBreakSeconds, true)
+}
+
+StartEyeCareOsdSession(phase, durationSec, isPreview) {
+    global EyeCareBreakRemaining, EyeCarePhase, EyeCareIsPreview
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdHover, EyeCareOsdMsgHooked
-    global EyeCareOsdW, EyeCareOsdH, EyeCareOsdX, EyeCareOsdY
+    global EyeCareAnimTick, EyeCareAnimModeOffset
 
     CloseEyeCareBreakUI()
     if (!EnsureEyeCareGdip())
         return
 
-    EyeCarePhase := "pre"
-    EyeCareBreakRemaining := 8
+    EyeCarePhase := phase
+    EyeCareBreakRemaining := durationSec
+    EyeCareIsPreview := isPreview
     EyeCareOsdHover := ""
+    EyeCareAnimTick := 0
+    EyeCareAnimModeOffset := 0
 
     if (!EyeCareOsdMsgHooked) {
         OnMessage(0x0200, OnEyeCareOsdMouseMove)
@@ -130,8 +145,19 @@ ShowEyeCareBreakPrompt() {
     EyeCareBannerGui := g
     EyeCareBannerHwnd := g.Hwnd
 
-    RenderAndShowEyeCareOsd()
+    RenderAndShowEyeCareOsd(true)
     SetTimer(EyeCareBreakCountdownTick, 1000)
+    SetTimer(EyeCareOsdAnimTick, 33)
+}
+
+EyeCareOsdAnimTick() {
+    global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareAnimTick
+    if (!EyeCareBannerHwnd || !IsObject(EyeCareBannerGui)) {
+        SetTimer(EyeCareOsdAnimTick, 0)
+        return
+    }
+    EyeCareAnimTick += 1
+    RenderAndShowEyeCareOsd(false)
 }
 
 EnsureEyeCareGdip() {
@@ -151,14 +177,17 @@ EnsureEyeCareGdip() {
     return true
 }
 
-RenderAndShowEyeCareOsd() {
+RenderAndShowEyeCareOsd(isFirstShow := false) {
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdBitmap
     global EyeCareOsdW, EyeCareOsdH, EyeCareOsdX, EyeCareOsdY
     global EyeCareBreakRemaining, EyeCarePhase, EyeCareOsdHover, EyeCareOsdBtnRects
+    global EyeCareAnimTick, EyeCareAnimModeOffset
 
     if (!EyeCareBannerHwnd)
         return
 
+    prevW := EyeCareOsdW
+    prevH := EyeCareOsdH
     EyeCareOsdBtnRects := Map()
     scale := A_ScreenDPI / 96.0
     labelTxt := (EyeCarePhase = "pre")
@@ -166,27 +195,23 @@ RenderAndShowEyeCareOsd() {
         : Format(L("Eye_OsdLabel"), EyeCareBreakRemaining)
     snoozeTxt := L("Eye_SnoozeBtn")
 
-    ; Đo bề rộng text để kích thước Pill tự co giãn theo ngôn ngữ và DPI
-    labelW := MeasureEyeCareTextWidth(labelTxt, 12.5 * scale, true)
+    ; Đo bề rộng text để khung OSD tự co giãn hợp lý theo ngôn ngữ và DPI
+    labelW := MeasureEyeCareTextWidth(labelTxt, 13.5 * scale, true)
     snoozeTextW := MeasureEyeCareTextWidth(snoozeTxt, 11.0 * scale, false)
 
-    padX := 10.0 * scale
-    gap := 8.0 * scale
-    badgeSize := 26.0 * scale
-    btnH := 26.0 * scale
-    btnPadX := 12.0 * scale
-    snoozeBtnW := Max(72.0 * scale, snoozeTextW + btnPadX * 2)
+    snoozeBtnW := Max(96.0 * scale, snoozeTextW + 28.0 * scale)
+    btnH := 28.0 * scale
     closeBtnSize := 24.0 * scale
 
-    osdH := Round(44 * scale)
-    osdW := Round(padX + badgeSize + gap + labelW + 12.0 * scale + snoozeBtnW + 8.0 * scale + closeBtnSize + padX)
+    osdW := Round(Max(248.0 * scale, labelW + 64.0 * scale, snoozeBtnW + 64.0 * scale))
+    osdH := Round(174.0 * scale)
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     maxW := Round((waR - waL) * 0.92)
     if (osdW > maxW)
         osdW := maxW
     osdX := Round(waL + (waR - waL - osdW) / 2)
-    osdY := Round(waB - osdH - 28 * scale)
+    osdY := Round(waT + (waB - waT - osdH) / 2)
 
     EyeCareOsdW := osdW
     EyeCareOsdH := osdH
@@ -216,42 +241,66 @@ RenderAndShowEyeCareOsd() {
     accentColor := IsSet(GetWindowsOsdAccentColor) ? GetWindowsOsdAccentColor() : 0xFF38BDF8
     accentRgb := accentColor & 0x00FFFFFF
 
-    ; Nền Pill tối + viền tinh tế đồng bộ Brightness/Volume OSD
-    radius := osdH / 2.0
-    pPath := EyeCareCreateRoundedRectPath(1.0, 1.0, osdW - 2.0, osdH - 2.0, radius - 1.0)
+    ; Nền thẻ tối dịu ở giữa màn hình + viền tinh tế đồng bộ OSD hệ thống
+    radius := 20.0 * scale
+    pPath := EyeCareCreateRoundedRectPath(1.0, 1.0, osdW - 2.0, osdH - 2.0, radius)
     if (pPath) {
         EyeCareFillPath(pGraphics, pPath, 0xEB1F2124)
         EyeCareStrokePath(pGraphics, pPath, 0x28FFFFFF, 1.2 * scale)
         DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
     }
 
-    ; Huy hiệu tròn + icon con mắt bên trái
-    curX := padX
-    badgeY := (osdH - badgeSize) / 2.0
-    EyeCareFillEllipse(pGraphics, curX, badgeY, badgeSize, badgeSize, 0x14FFFFFF)
-    DrawEyeCareIcon(pGraphics, curX + badgeSize / 2.0, osdH / 2.0, badgeSize * 0.34, accentColor, scale)
-    curX += badgeSize + gap
+    ; Nút đóng tròn × ở góc trên bên phải
+    closeX := osdW - 12.0 * scale - closeBtnSize
+    closeY := 12.0 * scale
+    closeHover := (EyeCareOsdHover = "close")
+    closeBg := closeHover ? 0x36FFFFFF : 0x14FFFFFF
+    EyeCareFillEllipse(pGraphics, closeX, closeY, closeBtnSize, closeBtnSize, closeBg)
+    DrawEyeCareCloseX(pGraphics, closeX + closeBtnSize / 2.0, closeY + closeBtnSize / 2.0, closeBtnSize * 0.22, closeHover ? 0xFFFFFFFF : 0xCCCBD5E1, scale)
+    EyeCareOsdBtnRects["close"] := {x: closeX, y: closeY, w: closeBtnSize, h: closeBtnSize}
 
-    ; Nhãn đếm ngược ("Nghỉ mắt · 20s")
-    DrawEyeCareText(pGraphics, labelTxt, curX, 0.0, labelW + 4.0 * scale, osdH, 12.5 * scale, true, 0xFFF1F5F9, 0)
-    curX += labelW + 12.0 * scale
+    ; Vùng hình động thư giãn mắt (nhấn vào để đổi kiểu hình động, hoặc tự luân chuyển mỗi ~7 giây)
+    animX := 24.0 * scale
+    animY := 18.0 * scale
+    animW := osdW - 48.0 * scale
+    animH := 74.0 * scale
+    animCx := osdW / 2.0
+    animCy := animY + (animH - 8.0 * scale) / 2.0
+    EyeCareOsdBtnRects["anim"] := {x: animX, y: animY, w: animW, h: animH}
 
-    ; Nút "Hoãn 5 phút" / "Snooze 5 min"
-    btnY := (osdH - btnH) / 2.0
+    animIdx := Mod(Floor(EyeCareAnimTick / 210) + EyeCareAnimModeOffset, 3)
+    if (animIdx = 0)
+        DrawEyeCareAnimBlink(pGraphics, animCx, animCy, scale, accentRgb, EyeCareAnimTick)
+    else if (animIdx = 1)
+        DrawEyeCareAnimInfinity(pGraphics, animCx, animCy, scale, accentRgb, EyeCareAnimTick)
+    else
+        DrawEyeCareAnimHorizontal(pGraphics, animCx, animCy, scale, accentRgb, EyeCareAnimTick)
+
+    ; 3 chấm nhỏ chỉ báo chế độ hình động
+    dotSize := 4.0 * scale
+    dotGap := 6.0 * scale
+    dotsTotalW := dotSize * 3.0 + dotGap * 2.0
+    dotStartX := animCx - dotsTotalW / 2.0
+    dotY := animY + animH - dotSize - 1.0 * scale
+    Loop 3 {
+        idx := A_Index - 1
+        dColor := (idx = animIdx) ? ((0xD0 << 24) | accentRgb) : 0x38FFFFFF
+        EyeCareFillEllipse(pGraphics, dotStartX + idx * (dotSize + dotGap), dotY, dotSize, dotSize, dColor)
+    }
+
+    ; Nhãn đếm ngược đơn giản ("Nghỉ mắt · 20s")
+    labelY := 98.0 * scale
+    labelH := 24.0 * scale
+    DrawEyeCareText(pGraphics, labelTxt, 16.0 * scale, labelY, osdW - 32.0 * scale, labelH, 13.5 * scale, true, 0xFFF1F5F9, 1)
+
+    ; Nút "Hoãn 5 phút" / "Snooze 5 min" căn giữa bên dưới
+    btnX := (osdW - snoozeBtnW) / 2.0
+    btnY := osdH - 16.0 * scale - btnH
     snoozeHover := (EyeCareOsdHover = "snooze")
     snoozeBg := snoozeHover ? 0x2EFFFFFF : 0x18FFFFFF
     snoozeBorder := snoozeHover ? 0x45FFFFFF : 0x22FFFFFF
-    DrawEyeCarePillButton(pGraphics, curX, btnY, snoozeBtnW, btnH, snoozeTxt, 11.0 * scale, false, snoozeBg, snoozeBorder, 0xFFE2E8F0, scale)
-    EyeCareOsdBtnRects["snooze"] := {x: curX, y: btnY, w: snoozeBtnW, h: btnH}
-    curX += snoozeBtnW + 8.0 * scale
-
-    ; Nút đóng tròn ×
-    closeY := (osdH - closeBtnSize) / 2.0
-    closeHover := (EyeCareOsdHover = "close")
-    closeBg := closeHover ? 0x36FFFFFF : 0x14FFFFFF
-    EyeCareFillEllipse(pGraphics, curX, closeY, closeBtnSize, closeBtnSize, closeBg)
-    DrawEyeCareCloseX(pGraphics, curX + closeBtnSize / 2.0, closeY + closeBtnSize / 2.0, closeBtnSize * 0.22, closeHover ? 0xFFFFFFFF : 0xCCCBD5E1, scale)
-    EyeCareOsdBtnRects["close"] := {x: curX, y: closeY, w: closeBtnSize, h: closeBtnSize}
+    DrawEyeCarePillButton(pGraphics, btnX, btnY, snoozeBtnW, btnH, snoozeTxt, 11.0 * scale, false, snoozeBg, snoozeBorder, 0xFFE2E8F0, scale)
+    EyeCareOsdBtnRects["snooze"] := {x: btnX, y: btnY, w: snoozeBtnW, h: btnH}
 
     hBitmap := 0
     DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBitmap, "Ptr*", &hBitmap, "UInt", 0x00000000)
@@ -260,8 +309,12 @@ RenderAndShowEyeCareOsd() {
     EyeCareOsdBitmap := hBitmap
 
     PresentEyeCareOsdBitmap(255)
-    DllCall("ShowWindow", "Ptr", EyeCareBannerHwnd, "Int", 8) ; SW_SHOWNA
-    DllCall("SetWindowPos", "Ptr", EyeCareBannerHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
+    if (isFirstShow) {
+        DllCall("ShowWindow", "Ptr", EyeCareBannerHwnd, "Int", 8) ; SW_SHOWNA
+        DllCall("SetWindowPos", "Ptr", EyeCareBannerHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
+    } else if (prevW != osdW || prevH != osdH) {
+        DllCall("SetWindowPos", "Ptr", EyeCareBannerHwnd, "Ptr", -1, "Int", osdX, "Int", osdY, "Int", osdW, "Int", osdH, "UInt", 0x0053)
+    }
 }
 
 PresentEyeCareOsdBitmap(alpha) {
@@ -334,7 +387,7 @@ OnEyeCareOsdMouseLeave(wParam, lParam, msg, hWnd) {
 }
 
 OnEyeCareOsdLButtonDown(wParam, lParam, msg, hWnd) {
-    global EyeCareBannerHwnd
+    global EyeCareBannerHwnd, EyeCareAnimModeOffset
     if (!EyeCareBannerHwnd || hWnd != EyeCareBannerHwnd)
         return
 
@@ -351,6 +404,10 @@ OnEyeCareOsdLButtonDown(wParam, lParam, msg, hWnd) {
         return 0
     } else if (hit = "close") {
         CloseEyeCareBreakUI()
+        return 0
+    } else if (hit = "anim") {
+        EyeCareAnimModeOffset := Mod(EyeCareAnimModeOffset + 1, 3)
+        RenderAndShowEyeCareOsd(false)
         return 0
     }
     return 0
@@ -508,6 +565,141 @@ DrawEyeCareText(pGraphics, text, x, y, w, h, fontSize, isBold, color, align := 0
     DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", pFamily)
 }
 
+EyeCareStrokeEllipse(pGraphics, x, y, w, h, color, width) {
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", color, "Float", width, "Int", 2, "Ptr*", &pPen)
+    if (pPen) {
+        DllCall("gdiplus\GdipDrawEllipse", "Ptr", pGraphics, "Ptr", pPen, "Float", x, "Float", y, "Float", w, "Float", h)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    }
+}
+
+; Hình động 1: Chớp mắt dịu nhẹ + vòng thở thư giãn
+DrawEyeCareAnimBlink(pGraphics, cx, cy, scale, accentRgb, tick) {
+    breath := (Sin(tick * 0.055) + 1.0) * 0.5 ; 0..1
+    outerR := (22.0 + breath * 8.0) * scale
+    innerR := (15.0 + breath * 4.5) * scale
+
+    outerAlpha := Round(36 - breath * 18)
+    EyeCareStrokeEllipse(pGraphics, cx - outerR, cy - outerR, outerR * 2.0, outerR * 2.0, (outerAlpha << 24) | accentRgb, 1.4 * scale)
+    EyeCareFillEllipse(pGraphics, cx - innerR, cy - innerR, innerR * 2.0, innerR * 2.0, (0x16 << 24) | accentRgb)
+
+    ; Nhịp chớp mắt tự nhiên mỗi ~3.3 giây
+    cycle := Mod(tick, 100)
+    openness := 1.0
+    if (cycle >= 84) {
+        blinkPhase := (cycle - 84) / 16.0 ; 0..1
+        openness := 1.0 - 0.88 * Sin(blinkPhase * 3.14159265)
+    }
+
+    rx := 15.0 * scale
+    ry := 9.5 * scale * openness
+    eyeColor := (0xF0 << 24) | accentRgb
+
+    pPath := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+    if (pPath) {
+        DllCall("gdiplus\GdipAddPathBezier", "Ptr", pPath
+            , "Float", cx - rx, "Float", cy
+            , "Float", cx - rx * 0.45, "Float", cy - ry
+            , "Float", cx + rx * 0.45, "Float", cy - ry
+            , "Float", cx + rx, "Float", cy)
+        DllCall("gdiplus\GdipAddPathBezier", "Ptr", pPath
+            , "Float", cx + rx, "Float", cy
+            , "Float", cx + rx * 0.45, "Float", cy + ry
+            , "Float", cx - rx * 0.45, "Float", cy + ry
+            , "Float", cx - rx, "Float", cy)
+        DllCall("gdiplus\GdipClosePathFigure", "Ptr", pPath)
+        EyeCareStrokePath(pGraphics, pPath, eyeColor, 1.8 * scale)
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+    }
+
+    if (openness > 0.22) {
+        irisRx := 4.8 * scale
+        irisRy := 4.8 * scale * openness
+        EyeCareFillEllipse(pGraphics, cx - irisRx, cy - irisRy, irisRx * 2.0, irisRy * 2.0, eyeColor)
+    }
+}
+
+; Hình động 2: Nhìn theo điểm sáng chuyển động hình số 8 (∞)
+DrawEyeCareAnimInfinity(pGraphics, cx, cy, scale, accentRgb, tick) {
+    rx := 46.0 * scale
+    ry := 20.0 * scale
+
+    ; Vẽ đường dẫn ∞ mờ dịu
+    pPath := 0
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath)
+    if (pPath) {
+        steps := 48
+        prevX := cx, prevY := cy
+        Loop steps + 1 {
+            ang := ((A_Index - 1) / steps) * 6.2831853
+            px := cx + rx * Sin(ang)
+            py := cy + ry * Sin(ang) * Cos(ang)
+            if (A_Index > 1)
+                DllCall("gdiplus\GdipAddPathLine", "Ptr", pPath, "Float", prevX, "Float", prevY, "Float", px, "Float", py)
+            prevX := px, prevY := py
+        }
+        EyeCareStrokePath(pGraphics, pPath, 0x24FFFFFF, 1.6 * scale)
+        DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+    }
+
+    ; Đuôi sáng mờ + hạt sáng chính lướt theo hình ∞
+    theta := tick * 0.055
+    Loop 3 {
+        lag := (3 - A_Index) * 0.22
+        t := theta - lag
+        ox := cx + rx * Sin(t)
+        oy := cy + ry * Sin(t) * Cos(t)
+        if (A_Index = 3) {
+            glowR := 10.5 * scale
+            orbR := 5.2 * scale
+            EyeCareFillEllipse(pGraphics, ox - glowR, oy - glowR, glowR * 2.0, glowR * 2.0, (0x28 << 24) | accentRgb)
+            EyeCareFillEllipse(pGraphics, ox - orbR, oy - orbR, orbR * 2.0, orbR * 2.0, (0xFF << 24) | accentRgb)
+        } else {
+            trailR := (2.6 + A_Index * 0.9) * scale
+            trailAlpha := (A_Index = 1) ? 0x26 : 0x55
+            EyeCareFillEllipse(pGraphics, ox - trailR, oy - trailR, trailR * 2.0, trailR * 2.0, (trailAlpha << 24) | accentRgb)
+        }
+    }
+}
+
+; Hình động 3: Đảo mắt êm ái trái ↔ phải theo điểm sáng
+DrawEyeCareAnimHorizontal(pGraphics, cx, cy, scale, accentRgb, tick) {
+    halfW := 52.0 * scale
+
+    ; Thanh dẫn ngang mờ dịu + 2 điểm mốc ở hai đầu
+    pPen := 0
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0x26FFFFFF, "Float", 1.8 * scale, "Int", 2, "Ptr*", &pPen)
+    if (pPen) {
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pPen, "Int", 2)
+        DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pPen, "Int", 2)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", pGraphics, "Ptr", pPen, "Float", cx - halfW, "Float", cy, "Float", cx + halfW, "Float", cy)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pPen)
+    }
+    endR := 2.6 * scale
+    EyeCareFillEllipse(pGraphics, cx - halfW - endR, cy - endR, endR * 2.0, endR * 2.0, 0x38FFFFFF)
+    EyeCareFillEllipse(pGraphics, cx + halfW - endR, cy - endR, endR * 2.0, endR * 2.0, 0x38FFFFFF)
+
+    ; Hạt sáng lướt qua lại nhịp nhàng
+    theta := tick * 0.055
+    Loop 3 {
+        lag := (3 - A_Index) * 0.18
+        pos := -Cos(theta - lag)
+        ox := cx + halfW * pos
+        if (A_Index = 3) {
+            glowR := 11.0 * scale
+            orbR := 5.5 * scale
+            EyeCareFillEllipse(pGraphics, ox - glowR, cy - glowR, glowR * 2.0, glowR * 2.0, (0x2A << 24) | accentRgb)
+            EyeCareFillEllipse(pGraphics, ox - orbR, cy - orbR, orbR * 2.0, orbR * 2.0, (0xFF << 24) | accentRgb)
+        } else {
+            trailR := (2.6 + A_Index * 0.9) * scale
+            trailAlpha := (A_Index = 1) ? 0x24 : 0x50
+            EyeCareFillEllipse(pGraphics, ox - trailR, cy - trailR, trailR * 2.0, trailR * 2.0, (trailAlpha << 24) | accentRgb)
+        }
+    }
+}
+
 StartEyeCareBreakNow(*) {
     global EyeCareDimScreen, EyeCareBreakSeconds, EyeCareBreakRemaining, EyeCarePhase
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareDimGui, EyeCareDimTxt
@@ -516,10 +708,12 @@ StartEyeCareBreakNow(*) {
     EyeCareBreakRemaining := EyeCareBreakSeconds
 
     if (!EyeCareDimScreen) {
-        RenderAndShowEyeCareOsd()
+        RenderAndShowEyeCareOsd(false)
+        SetTimer(EyeCareOsdAnimTick, 33)
         return
     }
 
+    SetTimer(EyeCareOsdAnimTick, 0)
     if (IsObject(EyeCareBannerGui)) {
         try EyeCareBannerGui.Destroy()
         EyeCareBannerGui := ""
@@ -554,9 +748,11 @@ StartEyeCareBreakNow(*) {
 }
 
 SnoozeEyeCareBreak(*) {
-    global EyeCareWorkMinutes, EyeCareWorkElapsedSec
+    global EyeCareWorkMinutes, EyeCareWorkElapsedSec, EyeCareIsPreview
+    wasPreview := EyeCareIsPreview
     CloseEyeCareBreakUI()
-    EyeCareWorkElapsedSec := Max(0, (EyeCareWorkMinutes * 60) - 300)
+    if (!wasPreview)
+        EyeCareWorkElapsedSec := Max(0, (EyeCareWorkMinutes * 60) - 300)
 }
 
 EyeCareBreakCountdownTick() {
@@ -578,9 +774,13 @@ EyeCareBreakCountdownTick() {
 
 CloseEyeCareBreakUI(*) {
     global EyeCareBannerGui, EyeCareBannerHwnd, EyeCareOsdBitmap, EyeCareOsdHover, EyeCareOsdBtnRects
-    global EyeCareDimGui, EyeCareDimTxt, EyeCarePhase
+    global EyeCareDimGui, EyeCareDimTxt, EyeCarePhase, EyeCareIsPreview, EyeCareAnimTick, EyeCareAnimModeOffset
     SetTimer(EyeCareBreakCountdownTick, 0)
+    SetTimer(EyeCareOsdAnimTick, 0)
     EyeCarePhase := ""
+    EyeCareIsPreview := false
+    EyeCareAnimTick := 0
+    EyeCareAnimModeOffset := 0
     if (IsObject(EyeCareBannerGui)) {
         try EyeCareBannerGui.Destroy()
         EyeCareBannerGui := ""
