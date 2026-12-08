@@ -1788,7 +1788,7 @@ PushStickyNoteState(mode := "full") {
     global SN_WV, SN_WebReady, SN_ViewMode, SN_TrashOpen, SN_SettingsOpen, SN_Pinned, SN_AutoHide, SN_AutoColor, SN_Collapsed
     global SN_BackupAuto, SN_BackupDir, SN_BackupLastTime, SN_BackupLastFile, SN_BackupLastSize, SN_BackupLastNotes, SN_BackupLastImages
     global CurrentLang
-    static cachedGdList := "", cachedOdList := "", cloudScanned := false, lastSentLang := ""
+    static cachedGdList := [], cachedOdList := [], cloudScanned := false, lastSentLang := ""
     if (!SN_WebReady || !IsObject(SN_WV))
         return
     isDark := IsSet(ResolveSettingsIsDark) ? ResolveSettingsIsDark() : false
