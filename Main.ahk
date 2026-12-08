@@ -125,7 +125,6 @@ global LastAutoScrollMouseY := 0
 global totalDeltaY := 0
 global ScrollTriggered := 0
 global IsGestureHintVisible := 0
-global LastGestureHintTime := 0
 global Brightness := 0
 global GuiOn := false
 global MainHwnd := 0
@@ -567,7 +566,7 @@ Clamp(val, minVal, maxVal) {
 
 CheckGesture() {
     global isReleasingRButton, ScrollStyle, isGestureTracking, TargetHwnd
-    global StartX, StartY, Direction, GestureActive, MousePath, LastGestureHintTime
+    global StartX, StartY, Direction, GestureActive, MousePath
     global ScrollTriggered, ScrollAccumulatorY, PixelsPerScrollStep
     global positionsY, positionsTime, VelocityY, LastY, LastMoveTime, totalDeltaY
 
@@ -634,11 +633,8 @@ CheckGesture() {
             if (StrLen(MousePath) = 0 || SubStr(MousePath, -1) != Dir) {
                 MousePath .= Dir
                 CleanedMousePath := CleanGesture(MousePath)
-                if (CleanedMousePath != CleanGesture(OldMousePath) && (A_TickCount - LastGestureHintTime > 30)) {
-                    if (!isReleasingRButton)
-                        ShowGestureHint(CleanedMousePath)
-                    LastGestureHintTime := A_TickCount
-                }
+                if (CleanedMousePath != CleanGesture(OldMousePath) && !isReleasingRButton)
+                    ShowGestureHint(CleanedMousePath)
                 MousePath := CleanedMousePath
             }
             StartX := X
@@ -653,11 +649,8 @@ CheckGesture() {
             if (StrLen(MousePath) = 0 || SubStr(MousePath, -1) != Dir) {
                 MousePath .= Dir
                 CleanedMousePath := CleanGesture(MousePath)
-                if (CleanedMousePath != CleanGesture(OldMousePath) && (A_TickCount - LastGestureHintTime > 30)) {
-                    if (!isReleasingRButton)
-                        ShowGestureHint(CleanedMousePath)
-                    LastGestureHintTime := A_TickCount
-                }
+                if (CleanedMousePath != CleanGesture(OldMousePath) && !isReleasingRButton)
+                    ShowGestureHint(CleanedMousePath)
                 MousePath := CleanedMousePath
             }
             StartX := X
@@ -762,9 +755,11 @@ GetGestureHintText(Gesture) {
 
 ShowGestureHint(Gesture) {
     global IconHandles, IsGestureHintVisible, MainHwnd, GestureHintGui, GestureIconCtrl, GestureTextCtrl
+    SetTimer(HideGestureHint, 0)
     Gesture := CleanGesture(Gesture)
 
     static hintImages := Map("L", "L", "LD", "LD", "LU", "LU", "R", "R", "RD", "RD", "RU", "RU")
+    static lastRegionW := 0, lastRegionH := 0, lastRegionR := 0
     scale := A_ScreenDPI / 96.0
     GuiWidth := Round(160 * scale)
     GuiHeight := Round(140 * scale)
@@ -791,12 +786,19 @@ ShowGestureHint(Gesture) {
 
         GestureIconCtrl := GestureHintGui.AddPicture("w" . iconSize . " h" . iconSize . " x" . iconX . " y" . iconY . " Hidden")
         GestureTextCtrl := GestureHintGui.AddText("cFFFFFF x" . textX . " y" . textYValid . " w" . textW . " h" . textH . " Center", "")
-        WinSetRegion("0-0 w" . GuiWidth . " h" . GuiHeight . " R" . cornerR . "-" . cornerR, MainHwnd)
+        lastRegionW := 0
         IsGestureHintVisible := 0
     }
 
-    if (ImageKey != "" && CurrentText != "") {
-        GestureIconCtrl.Value := A_IsCompiled ? ("HICON:*" . hIcon) : hIcon
+    if (lastRegionW != GuiWidth || lastRegionH != GuiHeight || lastRegionR != cornerR) {
+        WinSetRegion("0-0 w" . GuiWidth . " h" . GuiHeight . " R" . cornerR . "-" . cornerR, MainHwnd)
+        lastRegionW := GuiWidth
+        lastRegionH := GuiHeight
+        lastRegionR := cornerR
+    }
+
+    if (ImageKey != "" && CurrentText != "" && hIcon) {
+        try GestureIconCtrl.Value := A_IsCompiled ? ("HICON:*" . hIcon) : hIcon
         GestureIconCtrl.Move(iconX, iconY, iconSize, iconSize)
         GestureIconCtrl.Visible := true
         GestureTextCtrl.Move(textX, textYValid, textW, textH)
@@ -807,10 +809,13 @@ ShowGestureHint(Gesture) {
         GestureTextCtrl.Value := L("Hint_Invalid")
     }
 
-    if (!IsGestureHintVisible) {
+    if (!IsGestureHintVisible || !DllCall("IsWindowVisible", "Ptr", MainHwnd)) {
         CenterX := Round((A_ScreenWidth - GuiWidth) / 2)
         CenterY := Round((A_ScreenHeight - GuiHeight) / 2)
         GestureHintGui.Show("x" . CenterX . " y" . CenterY . " w" . GuiWidth . " h" . GuiHeight . " NoActivate")
+        ; Đảm bảo luôn nổi trên cùng (tránh mất WS_EX_TOPMOST sau khi chạy lâu hoặc qua cửa sổ toàn màn hình)
+        GestureHintGui.Opt("+AlwaysOnTop")
+        DllCall("SetWindowPos", "Ptr", MainHwnd, "Ptr", -1, "Int", CenterX, "Int", CenterY, "Int", GuiWidth, "Int", GuiHeight, "UInt", 0x0010 | 0x0040)
         IsGestureHintVisible := 1
     }
 }
