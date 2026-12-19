@@ -1,3 +1,4 @@
+pub mod miniapp_actions;
 pub mod settings_actions;
 
 use std::path::PathBuf;

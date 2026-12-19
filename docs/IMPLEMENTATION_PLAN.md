@@ -27,6 +27,6 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 ## Chặng 4: Giao diện Settings, MiniApps & Đóng gói phát hành (`M4`)
 *File chi tiết:* [docs/milestones/M4-ui-miniapps-release.md](milestones/M4-ui-miniapps-release.md)
 - [x] Lát cắt 4.1: Chốt hợp đồng IPC (`contracts/tauri_ipc.md`) & chuyển bridge `ui/` từ WebView2 sang Tauri v2 (`invoke`/`listen`)
-- [ ] Lát cắt 4.2: Kết nối đầy đủ `Settings`, `HotkeyPicker`, `MiniApp Dashboard`, `QuickNote`, `QuickTranslate`, `QuickTextTransform`
+- [x] Lát cắt 4.2: Kết nối đầy đủ `Settings`, `HotkeyPicker`, `MiniApp Dashboard`, `QuickNote`, `QuickTranslate`, `QuickTextTransform`
 - [ ] Lát cắt 4.3: Cấu hình GitHub Actions build song song Windows (`.exe`/`.msi`) & macOS Universal Binary (`.app`/`.dmg`) + kiểm thử hồi quy toàn app
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0`

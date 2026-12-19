@@ -28,11 +28,11 @@
   * *Tình huống phụ:* `QuickTranslate` khi mất mạng hoặc API dịch bị giới hạn → hiển thị thông báo lỗi rõ ràng + nút Thử lại, không làm treo cửa sổ.
   * *3 điểm dễ gãy nhất:* (1) `QuickTextTransform` và `QuickTranslate` thao tác clipboard (`Ctrl+C` / `Cmd+C`, `Ctrl+V` / `Cmd+V`) bị mất nội dung clipboard gốc của người dùng (cần sao lưu & khôi phục clipboard); (2) Mở nhiều cửa sổ `QuickNote` sticky cùng lúc bị trùng label cửa sổ trong Tauri (phải đặt label duy nhất `note-<id>`); (3) Chưa tự lưu (auto-save) nội dung `QuickNote` trước khi đóng app đột ngột.
 * **Checklist thực thi:**
-  - [ ] Port `QuickTextTransform` (chuyển hoa/thường, bỏ dấu tiếng Việt, v.v.) + Unit Tests
-  - [ ] Port `QuickTranslate` (HTTP `reqwest`, chọn nhanh ngôn ngữ, thay thế/copy kết quả)
-  - [ ] Port `QuickNote` (lưu tự động, ghim sticky note, mở từ Tray hoặc `--quicknote` CLI) + `MiniApp Dashboard`
-  - [ ] Kết nối `About` & kiểm tra cập nhật GitHub Releases
-  - [ ] `git commit`
+  - [x] Port `QuickTextTransform` (chuyển hoa/thường, bỏ dấu tiếng Việt, v.v.) + Unit Tests
+  - [x] Port `QuickTranslate` (HTTP `reqwest`, chọn nhanh ngôn ngữ, thay thế/copy kết quả)
+  - [x] Port `QuickNote` (lưu tự động, ghim sticky note, mở từ Tray hoặc `--quicknote` CLI) + `MiniApp Dashboard`
+  - [x] Kết nối `About` & kiểm tra cập nhật GitHub Releases
+  - [x] `git commit`
 
 ### Lát cắt 4.3: Kiểm thử Hồi quy, Tối ưu & CI/CD Đóng gói (Windows + macOS)
 * **Phạm vi:** `.github/workflows/release.yml` + `docs/DEPLOYMENT_GUIDE.md` + bộ test toàn workspace + kiểm thử đa nền tảng.

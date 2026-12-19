@@ -4,7 +4,7 @@ use gm_core::{hash_unlock_keyword, Language, PopupAction, PopupRule};
 use gm_overlay::OverlayPayload;
 use gm_platform::Autostart;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::ipc::{
     build_init_payload, list_mic_devices_json, list_playback_devices_json, save_config,
@@ -380,9 +380,6 @@ pub fn dispatch_action(app: &AppHandle, state: &AppState, window_label: &str, pa
         "previewEyeCareOsd" => {
             overlay::emit_overlay(app, &OverlayPayload::EyeCareTint { opacity: 0.3 });
         }
-        "openStickyNote" => {
-            let _ = app.emit("open-quicknote", ());
-        }
         "openLockCenter" => {
             overlay::emit_overlay(
                 app,
@@ -393,7 +390,14 @@ pub fn dispatch_action(app: &AppHandle, state: &AppState, window_label: &str, pa
                 },
             );
         }
-        _ => {}
+        _ => {
+            let _ = crate::ipc::miniapp_actions::handle_miniapp_action(
+                app,
+                state,
+                window_label,
+                payload,
+            );
+        }
     }
 }
 

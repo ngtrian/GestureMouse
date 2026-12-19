@@ -6,8 +6,11 @@ pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
 pub mod lock;
+pub mod notes;
 pub mod popup_blocker;
 pub mod scroll;
+pub mod text;
+pub mod translate;
 pub mod window_ops;
 pub mod window_switcher;
 
@@ -28,11 +31,17 @@ pub use i18n::{tray_labels, ui_strings, Language, TrayLabels};
 pub use lock::{
     hash_unlock_keyword, LockDecision, LockManager, LockMode, LockWhitelist, DEFAULT_UNLOCK_KEYWORD,
 };
+pub use notes::{NoteStore, NoteStoreError, StickyNote};
 pub use popup_blocker::{
     import_rules_from_legacy_ini, CandidateWindow, PopupAction, PopupBlockerEngine, PopupLogEntry,
     PopupRule,
 };
 pub use scroll::{AutoScrollState, FlingState, KineticScrollState, ScrollStyle};
+pub use text::{remove_vietnamese_accents, transform_text, TextTransformKind};
+pub use translate::{
+    build_google_translate_url, parse_google_translate_payload, TranslateCache, TranslateRequest,
+    TranslateResponse,
+};
 pub use window_ops::{
     compute_rect, detect_resize_zone, MinimizeStack, MoveResizeSession, Rect, ResizeZone,
 };

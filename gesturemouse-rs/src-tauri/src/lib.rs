@@ -9,9 +9,10 @@ use std::sync::{
 };
 
 use gm_core::{
-    AlwaysOnTopManager, AppConfig, AppInfo, Language, LockManager, PopupBlockerEngine, ScrollStyle,
+    AlwaysOnTopManager, AppConfig, AppInfo, Language, LockManager, NoteStore, PopupBlockerEngine,
+    ScrollStyle, TranslateCache,
 };
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 
 pub struct AppState {
     pub language: Arc<Mutex<Language>>,
@@ -20,6 +21,8 @@ pub struct AppState {
     pub aot: Mutex<AlwaysOnTopManager>,
     pub popup: Mutex<PopupBlockerEngine>,
     pub lock: Mutex<LockManager>,
+    pub notes: Mutex<NoteStore>,
+    pub translate_cache: Arc<Mutex<TranslateCache>>,
     pub engine: Mutex<Option<engine::InputEngine>>,
 }
 
@@ -32,6 +35,8 @@ impl Default for AppState {
             aot: Mutex::new(AlwaysOnTopManager::default()),
             popup: Mutex::new(PopupBlockerEngine::default()),
             lock: Mutex::new(LockManager::default()),
+            notes: Mutex::new(NoteStore::default()),
+            translate_cache: Arc::new(Mutex::new(TranslateCache::default())),
             engine: Mutex::new(None),
         }
     }
@@ -58,19 +63,22 @@ pub fn run() {
         .manage(AppState::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if args.iter().any(|arg| arg == "--quicknote") {
-                let _ = app.emit("open-quicknote", ());
+                let state = app.state::<AppState>();
+                ipc::miniapp_actions::open_quicknote_window(app, &state, None);
             } else {
                 tray::show_main_window(app);
             }
         }))
         .setup(|app| {
             let loaded = ipc::load_config_with_migration(app.handle());
+            let loaded_notes = ipc::miniapp_actions::load_notes(app.handle());
             let scroll_style = ScrollStyle::from_u8(loaded.scroll_style);
             let gesture_on = loaded.gesture_enabled;
             let lang_val = loaded.language;
 
             {
                 let state = app.state::<AppState>();
+                *state.notes.lock().unwrap_or_else(|e| e.into_inner()) = loaded_notes;
                 *state.language.lock().unwrap_or_else(|e| e.into_inner()) = lang_val;
                 state.gesture_enabled.store(gesture_on, Ordering::Relaxed);
                 {

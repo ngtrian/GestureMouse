@@ -4,7 +4,7 @@ use gm_core::{tray_labels, Language};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager,
+    AppHandle, Manager,
 };
 
 use crate::AppState;
@@ -13,6 +13,7 @@ pub const TRAY_ID: &str = "main-tray";
 const MENU_TOGGLE_GESTURE: &str = "toggle_gesture";
 const MENU_OPEN_SETTINGS: &str = "open_settings";
 const MENU_OPEN_QUICKNOTE: &str = "open_quicknote";
+const MENU_OPEN_DASHBOARD: &str = "open_dashboard";
 const MENU_SWITCH_LANG: &str = "switch_lang";
 const MENU_QUIT: &str = "quit";
 
@@ -53,6 +54,13 @@ pub fn build_tray_menu(
         true,
         None::<&str>,
     )?;
+    let dashboard_item = MenuItem::with_id(
+        app,
+        MENU_OPEN_DASHBOARD,
+        labels.open_dashboard,
+        true,
+        None::<&str>,
+    )?;
     let lang_item = MenuItem::with_id(
         app,
         MENU_SWITCH_LANG,
@@ -70,6 +78,7 @@ pub fn build_tray_menu(
             &sep_top,
             &settings_item,
             &quicknote_item,
+            &dashboard_item,
             &lang_item,
             &sep_bottom,
             &quit_item,
@@ -107,7 +116,11 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             MENU_OPEN_SETTINGS => show_main_window(app),
             MENU_OPEN_QUICKNOTE => {
-                let _ = app.emit("open-quicknote", ());
+                let state = app.state::<AppState>();
+                crate::ipc::miniapp_actions::open_quicknote_window(app, &state, None);
+            }
+            MENU_OPEN_DASHBOARD => {
+                crate::ipc::miniapp_actions::open_dashboard_window(app);
             }
             MENU_SWITCH_LANG => {
                 let state = app.state::<AppState>();
