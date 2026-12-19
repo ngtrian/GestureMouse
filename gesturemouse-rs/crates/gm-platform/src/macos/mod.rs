@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod display;
 pub mod input;
 pub mod window;
 
@@ -8,6 +9,7 @@ use std::path::PathBuf;
 use crate::{Autostart, PlatformError, PlatformResult};
 
 pub use audio::MacAudioController;
+pub use display::{MacDisplayController, MacSystemPower};
 pub use input::{is_accessibility_trusted, MacInputHook, MacInputInjector};
 pub use window::MacWindowManager;
 

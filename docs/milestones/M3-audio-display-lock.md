@@ -24,10 +24,10 @@
   * *Tình huống phụ:* Màn hình rời trên PC/Mac không hỗ trợ DDC/CI → fallback sang chỉnh độ sáng phần mềm (overlay dim) hoặc thông báo rõ thiết bị không hỗ trợ phần cứng.
   * *3 điểm dễ gãy nhất:* (1) Gửi lệnh `SC_MONITORPOWER` tắt màn hình khi người dùng vừa nhấc chuột khiến màn hình bật lại ngay lập tức (cần delay ngắn ~300–500ms); (2) Bộ lọc `EyeCare` (Gamma Ramp / Overlay) không khôi phục về mặc định khi thoát app hoặc Sleep/Wake; (3) Đọc/ghi độ sáng DDC/CI quá chậm gây block luồng UI (phải chạy async/background thread).
 * **Checklist thực thi:**
-  - [ ] Triển khai `DisplayController` trên Windows (WMI laptop + DDC/CI monitor + ScreenOff + Gamma/Overlay EyeCare)
-  - [ ] Triển khai `DisplayController` trên macOS (`DisplayServices` / `IOKit` + `pmset displaysleepnow` + Overlay EyeCare)
-  - [ ] Port bộ đếm nhắc nghỉ mắt `EyeCare` và khôi phục trạng thái khi Sleep/Wake
-  - [ ] Chạy test/clippy xanh + `git commit`
+  - [x] Triển khai `DisplayController` trên Windows (WMI laptop + DDC/CI monitor + ScreenOff + Gamma/Overlay EyeCare)
+  - [x] Triển khai `DisplayController` trên macOS (`DisplayServices` / `IOKit` + `pmset displaysleepnow` + Overlay EyeCare)
+  - [x] Port bộ đếm nhắc nghỉ mắt `EyeCare` và khôi phục trạng thái khi Sleep/Wake
+  - [x] Chạy test/clippy xanh + `git commit`
 
 ### Lát cắt 3.3: Port `LockManager` (Khóa Phím/Chuột, Focus Lock, Idle & Mở khóa)
 * **Phạm vi:** `gm-core::lock` + `gm-platform::InputHook` & `SystemPower` + `gm-overlay` (Lock Center, Countdown/Toast Banner, màn hình nhập mã mở khóa).
