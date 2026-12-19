@@ -1284,6 +1284,7 @@ name = "gm-platform"
 version = "2.0.0-alpha.1"
 dependencies = [
  "thiserror 2.0.21",
+ "windows",
 ]
 
 [[package]]

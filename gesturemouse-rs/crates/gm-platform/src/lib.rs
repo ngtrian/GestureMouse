@@ -1,3 +1,5 @@
+pub mod input;
+
 use thiserror::Error;
 
 #[cfg(target_os = "windows")]
@@ -5,6 +7,11 @@ pub mod windows;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+
+pub use input::{
+    parse_key_combo_tokens, HookCallback, HookDecision, InputEvent, KeyComboTokens, Modifiers,
+    MouseButtonKind, INJECTED_EXTRA_INFO,
+};
 
 #[derive(Debug, Error)]
 pub enum PlatformError {
@@ -77,5 +84,11 @@ mod tests {
         let os = current_os();
         assert!(!os.is_empty());
         assert!(matches!(os, "windows" | "macos" | "other"));
+    }
+
+    #[test]
+    fn platform_error_formats_in_vietnamese() {
+        let err = PlatformError::PermissionDenied("Accessibility".to_string());
+        assert!(err.to_string().contains("thiếu quyền hệ thống"));
     }
 }

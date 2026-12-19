@@ -32,10 +32,10 @@
   * *Tình huống phụ:* macOS chưa cấp quyền Accessibility → `CGEventTapCreate` trả về `NULL`, app phải phát hiện và báo trạng thái rõ ràng thay vì crash hoặc im lặng.
   * *3 điểm dễ gãy nhất:* (1) Block callback hook quá lâu khiến Windows tự gỡ `WH_MOUSE_LL`; (2) Gửi sự kiện chuột giả lập (`SendInput` / `CGEventPost`) bị chính hook của app bắt lại gây vòng lặp vô hạn (cần gắn tag/extraInfo để bỏ qua sự kiện tự sinh); (3) Cửa sổ quyền Admin trên Windows không nhận hook từ tiến trình quyền thường.
 * **Checklist thực thi:**
-  - [ ] Code `gm-platform/windows` (hook + `SendInput` có đánh dấu `dwExtraInfo`)
-  - [ ] Code `gm-platform/macos` (`CGEventTap` + hàm kiểm tra `AXIsProcessTrusted`)
-  - [ ] Test chạy thực tế bắt sự kiện chuột phải trên Windows + kiểm tra biên dịch macOS
-  - [ ] `git commit`
+  - [x] Code `gm-platform/windows` (hook + `SendInput` có đánh dấu `dwExtraInfo`)
+  - [x] Code `gm-platform/macos` (`CGEventTap` + hàm kiểm tra `AXIsProcessTrusted`)
+  - [x] Test chạy thực tế bắt sự kiện chuột phải trên Windows + kiểm tra biên dịch macOS
+  - [x] `git commit`
 
 ### Lát cắt 1.4: Gesture Recognizer, Kinetic Scroll & AutoScroll
 * **Phạm vi:** `gm-core::gesture`, `gm-core::scroll` + nối vào luồng `InputHook` + Unit Tests.
