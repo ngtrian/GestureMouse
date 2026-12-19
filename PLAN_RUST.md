@@ -1,5 +1,7 @@
 # Kế hoạch phát triển lại GestureMouse bằng Rust + Tauri v2 (Windows & macOS)
 
+> **Lưu ý:** Kế hoạch này đã được chuẩn hóa và tích hợp đầy đủ vào hệ thống tài liệu dự án tại [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md), [docs/ARCHITECTURE_NOTES.md](docs/ARCHITECTURE_NOTES.md), [docs/TECH_STACK.md](docs/TECH_STACK.md), [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) và [docs/milestones/M1-core-hook.md](docs/milestones/M1-core-hook.md).
+
 > **Mục tiêu:** Viết lại toàn bộ **GestureMouse** sang **Rust** kết hợp **Tauri v2**, đạt hiệu năng native (độ trễ hook thấp, an toàn bộ nhớ, một file thực thi gọn nhẹ), hỗ trợ song song **Windows** và **macOS**, đồng thời **tái sử dụng tối đa bộ giao diện HTML/CSS/JS hiện có** trong thư mục `ui/`.
 
 ---

@@ -1,20 +1,30 @@
 # Hướng dẫn Triển khai & Đóng gói (Deployment & Release Guide)
 
-> Rà soát và cập nhật tài liệu này ở cuối mỗi chặng khi có thêm biến môi trường hoặc bước đóng gói mới.
+> Rà soát và cập nhật tài liệu này ở cuối mỗi chặng khi có thêm phụ thuộc hoặc bước đóng gói mới.
 
 ## 1. Yêu cầu môi trường phát triển (Local Dev)
-* `[Ví dụ: Go 1.23+, Node.js 20+, PostgreSQL 16 | hoặc .NET 8 SDK]`
+* **Chung:** `rustup` (Rust stable), Node.js 20+ (nếu dùng `@tauri-apps/cli` hoặc kiểm tra UI), Tauri CLI v2.
+* **Windows:** Visual Studio Build Tools (Desktop development with C++), WebView2 Runtime (có sẵn trên Windows 10/11).
+* **macOS:** Xcode Command Line Tools (`xcode-select --install`), target `aarch64-apple-darwin` và `x86_64-apple-darwin`.
 
-## 2. Biến môi trường / Cấu hình (`Config / .env`)
-| Tên biến | Bắt buộc? | Giá trị mẫu (Dev) | Ý nghĩa |
-| :--- | :---: | :--- | :--- |
-| `[Ví dụ: PORT]` | Có | `8080` | Cổng chạy server |
+## 2. Cấu hình & Dữ liệu người dùng
+| Thành phần | Vị trí lưu trữ | Ghi chú |
+| :--- | :--- | :--- |
+| Cấu hình chính (`config.json`) | Windows: `%AppData%\GestureMouse\` <br> macOS: `~/Library/Application Support/GestureMouse/` | Tự động import từ `GestureMouse.ini` (bản AHK v2) nếu phát hiện |
+| Ghi chú (`QuickNote`) & Rules | Thư mục dữ liệu cục bộ của app | Lưu cục bộ dạng JSON/SQLite |
 
 ## 3. Cách chạy & Đóng gói phát hành
-* **Chạy thử (Dev):** `[Lệnh chạy]`
-* **Đóng gói phát hành (Production / `.exe`):**
-  * `[Nhánh Web]`: `docker compose -f docker-compose.prod.yml up -d --build`
-  * `[Nhánh Windows]`: `[Lệnh build ra .exe / installer + kiểm tra chữ ký/tương thích]`
+* **Kiểm tra Core & Linter:**
+  ```bash
+  cargo test --workspace && cargo clippy --workspace -- -D warnings
+  ```
+* **Chạy thử (Dev):**
+  ```bash
+  cargo tauri dev
+  ```
+* **Đóng gói phát hành (Production):**
+  * **Windows:** `cargo tauri build` → tạo `.exe` Portable & `.msi`/NSIS Installer (kiểm tra manifest quyền cao/UIAccess nếu cần).
+  * **macOS:** `cargo tauri build --target universal-apple-darwin` → tạo `.app` & `.dmg` (cần ký mã/notarize hoặc hướng dẫn người dùng cấp quyền Accessibility).
 
 ## 4. Sao lưu & Khôi phục dữ liệu
-* `[Hướng dẫn sao lưu DB hoặc thư mục %AppData% của ứng dụng]`
+* Sao lưu toàn bộ thư mục dữ liệu app (`%AppData%\GestureMouse\` trên Windows hoặc `~/Library/Application Support/GestureMouse/` trên macOS) trước khi nâng cấp lớn.
