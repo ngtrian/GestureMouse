@@ -16,10 +16,10 @@
   * *Tình huống phụ:* Màn hình phụ có scale DPI khác nhau (ví dụ 100% và 150%) → tọa độ overlay phải chuyển đổi đúng từ physical pixel sang logical pixel.
   * *3 điểm dễ gãy nhất:* (1) Cửa sổ overlay vô tình cướp focus của cửa sổ người dùng đang gõ; (2) Overlay chặn click chuột (`WS_EX_TRANSPARENT` / `ignoresMouseEvents = true` bị thiếu); (3) Viền `AlwaysOnTop` bị lệch khi cửa sổ mục tiêu kéo sang màn hình có DPI khác.
 * **Checklist thực thi:**
-  - [ ] Triển khai `gm-overlay` hỗ trợ non-focus & click-through trên cả Windows và macOS
-  - [ ] Tích hợp Gesture Hint OSD khi vẽ cử chỉ từ M1
-  - [ ] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh
-  - [ ] `git commit`
+  - [x] Triển khai `gm-overlay` hỗ trợ non-focus & click-through trên cả Windows và macOS
+  - [x] Tích hợp Gesture Hint OSD khi vẽ cử chỉ từ M1
+  - [x] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh
+  - [x] `git commit`
 
 ### Lát cắt 2.2: Port `MoveResize` & `MinimizeRestore` (LIFO Stack)
 * **Phạm vi:** `gm-platform::WindowManager` (Win32 `SetWindowPos`/`ShowWindow` & macOS `AXUIElement`) + `gm-core` (state kéo/resize, Game Mode, LIFO stack).

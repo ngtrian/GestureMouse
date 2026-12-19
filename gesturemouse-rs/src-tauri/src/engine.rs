@@ -5,18 +5,28 @@ use std::sync::{
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gm_core::{
-    action_to_key_combo, GestureOutcome, GestureTracker, MoveUpdate, ScrollStyle,
+    action_to_key_combo, ui_strings, GestureOutcome, GestureTracker, Language, MoveUpdate,
+    ScrollStyle,
 };
+use gm_overlay::{OverlayKind, OverlayPayload};
 use gm_platform::{
     current_os, HookCallback, HookDecision, InputEvent, InputHook, InputInjector, MouseButtonKind,
 };
+use tauri::AppHandle;
+
+use crate::overlay;
 
 pub struct InputEngine {
     hook: Mutex<Box<dyn InputHook>>,
 }
 
 impl InputEngine {
-    pub fn start(gesture_enabled: Arc<AtomicBool>, scroll_style: ScrollStyle) -> Self {
+    pub fn start(
+        app: AppHandle,
+        language: Arc<Mutex<Language>>,
+        gesture_enabled: Arc<AtomicBool>,
+        scroll_style: ScrollStyle,
+    ) -> Self {
         let tracker = Arc::new(Mutex::new(GestureTracker::new(scroll_style)));
 
         let cb: HookCallback = Arc::new(move |event| {
@@ -46,8 +56,19 @@ impl InputEngine {
                         .ok()
                         .map(|mut guard| guard.on_move(x, y, now_ms))
                         .unwrap_or(MoveUpdate::None);
-                    if let MoveUpdate::ScrollSteps(steps) = update {
-                        send_scroll(steps * 120);
+                    match update {
+                        MoveUpdate::ScrollSteps(steps) => send_scroll(steps * 120),
+                        MoveUpdate::HintChanged { path, action } => {
+                            let lang = *language.lock().unwrap_or_else(|e| e.into_inner());
+                            let label = action
+                                .and_then(|act| ui_strings(lang).get(act.hint_key()).cloned())
+                                .unwrap_or_default();
+                            overlay::emit_overlay(
+                                &app,
+                                &OverlayPayload::GestureHint { code: path, label },
+                            );
+                        }
+                        MoveUpdate::None => {}
                     }
                     HookDecision::Pass
                 }
@@ -62,6 +83,7 @@ impl InputEngine {
                         .ok()
                         .map(|mut guard| guard.on_right_up(x, y, now_ms))
                         .unwrap_or(GestureOutcome::None);
+                    overlay::hide_overlay(&app, OverlayKind::GestureHint);
                     if let GestureOutcome::Execute(action) = outcome {
                         let combo = action_to_key_combo(action, current_os());
                         send_combo(combo);

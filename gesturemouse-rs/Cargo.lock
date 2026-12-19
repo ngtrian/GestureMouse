@@ -1156,6 +1156,7 @@ name = "gesturemouse"
 version = "2.0.0-alpha.1"
 dependencies = [
  "gm-core",
+ "gm-overlay",
  "gm-platform",
  "serde",
  "serde_json",
@@ -1278,6 +1279,9 @@ dependencies = [
 [[package]]
 name = "gm-overlay"
 version = "2.0.0-alpha.1"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "gm-platform"

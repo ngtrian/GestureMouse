@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for the main GestureMouse window",
-  "windows": ["main"],
+  "description": "Default capability for GestureMouse windows",
+  "windows": ["main", "overlay", "miniapp-dashboard", "note-*"],
   "permissions": [
     "core:default"
   ]

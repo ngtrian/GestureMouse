@@ -12,7 +12,7 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 
 ## Chặng 2: Overlay & Quản lý Cửa sổ (`M2`)
 *File chi tiết:* [docs/milestones/M2-overlay-window.md](milestones/M2-overlay-window.md)
-- [ ] Lát cắt 2.1: Xây dựng `gm-overlay` (cửa sổ trong suốt không chiếm focus, click-through) cho Gesture Hint, OSD và Viền ghim
+- [x] Lát cắt 2.1: Xây dựng `gm-overlay` (cửa sổ trong suốt không chiếm focus, click-through) cho Gesture Hint, OSD và Viền ghim
 - [ ] Lát cắt 2.2: Port `MoveResize` & `MinimizeRestore` (LIFO stack) trên `WindowManager` (Win32 & macOS AX)
 - [ ] Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` và `PopupBlocker` (rule + log)
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.2`

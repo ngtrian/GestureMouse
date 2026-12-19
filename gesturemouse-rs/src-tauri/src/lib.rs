@@ -1,4 +1,5 @@
 mod engine;
+mod overlay;
 mod tray;
 
 use std::sync::{
@@ -10,7 +11,7 @@ use gm_core::{AppInfo, Language, ScrollStyle};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 pub struct AppState {
-    pub language: Mutex<Language>,
+    pub language: Arc<Mutex<Language>>,
     pub gesture_enabled: Arc<AtomicBool>,
     pub engine: Mutex<Option<engine::InputEngine>>,
 }
@@ -18,7 +19,7 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            language: Mutex::new(Language::default()),
+            language: Arc::new(Mutex::new(Language::default())),
             gesture_enabled: Arc::new(AtomicBool::new(true)),
             engine: Mutex::new(None),
         }
@@ -60,11 +61,14 @@ pub fn run() {
         .setup(|app| {
             let state = app.state::<AppState>();
             let enabled = Arc::clone(&state.gesture_enabled);
-            let started = engine::InputEngine::start(enabled, ScrollStyle::DragContent);
+            let lang = Arc::clone(&state.language);
+            let started =
+                engine::InputEngine::start(app.handle().clone(), lang, enabled, ScrollStyle::DragContent);
             if let Ok(mut guard) = state.engine.lock() {
                 *guard = Some(started);
             }
             tray::setup_tray(app.handle())?;
+            let _ = overlay::ensure_overlay_window(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

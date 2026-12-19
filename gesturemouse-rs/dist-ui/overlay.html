@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>GestureMouse Overlay</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      pointer-events: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #eyecareTint {
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 175, 95, 0);
+      transition: background 250ms ease;
+    }
+    #gestureHint {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%);
+      padding: 12px 20px;
+      border-radius: 12px;
+      background: rgba(17, 24, 39, 0.86);
+      color: #f9fafb;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      opacity: 0;
+      transition: opacity 120ms ease;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+    #gestureHint.show { opacity: 1; }
+    #osd {
+      position: fixed;
+      left: 50%;
+      top: 48px;
+      transform: translateX(-50%);
+      min-width: 180px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(17, 24, 39, 0.88);
+      color: #f9fafb;
+      opacity: 0;
+      transition: opacity 140ms ease;
+    }
+    #osd.show { opacity: 1; }
+    #osd .bar {
+      margin-top: 6px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      overflow: hidden;
+    }
+    #osd .fill {
+      height: 100%;
+      width: 0%;
+      background: #3b82f6;
+    }
+    #lockBanner {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      max-width: 300px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f9fafb;
+      opacity: 0;
+      transition: opacity 150ms ease;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+    }
+    #lockBanner.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="eyecareTint"></div>
+  <div id="gestureHint"></div>
+  <div id="osd">
+    <div id="osdText"></div>
+    <div class="bar"><div class="fill" id="osdFill"></div></div>
+  </div>
+  <div id="lockBanner">
+    <div id="lockTitle" style="font-weight:700;font-size:14px;"></div>
+    <div id="lockMsg" style="font-size:12px;opacity:0.85;margin-top:4px;"></div>
+  </div>
+  <script>
+    const listen = window.__TAURI__?.event?.listen;
+    const hintEl = document.getElementById("gestureHint");
+    const osdEl = document.getElementById("osd");
+    const osdText = document.getElementById("osdText");
+    const osdFill = document.getElementById("osdFill");
+    const tintEl = document.getElementById("eyecareTint");
+    const lockEl = document.getElementById("lockBanner");
+    const lockTitle = document.getElementById("lockTitle");
+    const lockMsg = document.getElementById("lockMsg");
+    let osdTimer = null;
+
+    if (listen) {
+      listen("overlay-update", (event) => {
+        const p = event.payload;
+        if (!p || !p.kind) return;
+        if (p.kind === "gestureHint") {
+          hintEl.textContent = p.label ? `${p.code} · ${p.label}` : p.code;
+          hintEl.classList.add("show");
+        } else if (p.kind === "osd") {
+          osdText.textContent = `${p.title}: ${p.value}`;
+          osdFill.style.width = `${Math.max(0, Math.min(100, p.percent ?? 0))}%`;
+          osdEl.classList.add("show");
+          clearTimeout(osdTimer);
+          osdTimer = setTimeout(() => osdEl.classList.remove("show"), p.durationMs || 1500);
+        } else if (p.kind === "eyeCareTint") {
+          const alpha = Math.max(0, Math.min(0.6, p.opacity || 0));
+          tintEl.style.background = `rgba(255, 175, 95, ${alpha})`;
+        } else if (p.kind === "lockBanner") {
+          lockTitle.textContent = p.title || "";
+          lockMsg.textContent = p.message || "";
+          lockEl.classList.add("show");
+        } else if (p.kind === "hide") {
+          if (p.target === "gestureHint") hintEl.classList.remove("show");
+          if (p.target === "osd") osdEl.classList.remove("show");
+          if (p.target === "eyeCareTint") tintEl.style.background = "rgba(255, 175, 95, 0)";
+          if (p.target === "lockBanner") lockEl.classList.remove("show");
+        }
+      });
+    }
+  </script>
+</body>
+</html>
