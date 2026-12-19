@@ -1,14 +1,21 @@
 pub mod config;
+pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
+pub mod scroll;
 
 use serde::{Deserialize, Serialize};
 
 pub use config::{migrate_from_ini, AppConfig, ConfigError, ConfigStore};
+pub use gesture::{
+    action_to_key_combo, clean_gesture, is_draw_gesture_supported_process, map_gesture_action,
+    DirectionMode, GestureAction, GestureOutcome, GestureTracker, MoveUpdate,
+};
 pub use hotkey::{
     find_hotkey_conflicts, is_process_excluded, normalize_process_name, parse_hotkey, Hotkey,
 };
 pub use i18n::{tray_labels, ui_strings, Language, TrayLabels};
+pub use scroll::{AutoScrollState, FlingState, KineticScrollState, ScrollStyle};
 
 pub const APP_NAME: &str = "GestureMouse";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,23 +1,26 @@
+mod engine;
 mod tray;
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 
-use gm_core::{AppInfo, Language};
-use tauri::{AppHandle, Emitter, State, WindowEvent};
+use gm_core::{AppInfo, Language, ScrollStyle};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 pub struct AppState {
     pub language: Mutex<Language>,
-    pub gesture_enabled: AtomicBool,
+    pub gesture_enabled: Arc<AtomicBool>,
+    pub engine: Mutex<Option<engine::InputEngine>>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
             language: Mutex::new(Language::default()),
-            gesture_enabled: AtomicBool::new(true),
+            gesture_enabled: Arc::new(AtomicBool::new(true)),
+            engine: Mutex::new(None),
         }
     }
 }
@@ -55,6 +58,12 @@ pub fn run() {
             }
         }))
         .setup(|app| {
+            let state = app.state::<AppState>();
+            let enabled = Arc::clone(&state.gesture_enabled);
+            let started = engine::InputEngine::start(enabled, ScrollStyle::DragContent);
+            if let Ok(mut guard) = state.engine.lock() {
+                *guard = Some(started);
+            }
             tray::setup_tray(app.handle())?;
             Ok(())
         })

@@ -40,10 +40,10 @@
 ### Lát cắt 1.4: Gesture Recognizer, Kinetic Scroll & AutoScroll
 * **Phạm vi:** `gm-core::gesture`, `gm-core::scroll` + nối vào luồng `InputHook` + Unit Tests.
 * **Checklist thực thi:**
-  - [ ] Port máy trạng thái quỹ đạo chuột (`L`, `LD`, `LU`, `R`, `RD`, `RU`) từ `Main.ahk`
-  - [ ] Port thuật toán Kinetic Scroll (fling velocity) & AutoScroll
-  - [ ] Viết Unit Tests cho các quỹ đạo gesture và tính toán quán tính
-  - [ ] Chạy toàn bộ test/clippy xanh + tự rà `git diff` + `git commit`
+  - [x] Port máy trạng thái quỹ đạo chuột (`L`, `LD`, `LU`, `R`, `RD`, `RU`) từ `Main.ahk`
+  - [x] Port thuật toán Kinetic Scroll (fling velocity) & AutoScroll
+  - [x] Viết Unit Tests cho các quỹ đạo gesture và tính toán quán tính
+  - [x] Chạy toàn bộ test/clippy xanh + tự rà `git diff` + `git commit`
 
 ---
 
