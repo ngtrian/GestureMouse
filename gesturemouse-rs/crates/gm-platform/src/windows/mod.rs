@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod input;
 pub mod window;
 
@@ -17,6 +18,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 use crate::{Autostart, PlatformError, PlatformResult};
 
+pub use audio::WinAudioController;
 pub use input::{WinInputHook, WinInputInjector};
 pub use window::WinWindowManager;
 

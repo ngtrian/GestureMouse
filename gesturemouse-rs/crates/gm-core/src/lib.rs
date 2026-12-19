@@ -1,4 +1,5 @@
 pub mod aot;
+pub mod audio;
 pub mod config;
 pub mod gesture;
 pub mod hotkey;
@@ -11,6 +12,7 @@ pub mod window_switcher;
 use serde::{Deserialize, Serialize};
 
 pub use aot::{AlwaysOnTopManager, PinnedWindow};
+pub use audio::{AudioDeviceEntry, AudioSwitcherController, MicMuteController, MicMuteMode};
 pub use config::{migrate_from_ini, AppConfig, ConfigError, ConfigStore};
 pub use gesture::{
     action_to_key_combo, clean_gesture, is_draw_gesture_supported_process, map_gesture_action,

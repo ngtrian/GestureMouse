@@ -19,7 +19,7 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 
 ## Chặng 3: Âm thanh, Màn hình & Hệ thống Khóa (`M3`)
 *File chi tiết:* [docs/milestones/M3-audio-display-lock.md](milestones/M3-audio-display-lock.md)
-- [ ] Lát cắt 3.1: Port `Volume`, `MicMute` (Toggle/PTT + OSD + Badge), `AudioSwitcher` (WASAPI / CoreAudio)
+- [x] Lát cắt 3.1: Port `Volume`, `MicMute` (Toggle/PTT + OSD + Badge), `AudioSwitcher` (WASAPI / CoreAudio)
 - [ ] Lát cắt 3.2: Port `Brightness`, `ScreenOff`, `EyeCare`
 - [ ] Lát cắt 3.3: Port `LockManager` (khóa chuột/phím, Focus Lock, Idle timer, mã mở khóa / xác thực hệ thống)
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-beta.1`

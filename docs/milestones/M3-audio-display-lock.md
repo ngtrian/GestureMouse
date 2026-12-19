@@ -13,10 +13,10 @@
   * *Tình huống phụ:* Người dùng rút tai nghe / đổi thiết bị âm thanh mặc định khi app đang chạy → lắng nghe sự kiện thay đổi thiết bị để tự cập nhật lại endpoint thay vì giữ con trỏ COM/AudioDeviceID cũ.
   * *3 điểm dễ gãy nhất:* (1) Rò rỉ hoặc lỗi COM Apartment (`CoInitializeEx`) trên luồng Rust khi gọi WASAPI; (2) Chế độ Push-to-Talk (PTT) bị kẹt trạng thái mở mic nếu cửa sổ khác cướp focus hoặc nhả phím ngoài phạm vi; (3) Cuộn chuột chỉnh âm lượng trên thanh Taskbar/Menu Bar bị xung đột với cuộn cửa sổ bên dưới.
 * **Checklist thực thi:**
-  - [ ] Triển khai `AudioController` trên Windows (WASAPI: master volume, mic mute, enumerate & switch audio output)
-  - [ ] Triển khai `AudioController` trên macOS (CoreAudio)
-  - [ ] Nối Volume gesture/taskbar scroll + MicMute (Toggle/PTT + âm báo + OSD + Badge) + AudioSwitcher
-  - [ ] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh + `git commit`
+  - [x] Triển khai `AudioController` trên Windows (WASAPI: master volume, mic mute, enumerate & switch audio output)
+  - [x] Triển khai `AudioController` trên macOS (CoreAudio)
+  - [x] Nối Volume gesture/taskbar scroll + MicMute (Toggle/PTT + âm báo + OSD + Badge) + AudioSwitcher
+  - [x] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh + `git commit`
 
 ### Lát cắt 3.2: Port `Brightness`, `ScreenOff` & `EyeCare`
 * **Phạm vi:** `gm-platform::DisplayController` & `SystemPower` (Win32 DDC-CI/WMI/Gamma/SC_MONITORPOWER & macOS DisplayServices/IOKit/pmset) + `gm-overlay` (EyeCare night tint & break reminder).
