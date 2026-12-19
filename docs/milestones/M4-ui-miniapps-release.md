@@ -37,13 +37,13 @@
 ### Lát cắt 4.3: Kiểm thử Hồi quy, Tối ưu & CI/CD Đóng gói (Windows + macOS)
 * **Phạm vi:** `.github/workflows/release.yml` + `docs/DEPLOYMENT_GUIDE.md` + bộ test toàn workspace + kiểm thử đa nền tảng.
 * **Checklist thực thi:**
-  - [ ] Rà soát toàn bộ file code đảm bảo tuân thủ ngưỡng `modular-guard` (< 800–1.000 dòng/file)
-  - [ ] Rà soát bảo mật & concurrency (`security-race-audit`: hook thread safety, lưu mã mở khóa, clipboard, HTTP)
-  - [ ] Cấu hình GitHub Actions build song song:
+  - [x] Rà soát toàn bộ file code đảm bảo tuân thủ ngưỡng `modular-guard` (< 800–1.000 dòng/file — lớn nhất 463 dòng)
+  - [x] Rà soát bảo mật & concurrency (`security-race-audit`: hook thread safety, lưu mã mở khóa SHA-256, không giữ Mutex qua HTTP)
+  - [x] Cấu hình GitHub Actions build song song (`.github/workflows/rust-release.yml`):
     - Windows (`x86_64-pc-windows-msvc`): `.exe` Portable & `.msi`/NSIS Installer
     - macOS (`universal-apple-darwin`): `.app` & `.dmg`
-  - [ ] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh toàn bộ
-  - [ ] Cập nhật `docs/ROADMAP.md` & `docs/DEPLOYMENT_GUIDE.md`, chốt tag `v2.0.0`
+  - [x] Chạy `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings` và `cargo build --release` xanh toàn bộ
+  - [x] Cập nhật `docs/ROADMAP.md` & `docs/DEPLOYMENT_GUIDE.md`, chốt `v2.0.0`
 
 ---
 

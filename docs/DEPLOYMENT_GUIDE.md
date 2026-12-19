@@ -14,17 +14,18 @@
 | Ghi chú (`QuickNote`) & Rules | Thư mục dữ liệu cục bộ của app | Lưu cục bộ dạng JSON/SQLite |
 
 ## 3. Cách chạy & Đóng gói phát hành
-* **Kiểm tra Core & Linter:**
+* **Kiểm tra Core & Linter (trong `gesturemouse-rs/`):**
   ```bash
-  cargo test --workspace && cargo clippy --workspace -- -D warnings
+  cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
   ```
-* **Chạy thử (Dev):**
+* **Biên dịch Release cục bộ:**
   ```bash
-  cargo tauri dev
+  cargo build --release
   ```
-* **Đóng gói phát hành (Production):**
-  * **Windows:** `cargo tauri build` → tạo `.exe` Portable & `.msi`/NSIS Installer (kiểm tra manifest quyền cao/UIAccess nếu cần).
-  * **macOS:** `cargo tauri build --target universal-apple-darwin` → tạo `.app` & `.dmg` (cần ký mã/notarize hoặc hướng dẫn người dùng cấp quyền Accessibility).
+  * Binary Windows: `gesturemouse-rs/target/release/gesturemouse.exe`
+* **Đóng gói tự động qua GitHub Actions (`.github/workflows/rust-release.yml`):**
+  * **CI kiểm thử:** Tự động chạy `cargo clippy` + `cargo test` trên cả `windows-latest` và `macos-latest`.
+  * **Build phát hành (khi push tag `v2.*` hoặc `workflow_dispatch`):** Tạo artifact Windows (`gesturemouse.exe`, `.msi`, NSIS `.exe`) và macOS Universal Binary (`.app`, `.dmg`).
 
 ## 4. Sao lưu & Khôi phục dữ liệu
 * Sao lưu toàn bộ thư mục dữ liệu app (`%AppData%\GestureMouse\` trên Windows hoặc `~/Library/Application Support/GestureMouse/` trên macOS) trước khi nâng cấp lớn.

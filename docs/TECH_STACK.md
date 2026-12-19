@@ -20,6 +20,8 @@
 
 ## 3. Thư viện phụ trợ đáng chú ý
 * `serde` / `serde_json`: Serialize/Deserialize cấu hình và dữ liệu IPC giữa Rust và WebView.
-* `crossbeam-channel`: Truyền sự kiện từ luồng Input Hook (độ ưu tiên cao) sang luồng xử lý chính không gây nghẽn.
-* `reqwest`: HTTP client cho `QuickTranslate` và kiểm tra cập nhật.
-* `tauri-plugin-single-instance`: Thay thế `WM_GM_IPC` thủ công để đảm bảo chạy 1 tiến trình duy nhất và mở nhanh `QuickNote`.
+* `thiserror`: Định nghĩa kiểu lỗi rõ ràng cho `gm-core` và `gm-platform`.
+* `sha2`: Băm SHA-256 kèm salt cho mã mở khóa `LockManager` (không lưu mật khẩu chữ rõ).
+* `windows` (`v0.62`): Truy cập Win32 (`WH_MOUSE_LL`, `WH_KEYBOARD_LL`, `SendInput`, Window Manager, WASAPI COM, `SetThreadExecutionState`, Registry Autostart).
+* `reqwest` (`v0.12`, `native-tls`, `json`, `blocking`): HTTP client cho `QuickTranslate` và kiểm tra cập nhật GitHub Releases.
+* `tauri-plugin-single-instance`: Thay thế `WM_GM_IPC` thủ công để đảm bảo chạy 1 tiến trình duy nhất và mở nhanh `QuickNote` qua cờ `--quicknote`.

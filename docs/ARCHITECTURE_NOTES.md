@@ -36,4 +36,8 @@
 * **Brightness trên macOS:**
   * Màn hình tích hợp dùng `DisplayServices`; màn hình rời trên Apple Silicon (M1–M4) cần qua IOKit/DDC.
 * **Giao diện / Trải nghiệm (UI/UX):**
-  * Khi chuyển `ui/` sang Tauri v2, thay `window.chrome.webview.postMessage` bằng `window.__TAURI__.core.invoke` / `listen`.
+  * Đã tái sử dụng bộ HTML/CSS/JS gốc trong `gesturemouse-rs/dist-ui/` kèm shim `gm-tauri-bridge.js` ánh xạ `window.chrome.webview` sang Tauri v2 (`invoke("handle_webview_message")` / `listen("host-message")`) với `withGlobalTauri: true`.
+* **Bảo mật & Concurrency:**
+  * `LockManager` chỉ lưu `unlockKeywordHash` (SHA-256 + salt ứng dụng), luôn cho qua `Ctrl+Alt+Del` và giải phóng `keep_awake` ngay khi mở khóa.
+  * Các tác vụ HTTP (`QuickTranslate`, `checkUpdates`) chạy trên luồng nền riêng với timeout 8 giây, không giữ `MutexGuard` trong lúc chờ mạng.
+  * Toàn bộ 38 file `.rs` đều giữ dưới ngưỡng đèn vàng `800` dòng (lớn nhất `463` dòng).

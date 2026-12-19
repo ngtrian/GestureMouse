@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "gesturemouse"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "gm-core",
  "gm-overlay",
@@ -1292,7 +1292,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gm-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1302,14 +1302,14 @@ dependencies = [
 
 [[package]]
 name = "gm-overlay"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "gm-platform"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "thiserror 2.0.21",
  "windows",
