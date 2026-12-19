@@ -111,14 +111,12 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             MENU_SWITCH_LANG => {
                 let state = app.state::<AppState>();
-                let next_lang = {
-                    let mut guard = state.language.lock().unwrap_or_else(|e| e.into_inner());
-                    *guard = guard.toggle();
-                    *guard
-                };
-                let gesture_enabled = state.gesture_enabled.load(Ordering::Relaxed);
-                let _ = refresh_tray(app, next_lang, gesture_enabled);
-                let _ = app.emit("language-changed", next_lang);
+                let next_lang = state
+                    .language
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .toggle();
+                crate::ipc::set_app_language(app, &state, next_lang);
             }
             MENU_QUIT => app.exit(0),
             _ => {}

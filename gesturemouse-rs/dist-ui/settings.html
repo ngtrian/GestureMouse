@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GestureMouse Settings</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="search-box" id="searchBox">
+      <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="txtSearch" placeholder="Tìm cài đặt... (Ctrl+F)" />
+      <button class="search-clear" id="btnClearSearch" title="Clear">&times;</button>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-btn active" data-tab="general">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.84 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span data-i18n="Nav_General">Cài đặt chung</span>
+      </button>
+      <button class="nav-btn" data-tab="scroll">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="6"/><line x1="12" y1="6" x2="12" y2="10"/></svg>
+        <span data-i18n="Nav_ScrollAndGesture">Cuộn & Cử chỉ</span>
+      </button>
+      <button class="nav-btn" data-tab="windows">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+        <span id="navWindows">Cửa sổ</span>
+      </button>
+      <button class="nav-btn" data-tab="shortcuts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+        <span data-i18n="Nav_Shortcuts">Tiện ích &amp; Phím tắt</span>
+      </button>
+      <button class="nav-btn" data-tab="lock">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span data-i18n="Nav_Lock">Khóa</span>
+      </button>
+      <button class="nav-btn" data-tab="about">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span data-i18n="Nav_About">Thông tin</span>
+      </button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="header">
+      <div>
+        <h1 id="pageTitle">Cài đặt chung & Hệ thống</h1>
+        <p id="pageSub">Tùy chỉnh khởi chạy cùng Windows, ngôn ngữ và đặc quyền hệ thống</p>
+      </div>
+    </header>
+
+    <section class="content" id="mainContent">
+      <!-- TAB: GENERAL -->
+      <div class="tab-pane active" id="tab-general">
+        <div class="card">
+          <div class="card-title">
+            <span id="quickTogglesTitle">Điều khiển nhanh</span>
+            <button class="btn btn-sm" id="btnQuickExpand" type="button">Xem thêm</button>
+          </div>
+          <div class="quick-grid" id="quickGrid">
+            <div class="quick-tile" data-target-tab="scroll">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameGesture">Cuộn &amp; Cử chỉ</span>
+                <span class="quick-tile-sub" id="qtSubGesture">Cuộn chuột phải</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtGesture" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameAllHotkeys">Mọi phím tắt</span>
+                <span class="quick-tile-sub" id="qtSubAllHotkeys">Công tắc tổng</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtAllHotkeys" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkPopupEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNamePopup">Chặn Popup</span>
+                <span class="quick-tile-sub" id="qtSubPopup">Tự đóng popup</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtPopup" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="shortcuts" data-target-card="chkMicEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameMic">Microphone</span>
+                <span class="quick-tile-sub" id="qtSubMic">Mute / PTT</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtMic" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="windows" data-target-card="chkMrEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameMr">Move &amp; Resize</span>
+                <span class="quick-tile-sub" id="qtSubMr">Alt/Win + Drag</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtMr" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile" data-target-tab="windows" data-target-card="chkAotEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameAot">Always On Top</span>
+                <span class="quick-tile-sub" id="qtSubAot">Ghim cửa sổ</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtAot" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile quick-extra" data-target-tab="windows" data-target-card="chkAwsEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameAws">App Switcher</span>
+                <span class="quick-tile-sub" id="qtSubAws">Chuyển cửa sổ</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtAws" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile quick-extra" data-target-tab="windows" data-target-card="chkWinMinEnabled">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNameWinMin">Thu nhỏ / Phục hồi</span>
+                <span class="quick-tile-sub" id="qtSubWinMin">Ctrl + Win + ↓/↑</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtWinMin" /><span class="slider"></span></label>
+            </div>
+            <div class="quick-tile quick-extra" data-target-tab="lock">
+              <div class="quick-tile-info">
+                <span class="quick-tile-name" id="qtNamePreventSleep">Chống ngủ</span>
+                <span class="quick-tile-sub" id="qtSubPreventSleep">Giữ máy thức</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="qtPreventSleep" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" data-i18n="Set_GroupGeneral">Cài đặt chung</div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_AutoStart">Khởi chạy cùng Windows</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkAutoStart" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_Language">Ngôn ngữ hiển thị</div>
+            </div>
+            <select id="selLang">
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" id="lblTheme">Giao diện (Theme)</div>
+            </div>
+            <select id="selTheme">
+              <option value="system" id="optThemeSystem">Theo Windows</option>
+              <option value="light" id="optThemeLight">Sáng (Light)</option>
+              <option value="dark" id="optThemeDark">Tối (Dark)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="Set_Privilege">Đặc quyền hệ thống</span>
+            <span class="badge ok" id="privBadge">Standard</span>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" id="privTitle">Quyền Tiêu chuẩn</div>
+              <div class="row-sub" id="privSub">...</div>
+            </div>
+            <button class="btn btn-primary" id="btnRunAdmin" data-i18n="Set_RunAdminBtn">Cấp quyền Admin</button>
+          </div>
+          <div class="row-sub" style="margin-top:8px;" data-i18n="Set_PrivHelp"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" data-i18n="Set_GroupTips">Lưu ý nhanh</div>
+          <div class="tips-box" data-i18n="Set_QuickTips"></div>
+        </div>
+      </div>
+
+      <!-- TAB: SCROLL & GESTURES -->
+      <div class="tab-pane" id="tab-scroll">
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="Set_GroupGesture">Cử chỉ & Phương pháp cuộn</span>
+            <button class="btn" id="btnExcludedApps" data-i18n="Set_ExcludedAppsBtn">Ứng dụng loại trừ...</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_EnableGesture">Bật cử chỉ chuột & cuộn nâng cao</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkGestureEnabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div style="margin-top: 12px;">
+            <div class="row-label" data-i18n="Set_GroupScroll">Phương pháp cuộn chuột</div>
+            <div class="row-sub" data-i18n="Set_ScrollMethodLabel">Áp dụng cho cuộn kéo chuột phải và cuộn quán tính:</div>
+            <div class="radio-grid">
+              <label class="radio-card" id="cardStyle1">
+                <input type="radio" name="scrollStyle" value="1" />
+                <div class="radio-body">
+                  <svg class="scroll-svg" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="6" y="4" width="24" height="28" rx="4"/>
+                    <path d="M18 11v14M14 15l4-4 4 4M14 21l4 4 4-4"/>
+                  </svg>
+                  <span data-i18n="Set_ScrollStyle1">Rê chuột để kéo nội dung (như trên màn hình cảm ứng)</span>
+                </div>
+              </label>
+              <label class="radio-card" id="cardStyle2">
+                <input type="radio" name="scrollStyle" value="2" />
+                <div class="radio-body">
+                  <svg class="scroll-svg" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="6" y="4" width="24" height="28" rx="4"/>
+                    <line x1="25" y1="8" x2="25" y2="28" opacity="0.35"/>
+                    <rect x="23" y="12" width="4" height="10" rx="2" fill="currentColor" stroke="none"/>
+                    <path d="M14 12v12M11 15l3-3 3 3M11 21l3 3 3-3"/>
+                  </svg>
+                  <span data-i18n="Set_ScrollStyle2">Rê chuột để kéo thanh cuộn (kiểu truyền thống)</span>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" data-i18n="Set_BrowserGesturesTitle">Cử chỉ trình duyệt &amp; File Explorer</div>
+          <div class="gesture-grid">
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></div><div><div class="gesture-name" data-i18n="Set_Back">Quay lại</div><div class="gesture-tip">Alt + Left</div></div></div>
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><div><div class="gesture-name" data-i18n="Set_Forward">Tiến tới</div><div class="gesture-tip">Alt + Right</div></div></div>
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 17H8V7M4 11l4-4 4 4"/></svg></div><div><div class="gesture-name" data-i18n="Set_PrevTab">Tab trước</div><div class="gesture-tip">Ctrl + Shift + Tab</div></div></div>
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 7H8v10M4 13l4 4 4-4"/></svg></div><div><div class="gesture-name" data-i18n="Set_NextTab">Tab tiếp theo</div><div class="gesture-tip">Ctrl + Tab</div></div></div>
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M6 17h10V7M12 11l4-4 4 4"/></svg></div><div><div class="gesture-name" data-i18n="Set_CloseTab">Đóng tab</div><div class="gesture-tip">Ctrl + W</div></div></div>
+            <div class="gesture-item"><div class="gesture-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M6 7h10v10M12 13l4 4 4-4"/></svg></div><div><div class="gesture-name" data-i18n="Set_Refresh">Làm mới</div><div class="gesture-tip">Ctrl + R</div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: WINDOWS (MoveResize, AlwaysOnTop, MinimizeRestore) -->
+      <div class="tab-pane" id="tab-windows">
+        <div class="card expander" data-master="chkMrEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupMoveResize">Move &amp; Resize Windows</div>
+                <div class="row-sub" data-i18n="Set_EnableMoveResize">Bật Move &amp; Resize Windows</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnMrExcluded" data-i18n="Set_ExcludedAppsBtn">Ứng dụng loại trừ...</button>
+              <label class="switch"><input type="checkbox" id="chkMrEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Set_MoveResizeMod">Phím kích hoạt</div>
+              <select id="selMrMod">
+                <option value="Alt" data-i18n="Set_MoveResizeAlt">Phím Alt</option>
+                <option value="Win" data-i18n="Set_MoveResizeWin">Phím Windows</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Set_MoveResizeGameMode">Không kích hoạt khi Game Mode đang bật</div>
+              <label class="switch"><input type="checkbox" id="chkMrGameMode" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Set_MoveResizeOSD">Hiển thị thông số X, Y &amp; kích thước (OSD)</div>
+              <label class="switch"><input type="checkbox" id="chkMrOsd" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkAotEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupAOT">Ghim cửa sổ luôn nổi (Always On Top)</div>
+                <div class="row-sub" data-i18n="AOT_EnableChk">Bật tính năng Always On Top</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnUnpinAll" data-i18n="AOT_UnpinAllBtn">Bỏ ghim tất cả</button>
+              <label class="switch"><input type="checkbox" id="chkAotEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_BorderChk">Hiển thị viền mờ quanh cửa sổ được ghim</div>
+              <label class="switch"><input type="checkbox" id="chkAotBorder" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_HotkeyLbl">Phím tắt:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotHk"><span id="lblAotHotkey">Ctrl + Alt + T</span></button>
+            </div>
+            <div class="row">
+              <div>
+                <div class="row-label" data-i18n="AOT_OpacityLbl">Độ mờ mặc định khi ghim:</div>
+                <div class="row-sub" data-i18n="AOT_OpacitySub">Giữ Ctrl + Alt + Cuộn chuột trên cửa sổ đang ghim để chỉnh nhanh</div>
+              </div>
+              <div class="inline-controls" style="gap:10px;">
+                <input type="range" id="rngAotOpacity" min="20" max="100" step="5" value="100" style="width:120px;accent-color:var(--accent);" />
+                <span id="lblAotOpacityVal" style="min-width:38px;text-align:right;font-size:12px;font-weight:600;">100%</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_OpacityUpHkLbl">Phím tắt tăng độ rõ (ít mờ):</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotOpacityUp"><span id="lblAotOpacityUpHk">Ctrl + Alt + ↑</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_OpacityDownHkLbl">Phím tắt giảm độ rõ (mờ hơn):</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotOpacityDown"><span id="lblAotOpacityDownHk">Ctrl + Alt + ↓</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_AutoClickThroughChk">Tự động bật xuyên chuột (Click-through) khi ghim</div>
+              <label class="switch"><input type="checkbox" id="chkAotAutoClickThrough" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AOT_ClickThroughHkLbl">Phím tắt bật/tắt xuyên chuột:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAotClickThrough"><span id="lblAotClickThroughHk">Ctrl + Alt + X</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkWinMinEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 14l4 4 4-4"/><line x1="12" y1="7" x2="12" y2="18"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupMinRestore">Thu nhỏ &amp; Phục hồi cửa sổ</div>
+                <div class="row-sub" data-i18n="MinRestore_EnableChk">Bật thu nhỏ &amp; phục hồi cửa sổ nhanh</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <label class="switch"><input type="checkbox" id="chkWinMinEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="MinRestore_TrackManualChk">Ghi nhớ cả cửa sổ thu nhỏ thủ công</div>
+              <label class="switch"><input type="checkbox" id="chkWinMinTrack" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Min_HotkeyLbl">Thu nhỏ cửa sổ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickWinMinHk"><span id="lblWinMinHk">Ctrl + Win + Down</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Rest_HotkeyLbl">Phục hồi cửa sổ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickWinRestHk"><span id="lblWinRestHk">Ctrl + Win + Up</span></button>
+            </div>
+            <div class="row">
+              <div>
+                <div class="row-label" id="lblWinWheelHint">Cuộn chuột thu nhỏ / phục hồi nhanh</div>
+                <div class="row-sub" id="lblWinWheelSub">Ctrl + Win + Cuộn xuống (Thu nhỏ) / Cuộn lên (Phục hồi)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkAwsEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M18 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupAppWinSwitch">App Window Switcher</div>
+                <div class="row-sub" data-i18n="AWS_EnableChk">Bật chuyển cửa sổ cùng ứng dụng</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <label class="switch"><input type="checkbox" id="chkAwsEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="AWS_PreviewChk">Hiển thị thumbnail xem trước cửa sổ</div>
+              <label class="switch"><input type="checkbox" id="chkAwsPreview" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AWS_FwdHotkeyLbl">Tiến:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAwsFwd"><span id="lblAwsFwd">Alt + `</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="AWS_BackHotkeyLbl">Lùi:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAwsBack"><span id="lblAwsBack">Alt + Shift + `</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: UTILITIES & SHORTCUTS (MicMute, ScreenOff, PopupBlocker, Utility Hotkeys) -->
+      <div class="tab-pane" id="tab-shortcuts">
+
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="row-label" id="lblAllHotkeys">Bật tất cả phím tắt</div>
+              <div class="row-sub" id="subAllHotkeys">Tắt để tạm ngưng mọi phím tắt trong ứng dụng mà không làm mất cấu hình đã gán</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkAllHotkeys" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkMicEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupMic">Microphone (Tắt/Bật &amp; Push-to-Talk)</div>
+                <div class="row-sub" data-i18n="Mic_EnableChk">Bật tính năng Microphone</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnTestMicOsd" data-i18n="Mic_TestOsdBtn">Xem thử OSD</button>
+              <label class="switch"><input type="checkbox" id="chkMicEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_ToggleHkLbl">Tắt/Bật mic:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickMicToggle"><span id="lblMicToggle">Ctrl + Alt + M</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_PttHkLbl">Push-to-Talk:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickMicPtt"><span id="lblMicPtt">CapsLock</span></button>
+            </div>
+            <div class="row">
+              <div><div class="row-label" data-i18n="Mic_PttInvertChk">Push to reverse</div><div class="row-sub" data-i18n="Mic_PttInvertDesc"></div></div>
+              <label class="switch"><input type="checkbox" id="chkMicPttInvert" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_DelayLbl">Độ trễ khi nhả phím (ms):</div>
+              <input type="number" id="numMicDelay" min="0" max="2000" step="50" style="width:90px;" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_SecDevice">Thiết bị thu âm</div>
+              <div class="inline-controls">
+                <select id="selMicDevice" style="max-width:235px;"></select>
+                <button class="btn btn-icon" id="btnRefreshMic" title="Refresh">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_OsdChk">Hiển thị OSD nổi tự ẩn</div>
+              <label class="switch"><input type="checkbox" id="chkMicOsd" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_OsdDurLbl">Thời gian hiển thị (ms):</div>
+              <input type="number" id="numMicOsdDur" min="400" max="10000" step="100" style="width:90px;" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_BadgeChk">Ghim badge mờ khi Mic tắt</div>
+              <label class="switch"><input type="checkbox" id="chkMicBadge" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Mic_BeepChk">Phát âm thanh bíp nhẹ</div>
+              <label class="switch"><input type="checkbox" id="chkMicBeep" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkScreenOffEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupScreenOff">Tắt màn hình nhanh</div>
+                <div class="row-sub" data-i18n="ScreenOff_Desc">Tắt tín hiệu màn hình ngay lập tức</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnScreenOffNow" data-i18n="ScreenOff_TestBtn">Tắt màn hình ngay</button>
+              <label class="switch"><input type="checkbox" id="chkScreenOffEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickScreenOff"><span id="lblScreenOffHk">Win + Esc</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkPopupEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupPopupBlocker">Chặn Popup Tự Động</div>
+                <div class="row-sub" data-i18n="Popup_EnableLabel">Bật tự động phát hiện &amp; đóng popup</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnOpenPopupMgr" data-i18n="Popup_ManageBtn">Quản lý Rule...</button>
+              <label class="switch"><input type="checkbox" id="chkPopupEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Popup_PickHotkeyLbl">Phím chọn nhanh popup:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickPopupHk"><span id="lblPopupPickHk">Ctrl + Alt + P</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkAudioSwitchEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupAudioSwitch">Chuyển nhanh thiết bị âm thanh</div>
+                <div class="row-sub" data-i18n="Audio_EnableChk">Bật chuyển nhanh thiết bị phát (Loa / Tai nghe / Bluetooth)</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnTestAudioOsd" data-i18n="Mic_TestOsdBtn">Xem thử OSD</button>
+              <label class="switch"><input type="checkbox" id="chkAudioSwitchEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Audio_HotkeyLbl">Phím tắt chuyển thiết bị:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickAudioSwitch"><span id="lblAudioSwitchHk">Ctrl + Alt + A</span></button>
+            </div>
+            <div class="row" style="align-items:flex-start;flex-direction:column;gap:8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+                <div class="row-label" data-i18n="Audio_DevicesLbl">Thiết bị tham gia xoay vòng (bỏ trống = tất cả):</div>
+                <button class="btn btn-icon" id="btnRefreshAudioDevs" type="button" title="Refresh">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+              </div>
+              <div id="audioDevicesList" class="audio-dev-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkQuickTextEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupQuickText">Chữ nhanh &amp; Ghi chú</div>
+                <div class="row-sub" data-i18n="QT_EnableChk">Thanh công cụ xử lý chữ &amp; Ghi chú nổi</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnOpenStickyNote" data-i18n="SN_OpenBtn">Mở Ghi chú...</button>
+              <label class="switch"><input type="checkbox" id="chkQuickTextEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="QT_HotkeyLbl">Phím tắt xử lý chữ:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickQuickText"><span id="lblQuickTextHk">Ctrl + Alt + Q</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="SN_HotkeyLbl">Phím tắt mở/ẩn Ghi chú:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickStickyNote"><span id="lblStickyNoteHk">Ctrl + Alt + N</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="QT_TransHotkeyLbl">Phím tắt Dịch nhanh:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickQuickTranslate"><span id="lblQuickTranslateHk">Ctrl + Alt + D</span></button>
+            </div>
+            <div class="row" style="align-items:flex-start;flex-direction:column;gap:6px;">
+              <div class="row-label" data-i18n="QT_ButtonsLbl">Thanh xem trước (bấm vào từng nút để bật/tắt):</div>
+              <div id="qtButtonsWrap" style="display:flex;flex-wrap:wrap;gap:4px;width:100%;padding:5px 6px;border-radius:10px;background:#1c1e22;border:1px solid rgba(255,255,255,0.14);box-shadow:0 4px 12px rgba(0,0,0,0.14);"></div>
+              <div class="row-sub" data-i18n="QT_ContextHint" style="margin-top:2px;font-size:11.5px;">* Ngữ cảnh: tự động hiện nút Mở liên kết hoặc Mở Explorer khi bôi đen URL / đường dẫn file, thư mục.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card expander" data-master="chkEyeCareEnabled">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupEyeCare">Nhắc nghỉ mắt (20-20-20)</div>
+                <div class="row-sub" data-i18n="Eye_EnableChk">Bật nhắc nhở nghỉ mắt định kỳ</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnPreviewEyeCareOsd" data-i18n="Eye_PreviewOsdBtn">Xem trước</button>
+              <label class="switch"><input type="checkbox" id="chkEyeCareEnabled" /><span class="slider"></span></label>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_WorkMinsLbl">Chu kỳ làm việc (phút):</div>
+              <input type="number" id="numEyeWorkMins" min="1" max="240" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_BreakSecsLbl">Thời gian nghỉ mỗi lần (giây):</div>
+              <input type="number" id="numEyeBreakSecs" min="5" max="300" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="Eye_DimScreenChk">Làm tối dịu màn hình khi bấm Nghỉ ngay</div>
+              <label class="switch"><input type="checkbox" id="chkEyeDimScreen" /><span class="slider"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span id="utilHotkeysTitle">Phím tắt tiện ích</span>
+            <button class="btn btn-sm" id="btnResetAllHotkeys" type="button">Khôi phục phím tắt mặc định</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_PastePlain">Dán văn bản thuần túy</div>
+              <div class="row-sub" data-i18n="Set_PastePlainDesc">Bỏ định dạng, tự xóa khoảng trắng &amp; dòng trống đầu/cuối (Ctrl + Shift + V)</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkPastePlain" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_Mute">Tắt/Bật âm thanh hệ thống</div>
+              <div class="row-sub" id="subSysMute">Tắt hoặc mở lại âm lượng tổng của Windows (Ctrl + Shift + M)</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkSysMute" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_Brightness">Độ sáng màn hình</div>
+              <div class="row-sub" id="subBrightnessHk">Giảm / Tăng độ sáng màn hình nhanh (Alt + F1 / Alt + F2)</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkBrightnessHk" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_Volume">Điều chỉnh âm lượng bằng chuột</div>
+              <div class="row-sub" id="subVolumeCtrl">Win + Cuộn chuột, hoặc cuộn trên Taskbar / mép màn hình</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkVolumeCtrl" /><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: LOCK & SECURITY -->
+      <div class="tab-pane" id="tab-lock">
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="LC_Title">Trung tâm Khóa</span>
+            <button class="btn btn-primary" id="btnOpenLockCenter" data-i18n="LC_Title">Trung tâm Khóa...</button>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="ScreenOff_HotkeyLbl">Phím tắt:</div>
+            <button type="button" class="hotkey-pill-btn" id="btnPickLockCenterHk"><span id="lblLockCenterHk">Ctrl + Alt + L</span></button>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Opt_LockKB">Khóa bàn phím</div>
+            <label class="switch"><input type="checkbox" id="chkLockKB" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_LockMouse">Khóa cả nhấp chuột khi khóa bàn phím</div>
+            <label class="switch"><input type="checkbox" id="chkLockMouse" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_AlwaysShowToast">Luôn hiển thị thanh thông báo khi đang khóa</div>
+            <label class="switch"><input type="checkbox" id="chkAlwaysToast" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_GroupWhitelist">Ngoại lệ (Whitelist) khi đang khóa</div>
+              <div class="row-sub" id="subWhitelistBtn">Cho phép một số phím hoặc chuột hoạt động khi đang khóa</div>
+            </div>
+            <button class="btn" id="btnOpenWhitelist" type="button">Cấu hình...</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" data-i18n="Set_GroupLockIdlePower">Tự động khóa & Nguồn</div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_IdleLockChk">Tự động khóa khi không dùng máy (Idle)</div>
+            <label class="switch"><input type="checkbox" id="chkIdleLock" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_IdleLockMins">Thời gian chờ tự khóa (phút):</div>
+            <input type="number" id="numIdleMins" min="1" max="1440" style="width:90px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_IdleShowDesktopChk">Show Desktop khi tự động khóa (Idle)</div>
+              <div class="row-sub" data-i18n="Set_IdleShowDesktopDesc">Thu nhỏ các cửa sổ đang mở và khôi phục lại như cũ khi mở khóa</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkIdleShowDesktop" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_PreventSleepChk">Ngăn máy tính vào chế độ Sleep khi đang khóa</div>
+            <label class="switch"><input type="checkbox" id="chkPreventSleep" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-label" data-i18n="Set_PreventScreenOffChk">Ngăn tắt màn hình khi đang khóa</div>
+            <label class="switch"><input type="checkbox" id="chkPreventScreen" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="Set_GroupUnlockAuth">Bảo mật mở khóa</span>
+            <button class="btn" id="btnChangeUnlockCode" data-i18n="Set_ChangeUnlockBtn">Đổi mã mở khóa...</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="row-label" data-i18n="Set_WinLogonOnlyChk">Chỉ mở khóa bằng màn hình đăng nhập Windows</div>
+              <div class="row-sub" data-i18n="Set_WinLogonOnlyDesc">Vô hiệu hóa gõ mã mở khóa trực tiếp</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkWinLogonOnly" /><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: ABOUT -->
+      <div class="tab-pane" id="tab-about">
+        <div class="card">
+          <div class="about-hero">
+            <img class="about-logo" src="../image/logo.png" alt="GestureMouse Logo" />
+            <div>
+              <h2 style="margin:0;font-size:18px;">GestureMouse</h2>
+              <div class="row-sub" id="aboutMeta">v1.2.0</div>
+              <div class="row-sub" id="aboutAuthor">Tác giả: Nguyễn Tri Ân</div>
+              <div class="row-sub" data-i18n="About_Headline">Cuộn mượt, cử chỉ chuột, khóa thiết bị và phím tắt nhanh</div>
+            </div>
+          </div>
+          <div class="link-row">
+            <button class="btn btn-primary" id="btnCheckUpdate" data-i18n="Tray_CheckUpdate">Kiểm tra cập nhật...</button>
+            <button class="btn btn-donate" id="btnDonate">❤ Donate</button>
+            <button class="btn" id="btnGithub">GitHub</button>
+            <button class="btn" id="btnEmail">Email</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span id="aboutGuideTitle">Hướng dẫn sử dụng &amp; Giải thích tính năng</span>
+          </div>
+
+          <div class="subtabs">
+            <button class="subtab-btn active" data-subtab="gestures" id="subTabBtnGestures">Cử chỉ</button>
+            <button class="subtab-btn" data-subtab="shortcuts" id="subTabBtnShortcuts">Phím tắt</button>
+            <button class="subtab-btn" data-subtab="system" id="subTabBtnSystem">Hệ thống &amp; Mẹo</button>
+          </div>
+
+          <!-- Subtab 1: Cử chỉ & Cuộn -->
+          <div class="subtab-pane active" id="subtab-gestures">
+            <div class="guide-list" id="aboutGesturesList">
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_ManualScroll">Cuộn kéo thủ công</div>
+                  <div class="guide-item-desc" data-i18n="TT_1">Kéo chuột thủ công để cuộn nội dung</div>
+                </div>
+                <span class="kbd-pill" data-i18n="Set_ManualScrollBtn">Giữ chuột phải + rê lên/xuống</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_AutoScroll">Cuộn tự động (Quán tính)</div>
+                  <div class="guide-item-desc" data-i18n="TT_2">Vuốt và thả để cuộn tự động</div>
+                </div>
+                <span class="kbd-pill" data-i18n="Set_AutoScrollBtn">Giữ chuột phải + vuốt rồi thả</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_PageScroll">Cuộn từng trang</div>
+                  <div class="guide-item-desc" data-i18n="TT_3">Giữ chuột phải và cuộn con lăn để nhảy từng trang (Page Up/Down)</div>
+                </div>
+                <span class="kbd-pill">RButton + Wheel</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_Volume">Âm lượng bằng chuột</div>
+                  <div class="guide-item-desc" data-i18n="TT_MouseVolume">Giữ Win + cuộn con lăn, hoặc cuộn trực tiếp trên Taskbar / mép phải màn hình / mép dưới (khi Fullscreen)</div>
+                </div>
+                <span class="kbd-pill">Win + Wheel / Taskbar</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_GestureBack">Quay lại / Tiến tới (Trình duyệt &amp; Explorer)</div>
+                  <div class="guide-item-desc" data-i18n="TT_4">Quay lại trang trước / Tiến tới trang tiếp theo</div>
+                </div>
+                <span class="kbd-pill">RButton + ← / →</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_GesturePrevTab">Chuyển Tab trước / sau</div>
+                  <div class="guide-item-desc" data-i18n="TT_6">Giữ chuột phải vẽ chữ L sang trái rồi lên / xuống</div>
+                </div>
+                <span class="kbd-pill">RButton + ← ↑ / ← ↓</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" data-i18n="Set_GestureCloseTab">Đóng Tab / Tải lại trang</div>
+                  <div class="guide-item-desc" data-i18n="TT_8">Giữ chuột phải vẽ chữ L sang phải rồi lên / xuống</div>
+                </div>
+                <span class="kbd-pill">RButton + → ↑ / → ↓</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideMrTitle">Di chuyển &amp; Đổi kích thước cửa sổ</div>
+                  <div class="guide-item-desc" id="guideMrDesc">Giữ phím bổ trợ + kéo chuột trái để di chuyển, kéo chuột phải để đổi kích thước</div>
+                </div>
+                <span class="kbd-pill" id="guideMrKbd">Alt + Drag</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideMinWheelTitle">Thu nhỏ / Phục hồi cửa sổ bằng cuộn chuột</div>
+                  <div class="guide-item-desc" id="guideMinWheelDesc">Cuộn xuống để thu nhỏ cửa sổ đang chọn, cuộn lên để phục hồi cửa sổ vừa thu nhỏ</div>
+                </div>
+                <span class="kbd-pill">Ctrl + Win + Wheel</span>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <div class="guide-item-title" id="guideBrightOsdTitle">Chỉnh độ sáng trên thanh OSD</div>
+                  <div class="guide-item-desc" id="guideBrightOsdDesc">Khi thanh độ sáng đang hiện, có thể kéo trực tiếp hoặc cuộn con lăn chuột trên thanh OSD</div>
+                </div>
+                <span class="kbd-pill">Drag / Wheel on OSD</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 2: Phím tắt & Tiện ích -->
+          <div class="subtab-pane" id="subtab-shortcuts">
+            <div class="guide-list" id="aboutShortcutsList"></div>
+          </div>
+
+          <!-- Subtab 3: Hệ thống & Mẹo nhanh -->
+          <div class="subtab-pane" id="subtab-system">
+            <div id="aboutSystemContent"></div>
+          </div>
+        </div>
+      </div>
+      <div class="search-empty" id="searchEmpty">Không tìm thấy cài đặt phù hợp.</div>
+    </section>
+  </main>
+
+  <div class="toast" id="saveToast"></div>
+
+  <!-- Modal: Ngoại lệ (Whitelist) khi đang khóa -->
+  <div class="modal-backdrop hidden" id="modalWhitelist">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h3 class="modal-title" data-i18n="Set_GroupWhitelist">Ngoại lệ (Whitelist) khi đang khóa</h3>
+        <button class="btn" id="btnCloseWhitelistModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="row">
+          <div class="row-label" data-i18n="Set_AllowSpace">Cho phép phím Space (Tạm dừng/Phát video)</div>
+          <label class="switch"><input type="checkbox" id="chkAllowSpace" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <div class="row-label" data-i18n="Set_AllowMedia">Cho phép phím Media (Âm lượng, Next/Prev)</div>
+          <label class="switch"><input type="checkbox" id="chkAllowMedia" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <div class="row-label" data-i18n="Set_AllowNav">Cho phép phím điều hướng (Mũi tên, Enter, Esc)</div>
+          <label class="switch"><input type="checkbox" id="chkAllowNav" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <div class="row-label" data-i18n="Set_AllowMouseMove">Cho phép di chuyển chuột</div>
+          <label class="switch"><input type="checkbox" id="chkAllowMouseMove" /><span class="slider"></span></label>
+        </div>
+        <div class="row">
+          <div class="row-label" data-i18n="Set_AllowMouseWheel">Cho phép cuộn con lăn chuột</div>
+          <label class="switch"><input type="checkbox" id="chkAllowMouseWheel" /><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="btnDoneWhitelistModal" type="button" data-i18n="Set_Close">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Đổi mã mở khóa -->
+  <div class="modal-backdrop hidden" id="modalUnlockCode">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title" data-i18n="Set_ChangeUnlockBtn">Đổi mã mở khóa</h3>
+        <button class="btn" id="btnCloseUnlockModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="inpUnlockNew" data-i18n="Unlock_PromptNew">Nhập mã mở khóa mới (ít nhất 3 ký tự):</label>
+          <input type="password" id="inpUnlockNew" autocomplete="off">
+        </div>
+        <div class="field-group">
+          <label for="inpUnlockConfirm" data-i18n="Unlock_PromptConfirm">Nhập lại mã mở khóa:</label>
+          <input type="password" id="inpUnlockConfirm" autocomplete="off">
+        </div>
+        <div class="form-error" id="errUnlockCode"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="btnCancelUnlockModal" type="button" data-i18n="LC_BtnCancel">Hủy</button>
+        <button class="btn btn-primary" id="btnSaveUnlockModal" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ứng dụng loại trừ -->
+  <div class="modal-backdrop hidden" id="modalExcludedApps">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h3 class="modal-title" id="excludedModalTitle">Ứng dụng loại trừ</h3>
+        <button class="btn" id="btnCloseExcludedModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-toolbar">
+          <select id="selRunningApps" style="flex:1;min-width:180px;"></select>
+          <button class="btn" id="btnRefreshRunningApps" type="button" title="Làm mới">↻</button>
+          <button class="btn btn-primary" id="btnAddRunningApp" type="button">+</button>
+        </div>
+        <div class="modal-toolbar">
+          <input type="text" id="inpManualExcluded" placeholder="notepad.exe...">
+          <button class="btn" id="btnAddManualExcluded" type="button" data-i18n="Ex_BtnAdd">Thêm</button>
+          <button class="btn" id="btnBrowseExcluded" type="button" data-i18n="Ex_BtnBrowse">Chọn file...</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th id="thExcludedProc">Ứng dụng (.exe)</th>
+                <th class="col-act"></th>
+              </tr>
+            </thead>
+            <tbody id="excludedAppsList"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quản lý Popup Blocker -->
+  <div class="modal-backdrop hidden" id="modalPopupBlocker">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" data-i18n="Popup_MgrTitle">Quản lý chặn Popup</h3>
+          <div class="row-sub" id="popupModalStats">0 rules • 0 blocked</div>
+        </div>
+        <button class="btn" id="btnClosePopupModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs" id="popupModalTabs">
+          <button class="modal-tab-btn active" data-pmtab="rules" type="button" id="pmTabRules">Quy tắc</button>
+          <button class="modal-tab-btn" data-pmtab="logs" type="button" id="pmTabLogs">Nhật ký</button>
+        </div>
+
+        <!-- View: Danh sách quy tắc -->
+        <div id="pmPaneRules">
+          <div class="modal-toolbar" style="margin-bottom:8px;">
+            <button class="btn btn-primary" id="btnPopupNewRule" type="button">+ Thêm mới</button>
+            <button class="btn" id="btnPopupPickWin" type="button">🎯 Chọn cửa sổ</button>
+            <button class="btn" id="btnPopupResetDefaults" type="button">Khôi phục mặc định</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-chk"></th>
+                  <th id="thPmRuleName">Quy tắc</th>
+                  <th id="thPmRuleProc">Tiến trình</th>
+                  <th id="thPmRuleAct">Hành động</th>
+                  <th class="col-act"></th>
+                </tr>
+              </thead>
+              <tbody id="popupRulesList"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- View: Nhật ký -->
+        <div id="pmPaneLogs" class="hidden">
+          <div class="modal-toolbar" style="margin-bottom:8px;justify-content:flex-end;">
+            <button class="btn" id="btnPopupClearLogs" type="button">Xóa nhật ký</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th id="thPmLogTime">Thời gian</th>
+                  <th id="thPmLogProc">Tiến trình</th>
+                  <th id="thPmLogTitle">Tiêu đề</th>
+                  <th id="thPmLogAct">Hành động</th>
+                </tr>
+              </thead>
+              <tbody id="popupLogsList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popover Modal: Thêm / Sửa quy tắc Popup Blocker -->
+  <div class="modal-backdrop hidden modal-top" id="modalPopupRuleEditor">
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <h3 class="modal-title" id="pmEditorTitle">Thêm / Sửa quy tắc</h3>
+        <button class="btn" id="btnClosePmEditor" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="field-group">
+            <label for="pmEdName">Tên quy tắc</label>
+            <input type="text" id="pmEdName">
+          </div>
+          <div class="field-group">
+            <label for="pmEdProc">Tiến trình (.exe) *</label>
+            <input type="text" id="pmEdProc" placeholder="app.exe">
+          </div>
+          <div class="field-group">
+            <label for="pmEdClass">Class cửa sổ</label>
+            <input type="text" id="pmEdClass">
+          </div>
+          <div class="field-group">
+            <label for="pmEdTitle">Tiêu đề chứa</label>
+            <input type="text" id="pmEdTitle">
+          </div>
+          <div class="field-group">
+            <label for="pmEdText">Nội dung chứa</label>
+            <input type="text" id="pmEdText">
+          </div>
+          <div class="field-group">
+            <label for="pmEdAction">Hành động</label>
+            <select id="pmEdAction">
+              <option value="Close">Close</option>
+              <option value="Hide">Hide</option>
+              <option value="Minimize">Minimize</option>
+              <option value="Click">Click Button</option>
+            </select>
+          </div>
+          <div class="field-group" id="pmEdBtnGroup">
+            <label for="pmEdButton">Nút bấm (nếu Click)</label>
+            <input type="text" id="pmEdButton" placeholder="Close, Cancel, OK...">
+          </div>
+          <div class="field-group" style="justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+              <input type="checkbox" id="pmEdEnabled" checked> Bật quy tắc này
+            </label>
+          </div>
+        </div>
+        <div class="form-error" id="pmEdError"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <button class="btn" id="btnPmEditorPick" type="button">🎯 Chọn cửa sổ</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="btnPmEditorCancel" type="button">Hủy</button>
+          <button class="btn btn-primary" id="btnPmEditorSave" type="button">Lưu quy tắc</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Đổi phím tắt -->
+  <div class="modal-backdrop hidden modal-top" id="modalHotkeyPicker">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="hkModalTitle">Đổi phím tắt</h3>
+        <button class="btn" id="btnCloseHkModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-sub" id="hkModalPrompt">Nhấn tổ hợp phím hoặc nút chuột mới (Esc để hủy)...</div>
+        <div class="hk-preview-box" id="hkModalPreview">...</div>
+        <div class="form-error" id="hkModalConflict" style="color:var(--warn);"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnHkModalReset" type="button" data-i18n="Mic_ResetBtn">Mặc định</button>
+          <button class="btn" id="btnHkModalClear" type="button">Bỏ gán</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnHkModalCancel" type="button" data-i18n="LC_BtnCancel">Hủy</button>
+          <button class="btn btn-primary" id="btnHkModalSave" type="button">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Xác nhận nội bộ (thay thế window.confirm trình duyệt) -->
+  <div class="modal-backdrop hidden modal-top" id="modalConfirm">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="confirmModalTitle">Xác nhận</h3>
+        <button class="btn" id="btnCloseConfirmModal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" style="margin:0;line-height:1.5;color:var(--text);"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="btnConfirmCancel" type="button">Hủy</button>
+        <button class="btn btn-primary" id="btnConfirmOk" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="gm-tauri-bridge.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Apps</title>
+  <link rel="stylesheet" href="miniapp-dashboard.css" />
+</head>
+<body>
+  <div class="dash-shell">
+    <header class="dash-top">
+      <div class="omni-bar">
+        <span class="omni-icon" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </span>
+        <input id="inpOmni" type="text" placeholder="Nhập URL hoặc tìm Mini App..." autocomplete="off" />
+        <button id="btnClearOmni" class="omni-clear hidden" title="Clear">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <button id="btnSettings" class="top-btn" title="Cài đặt">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </header>
+
+    <section id="formPanel" class="form-panel hidden">
+      <input type="hidden" id="editId" value="" />
+      <div id="formTitle" class="form-title">Thêm Mini App mới</div>
+      <div class="form-grid">
+        <div id="nameRow" class="form-row">
+          <label id="lblName" for="inpName">Tên</label>
+          <input id="inpName" type="text" placeholder="YouTube, ChatGPT..." autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label id="lblUrl" for="inpUrl">URL</label>
+          <input id="inpUrl" type="text" placeholder="https://m.youtube.com" autocomplete="off" />
+        </div>
+      </div>
+      <div id="formError" class="form-error hidden"></div>
+      <div class="form-bottom">
+        <label class="checkbox-row">
+          <input id="chkMobileUA" type="checkbox" checked />
+          <span id="lblMobileUA">Giao diện điện thoại</span>
+        </label>
+        <div class="form-footer">
+          <button id="btnCancelForm" class="btn-ghost-sm">Hủy</button>
+          <button id="btnSaveForm" class="btn-primary-sm">Lưu &amp; Mở</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settingsPanel" class="form-panel settings-panel hidden">
+      <div id="settingsTitle" class="form-title">Tùy chọn Mini Apps</div>
+      <div class="settings-list">
+        <label class="checkbox-row">
+          <input id="optAutoHideHeader" type="checkbox" checked />
+          <span id="lblOptAutoHideHeader">Tự động ẩn thanh tiêu đề khi cuộn xuống</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="optBlockPopups" type="checkbox" checked />
+          <span id="lblOptBlockPopups">Chặn mở cửa sổ popup</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="optCloseOnX" type="checkbox" />
+          <span id="lblOptCloseOnX">Nhấn nút X để đóng hẳn (thay vì ẩn)</span>
+        </label>
+      </div>
+    </section>
+
+    <main class="dash-body">
+      <div id="appCarouselWrap" class="app-carousel-wrap">
+        <div id="appGrid" class="app-grid"></div>
+        <div id="appNavRow" class="app-nav-row hidden">
+          <button id="btnSlidePrev" class="slide-arrow" title="Previous">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div id="appDots" class="app-dots"></div>
+          <button id="btnSlideNext" class="slide-arrow" title="Next">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="recentSection" class="recent-section hidden">
+        <div id="recentHeader" class="section-label">Mở gần đây</div>
+        <div id="recentList" class="recent-list"></div>
+      </div>
+    </main>
+
+    <div id="tileMenu" class="tile-menu hidden">
+      <button id="tmTray" class="tm-item">Ghim System Tray</button>
+      <button id="tmEdit" class="tm-item">Sửa</button>
+      <div class="tm-sep"></div>
+      <button id="tmDelete" class="tm-item danger">Xóa</button>
+    </div>
+  </div>
+
+  <script src="gm-tauri-bridge.js"></script>
+  <script src="miniapp-dashboard.js"></script>
+</body>
+</html>

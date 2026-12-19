@@ -16,11 +16,11 @@
   * *Tình huống phụ:* Người dùng nâng cấp từ bản AHK v2 có sẵn `GestureMouse.ini` và ghi chú cũ → tự động phát hiện và import sang `config.json` / `notes.json` ở lần mở đầu tiên kèm backup `.bak`.
   * *3 điểm dễ gãy nhất:* (1) Lệch tên trường JSON giữa Rust `serde` (`snake_case` vs `camelCase`) và code JS cũ trong `ui/`; (2) Cửa sổ Settings/MiniApp đóng lại nhưng bị hủy thay vì ẩn khiến mở lại chậm (cần xử lý `CloseRequested` để hide window trừ khi thoát app); (3) CSP của Tauri v2 chặn inline script hoặc resource cục bộ trong `ui/`.
 * **Checklist thực thi:**
-  - [ ] Chốt `contracts/tauri_ipc.md`
-  - [ ] Viết `gm-bridge.js` bọc `window.__TAURI__.core.invoke` & `event.listen` thay cho `window.chrome.webview`
-  - [ ] Kết nối toàn bộ tab trong `Settings` (`Chung`, `Cuộn & Cử chỉ`, `Cửa sổ`, `Phím tắt & Tiện ích`, `Khóa & Bảo mật`, `Thông tin`) + `HotkeyPicker`
-  - [ ] Đổi ngôn ngữ VI/EN trực tiếp trên WebView đồng bộ tức thì sang Tray Menu & Overlay
-  - [ ] `git commit`
+  - [x] Chốt `contracts/tauri_ipc.md`
+  - [x] Viết `gm-bridge.js` bọc `window.__TAURI__.core.invoke` & `event.listen` thay cho `window.chrome.webview`
+  - [x] Kết nối toàn bộ tab trong `Settings` (`Chung`, `Cuộn & Cử chỉ`, `Cửa sổ`, `Phím tắt & Tiện ích`, `Khóa & Bảo mật`, `Thông tin`) + `HotkeyPicker`
+  - [x] Đổi ngôn ngữ VI/EN trực tiếp trên WebView đồng bộ tức thì sang Tray Menu & Overlay
+  - [x] `git commit`
 
 ### Lát cắt 4.2: Hoàn thiện `MiniApp Dashboard`, `QuickNote`, `QuickTranslate` & `QuickTextTransform`
 * **Phạm vi:** `gm-core::notes`, `gm-core::translate`, `gm-core::text` + `src-tauri` multi-window + `ui/miniapp-*`, `ui/note-editor.*`.
