@@ -5,7 +5,7 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 ## Chặng 1: Khung nền tảng, Input Hook & Gesture/Scroll (`M1`)
 *File chi tiết:* [docs/milestones/M1-core-hook.md](milestones/M1-core-hook.md)
 - [x] Lát cắt 1.1: Khởi tạo Cargo Workspace (`gm-core`, `gm-platform`, `gm-overlay`, `src-tauri`) + Single-Instance + System Tray (`Menu.ahk` port)
-- [ ] Lát cắt 1.2: Hệ thống `Config` (JSON + migration `.ini`) & `i18n` (VI/EN) + Hotkey/ExcludedApps matcher trong `gm-core`
+- [x] Lát cắt 1.2: Hệ thống `Config` (JSON + migration `.ini`) & `i18n` (VI/EN) + Hotkey/ExcludedApps matcher trong `gm-core`
 - [ ] Lát cắt 1.3: Triển khai `InputHook` & `InputInjector` trên Windows (`WH_MOUSE_LL`/`WH_KEYBOARD_LL`) và macOS (`CGEventTap` + kiểm tra quyền Accessibility)
 - [ ] Lát cắt 1.4: Bộ nhận diện Gesture (`L`, `LD`, `LU`, `R`, `RD`, `RU`) + Kinetic Scroll + AutoScroll + Unit Test
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.1`

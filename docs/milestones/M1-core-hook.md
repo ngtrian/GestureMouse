@@ -21,10 +21,10 @@
 ### Lát cắt 1.2: Hệ thống Config, Migration `.ini`, i18n (VI/EN) & ExcludedApps
 * **Phạm vi:** `contracts/config_schema.md` + `gm-core::config`, `gm-core::i18n`, `gm-core::hotkey` + Unit Tests.
 * **Checklist thực thi:**
-  - [ ] Chốt schema `config.json` trong `contracts/config_schema.md`
-  - [ ] Code load/save `config.json` + đọc fallback từ `GestureMouse.ini` cũ
-  - [ ] Code bảng ngôn ngữ VI/EN và matcher `ExcludedApps` + Unit Tests
-  - [ ] Chạy test/clippy xanh + `git commit`
+  - [x] Chốt schema `config.json` trong `contracts/config_schema.md`
+  - [x] Code load/save `config.json` + đọc fallback từ `GestureMouse.ini` cũ
+  - [x] Code bảng ngôn ngữ VI/EN và matcher `ExcludedApps` + Unit Tests
+  - [x] Chạy test/clippy xanh + `git commit`
 
 ### Lát cắt 1.3: Triển khai `InputHook` & `InputInjector` (Windows & macOS)
 * **Phạm vi:** `gm-platform` (`InputHook`, `InputInjector` traits + Win32 `WH_MOUSE_LL`/`WH_KEYBOARD_LL` + macOS `CGEventTap`).
