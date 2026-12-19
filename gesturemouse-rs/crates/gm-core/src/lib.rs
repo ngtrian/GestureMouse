@@ -3,6 +3,7 @@ pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
 pub mod scroll;
+pub mod window_ops;
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,9 @@ pub use hotkey::{
 };
 pub use i18n::{tray_labels, ui_strings, Language, TrayLabels};
 pub use scroll::{AutoScrollState, FlingState, KineticScrollState, ScrollStyle};
+pub use window_ops::{
+    compute_rect, detect_resize_zone, MinimizeStack, MoveResizeSession, Rect, ResizeZone,
+};
 
 pub const APP_NAME: &str = "GestureMouse";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

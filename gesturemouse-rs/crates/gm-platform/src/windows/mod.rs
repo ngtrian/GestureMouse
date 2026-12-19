@@ -1,4 +1,5 @@
 pub mod input;
+pub mod window;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -17,6 +18,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use crate::{Autostart, PlatformError, PlatformResult};
 
 pub use input::{WinInputHook, WinInputInjector};
+pub use window::WinWindowManager;
 
 const RUN_KEY_PATH: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_VALUE_NAME: PCWSTR = w!("GestureMouse");

@@ -1,4 +1,5 @@
 pub mod input;
+pub mod window;
 
 use std::fs;
 use std::path::PathBuf;
@@ -6,6 +7,7 @@ use std::path::PathBuf;
 use crate::{Autostart, PlatformError, PlatformResult};
 
 pub use input::{is_accessibility_trusted, MacInputHook, MacInputInjector};
+pub use window::MacWindowManager;
 
 pub struct MacAutostart;
 

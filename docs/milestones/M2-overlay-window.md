@@ -27,10 +27,10 @@
   * *Tình huống phụ:* Cửa sổ đang phóng to (Maximized) khi dùng `MoveResize` → tự động Restore trước khi kéo hoặc bỏ qua tùy cấu hình; Game Mode bật → tắt `MoveResize` trong app toàn màn hình.
   * *3 điểm dễ gãy nhất:* (1) Kéo cửa sổ liên tục ở 120Hz gọi `AXUIElementSetAttributeValue` quá dày gây lag trên macOS (cần throttle/coalesce theo frame); (2) Cửa sổ bị thu nhỏ rồi đóng mất trước khi bấm Restore (cần kiểm tra cửa sổ còn tồn tại trước khi pop LIFO stack); (3) Cửa sổ hệ thống hoặc quyền Admin từ chối thao tác resize.
 * **Checklist thực thi:**
-  - [ ] Triển khai `get_foreground_window`, `move_resize_window`, `minimize_window`, `restore_window` trong `gm-platform`
-  - [ ] Port logic chia vùng resize 3x3 và Game Mode + LIFO stack vào `gm-core`
-  - [ ] Viết Unit Tests cho LIFO stack & tính toán hình chữ nhật resize + kiểm thử tay trên Windows
-  - [ ] `git commit`
+  - [x] Triển khai `get_foreground_window`, `move_resize_window`, `minimize_window`, `restore_window` trong `gm-platform`
+  - [x] Port logic chia vùng resize 3x3 và Game Mode + LIFO stack vào `gm-core`
+  - [x] Viết Unit Tests cho LIFO stack & tính toán hình chữ nhật resize + kiểm thử tay trên Windows
+  - [x] `git commit`
 
 ### Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` & `PopupBlocker`
 * **Phạm vi:** `gm-platform::WindowManager` (`SetWinEventHook` Win32 / `AXObserver` macOS) + `gm-core::rules` (PopupBlocker rules & log) + `contracts/notes_rules_schema.md`.
