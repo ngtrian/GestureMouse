@@ -10,5 +10,5 @@
 | :--- | :--- | :---: | :--- |
 | **M1** | Khung Cargo Workspace + Tauri v2, Tray/Config/i18n, InputHook (Win & Mac), Gesture & Kinetic Scroll | ✅ Hoàn thành | [M1-core-hook.md](milestones/M1-core-hook.md) |
 | **M2** | `gm-overlay` (OSD/Hint/Border) & Quản lý cửa sổ (`MoveResize`, `AlwaysOnTop`, `MinimizeRestore`, `AppWindowSwitcher`, `PopupBlocker`) | ✅ Hoàn thành | [M2-overlay-window.md](milestones/M2-overlay-window.md) |
-| **M3** | Âm thanh (`Volume`, `MicMute`, `AudioSwitcher`), Màn hình (`Brightness`, `ScreenOff`, `EyeCare`) & `LockManager` | ⏳ Chưa bắt đầu | [M3-audio-display-lock.md](milestones/M3-audio-display-lock.md) |
+| **M3** | Âm thanh (`Volume`, `MicMute`, `AudioSwitcher`), Màn hình (`Brightness`, `ScreenOff`, `EyeCare`) & `LockManager` | ✅ Hoàn thành | [M3-audio-display-lock.md](milestones/M3-audio-display-lock.md) |
 | **M4** | Chuyển bridge `ui/` (Settings, MiniApps, QuickNote, Translate), Migration `.ini`, Test & CI Build `.exe`/`.dmg` | ⏳ Chưa bắt đầu | [M4-ui-miniapps-release.md](milestones/M4-ui-miniapps-release.md) |

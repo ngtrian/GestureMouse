@@ -5,6 +5,7 @@ pub mod eyecare;
 pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
+pub mod lock;
 pub mod popup_blocker;
 pub mod scroll;
 pub mod window_ops;
@@ -24,6 +25,9 @@ pub use hotkey::{
     find_hotkey_conflicts, is_process_excluded, normalize_process_name, parse_hotkey, Hotkey,
 };
 pub use i18n::{tray_labels, ui_strings, Language, TrayLabels};
+pub use lock::{
+    hash_unlock_keyword, LockDecision, LockManager, LockMode, LockWhitelist, DEFAULT_UNLOCK_KEYWORD,
+};
 pub use popup_blocker::{
     import_rules_from_legacy_ini, CandidateWindow, PopupAction, PopupBlockerEngine, PopupLogEntry,
     PopupRule,

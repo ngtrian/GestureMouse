@@ -21,8 +21,8 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 *File chi tiết:* [docs/milestones/M3-audio-display-lock.md](milestones/M3-audio-display-lock.md)
 - [x] Lát cắt 3.1: Port `Volume`, `MicMute` (Toggle/PTT + OSD + Badge), `AudioSwitcher` (WASAPI / CoreAudio)
 - [x] Lát cắt 3.2: Port `Brightness`, `ScreenOff`, `EyeCare`
-- [ ] Lát cắt 3.3: Port `LockManager` (khóa chuột/phím, Focus Lock, Idle timer, mã mở khóa / xác thực hệ thống)
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0-beta.1`
+- [x] Lát cắt 3.3: Port `LockManager` (khóa chuột/phím, Focus Lock, Idle timer, mã mở khóa / xác thực hệ thống)
+- [x] Nghiệm thu & Chốt mốc `v2.0.0-beta.1`
 
 ## Chặng 4: Giao diện Settings, MiniApps & Đóng gói phát hành (`M4`)
 *File chi tiết:* [docs/milestones/M4-ui-miniapps-release.md](milestones/M4-ui-miniapps-release.md)

@@ -35,10 +35,10 @@
   * *Tình huống phụ:* Người dùng quên mã mở khóa hoặc hệ thống bị kẹt khi đang khóa toàn bộ chuột/phím → luôn giữ tổ hợp thoát khẩn cấp (`Ctrl+Alt+Del` trên Windows không thể và không được phép chặn; hỗ trợ xác thực hệ thống Windows Hello / Touch ID hoặc fallback an toàn).
   * *3 điểm dễ gãy nhất:* (1) Lỡ khóa luôn cả sự kiện bàn phím dùng để gõ mã mở khóa; (2) Idle timer đếm sai khi người dùng đang xem video toàn màn hình hoặc gọi video (cần tùy chọn kiểm tra media/execution state); (3) Ngăn tắt màn hình/Sleep khi khóa không giải phóng `SetThreadExecutionState` / `IOPMAssertion` lúc mở khóa.
 * **Checklist thực thi:**
-  - [ ] Port state machine `LockManager` (Full Lock, Focus Lock, Idle auto-lock, mã mở khóa băm an toàn) vào `gm-core::lock`
-  - [ ] Nối `InputHook` chế độ chặn toàn bộ sự kiện trừ luồng nhập mã mở khóa
-  - [ ] Xây dựng UI Overlay cho Lock Center, Countdown Toast & Unlock prompt
-  - [ ] Viết Unit Tests cho Lock state machine & kiểm thử tay các kịch bản khóa/mở khóa + `git commit`
+  - [x] Port state machine `LockManager` (Full Lock, Focus Lock, Idle auto-lock, mã mở khóa băm an toàn) vào `gm-core::lock`
+  - [x] Nối `InputHook` chế độ chặn toàn bộ sự kiện trừ luồng nhập mã mở khóa
+  - [x] Xây dựng UI Overlay cho Lock Center, Countdown Toast & Unlock prompt
+  - [x] Viết Unit Tests cho Lock state machine & kiểm thử tay các kịch bản khóa/mở khóa + `git commit`
 
 ---
 
