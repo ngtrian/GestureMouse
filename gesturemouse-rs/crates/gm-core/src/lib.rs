@@ -1,12 +1,16 @@
+pub mod aot;
 pub mod config;
 pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
+pub mod popup_blocker;
 pub mod scroll;
 pub mod window_ops;
+pub mod window_switcher;
 
 use serde::{Deserialize, Serialize};
 
+pub use aot::{AlwaysOnTopManager, PinnedWindow};
 pub use config::{migrate_from_ini, AppConfig, ConfigError, ConfigStore};
 pub use gesture::{
     action_to_key_combo, clean_gesture, is_draw_gesture_supported_process, map_gesture_action,
@@ -16,10 +20,15 @@ pub use hotkey::{
     find_hotkey_conflicts, is_process_excluded, normalize_process_name, parse_hotkey, Hotkey,
 };
 pub use i18n::{tray_labels, ui_strings, Language, TrayLabels};
+pub use popup_blocker::{
+    import_rules_from_legacy_ini, CandidateWindow, PopupAction, PopupBlockerEngine, PopupLogEntry,
+    PopupRule,
+};
 pub use scroll::{AutoScrollState, FlingState, KineticScrollState, ScrollStyle};
 pub use window_ops::{
     compute_rect, detect_resize_zone, MinimizeStack, MoveResizeSession, Rect, ResizeZone,
 };
+pub use window_switcher::{cycle_app_windows, WindowSummary};
 
 pub const APP_NAME: &str = "GestureMouse";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -14,8 +14,8 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 *File chi tiết:* [docs/milestones/M2-overlay-window.md](milestones/M2-overlay-window.md)
 - [x] Lát cắt 2.1: Xây dựng `gm-overlay` (cửa sổ trong suốt không chiếm focus, click-through) cho Gesture Hint, OSD và Viền ghim
 - [x] Lát cắt 2.2: Port `MoveResize` & `MinimizeRestore` (LIFO stack) trên `WindowManager` (Win32 & macOS AX)
-- [ ] Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` và `PopupBlocker` (rule + log)
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.2`
+- [x] Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` và `PopupBlocker` (rule + log)
+- [x] Nghiệm thu & Chốt mốc `v2.0.0-alpha.2`
 
 ## Chặng 3: Âm thanh, Màn hình & Hệ thống Khóa (`M3`)
 *File chi tiết:* [docs/milestones/M3-audio-display-lock.md](milestones/M3-audio-display-lock.md)

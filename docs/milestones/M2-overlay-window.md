@@ -38,11 +38,11 @@
   * *Tình huống phụ:* Trên macOS, `AlwaysOnTop` chỉ ghim được cửa sổ nội bộ GestureMouse (do giới hạn API công khai) → hiển thị thông báo rõ trong UI thay vì báo thành công giả.
   * *3 điểm dễ gãy nhất:* (1) `PopupBlocker` khớp nhầm hộp thoại hệ thống hoặc hộp thoại Save/Open quan trọng (cần whitelist mặc định); (2) `AppWindowSwitcher` bị kẹt trạng thái giữ phím `Alt`/`Cmd` khi người dùng chuyển app khác giữa chừng; (3) Viền `AlwaysOnTop` không tự ẩn khi cửa sổ được ghim bị thu nhỏ hoặc đóng.
 * **Checklist thực thi:**
-  - [ ] Chốt schema rule `PopupBlocker` trong `contracts/notes_rules_schema.md`
-  - [ ] Port `AppWindowSwitcher` (chuyển cửa sổ cùng process/bundle ID)
-  - [ ] Port `AlwaysOnTop` (ghim + theo dõi di chuyển/thu nhỏ để cập nhật viền overlay)
-  - [ ] Port `PopupBlocker` (theo dõi cửa sổ mới tạo, khớp rule, ghi log) + Unit Tests
-  - [ ] Chạy test/clippy xanh + tự rà `git diff` + `git commit`
+  - [x] Chốt schema rule `PopupBlocker` trong `contracts/notes_rules_schema.md`
+  - [x] Port `AppWindowSwitcher` (chuyển cửa sổ cùng process/bundle ID)
+  - [x] Port `AlwaysOnTop` (ghim + theo dõi di chuyển/thu nhỏ để cập nhật viền overlay)
+  - [x] Port `PopupBlocker` (theo dõi cửa sổ mới tạo, khớp rule, ghi log) + Unit Tests
+  - [x] Chạy test/clippy xanh + tự rà `git diff` + `git commit`
 
 ---
 
