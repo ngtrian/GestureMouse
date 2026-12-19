@@ -11,18 +11,21 @@ Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slice
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.1`
 
 ## Chặng 2: Overlay & Quản lý Cửa sổ (`M2`)
+*File chi tiết:* [docs/milestones/M2-overlay-window.md](milestones/M2-overlay-window.md)
 - [ ] Lát cắt 2.1: Xây dựng `gm-overlay` (cửa sổ trong suốt không chiếm focus, click-through) cho Gesture Hint, OSD và Viền ghim
 - [ ] Lát cắt 2.2: Port `MoveResize` & `MinimizeRestore` (LIFO stack) trên `WindowManager` (Win32 & macOS AX)
 - [ ] Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` và `PopupBlocker` (rule + log)
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.2`
 
 ## Chặng 3: Âm thanh, Màn hình & Hệ thống Khóa (`M3`)
+*File chi tiết:* [docs/milestones/M3-audio-display-lock.md](milestones/M3-audio-display-lock.md)
 - [ ] Lát cắt 3.1: Port `Volume`, `MicMute` (Toggle/PTT + OSD + Badge), `AudioSwitcher` (WASAPI / CoreAudio)
 - [ ] Lát cắt 3.2: Port `Brightness`, `ScreenOff`, `EyeCare`
 - [ ] Lát cắt 3.3: Port `LockManager` (khóa chuột/phím, Focus Lock, Idle timer, mã mở khóa / xác thực hệ thống)
 - [ ] Nghiệm thu & Chốt mốc `v2.0.0-beta.1`
 
 ## Chặng 4: Giao diện Settings, MiniApps & Đóng gói phát hành (`M4`)
+*File chi tiết:* [docs/milestones/M4-ui-miniapps-release.md](milestones/M4-ui-miniapps-release.md)
 - [ ] Lát cắt 4.1: Chốt hợp đồng IPC (`contracts/tauri_ipc.md`) & chuyển bridge `ui/` từ WebView2 sang Tauri v2 (`invoke`/`listen`)
 - [ ] Lát cắt 4.2: Kết nối đầy đủ `Settings`, `HotkeyPicker`, `MiniApp Dashboard`, `QuickNote`, `QuickTranslate`, `QuickTextTransform`
 - [ ] Lát cắt 4.3: Cấu hình GitHub Actions build song song Windows (`.exe`/`.msi`) & macOS Universal Binary (`.app`/`.dmg`) + kiểm thử hồi quy toàn app
