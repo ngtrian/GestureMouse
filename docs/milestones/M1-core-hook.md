@@ -13,10 +13,10 @@
   * *Tình huống phụ:* Người dùng mở app lần 2 khi app đang chạy nền → `tauri-plugin-single-instance` focus cửa sổ hiện có (hoặc mở QuickNote nếu truyền cờ `--quicknote`).
   * *3 điểm dễ gãy nhất:* (1) Đường dẫn resource icon tray khác nhau giữa dev và bundle `.exe`/`.app`; (2) Xung đột tên crate/workspace với thư mục AHK cũ nếu đặt cùng repo; (3) Tray menu không cập nhật ngay khi đổi ngôn ngữ.
 * **Checklist thực thi:**
-  - [ ] Chốt cấu trúc thư mục Rust song song an toàn với bản AHK v2 hiện tại
-  - [ ] Tạo Cargo Workspace + `src-tauri` với `tauri-plugin-single-instance` và Tray cơ bản
-  - [ ] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh
-  - [ ] `git commit` với thông điệp rõ ràng
+  - [x] Chốt cấu trúc thư mục Rust song song an toàn với bản AHK v2 hiện tại
+  - [x] Tạo Cargo Workspace + `src-tauri` với `tauri-plugin-single-instance` và Tray cơ bản
+  - [x] Chạy `cargo test --workspace && cargo clippy --workspace -- -D warnings` xanh
+  - [x] `git commit` với thông điệp rõ ràng
 
 ### Lát cắt 1.2: Hệ thống Config, Migration `.ini`, i18n (VI/EN) & ExcludedApps
 * **Phạm vi:** `contracts/config_schema.md` + `gm-core::config`, `gm-core::i18n`, `gm-core::hotkey` + Unit Tests.
