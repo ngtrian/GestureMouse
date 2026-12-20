@@ -902,12 +902,12 @@ function createNoteEditorSession(opts) {
     hostEl.appendChild(editor);
   }
 
-  const flushModel = () => {
+  const flushModel = (preserveCaret = true) => {
     clearTimeout(syncTimer);
     syncTimer = 0;
     if (!editor.parentNode || editor._isComposing) return;
     try {
-      normalizeEditorDom(editor, true);
+      normalizeEditorDom(editor, preserveCaret);
       const cleanHtml = sanitizeRichHtml(editor.innerHTML);
       note.text = htmlToPlainText(cleanHtml);
       if (hasRichFormatting(cleanHtml)) note.html = cleanHtml;
@@ -1039,7 +1039,7 @@ function createNoteEditorSession(opts) {
       if (opts.onBeforeFinish) opts.onBeforeFinish(editor);
       const isAbort = !!(finishOpts && finishOpts.abort);
       if (editor.parentNode) {
-        if (!isAbort) flushModel();
+        if (!isAbort) flushModel(false);
         editor.remove();
       }
       const changed = !isAbort && (snapOf(note) !== beforeSnap);

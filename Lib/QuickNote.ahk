@@ -2914,8 +2914,36 @@ mark.search-hl {
   justify-content: center;
   opacity: 0.88;
   pointer-events: none;
+  transition: right 0.14s ease;
 }
 .note-pin-badge svg { width: 12px; height: 12px; }
+.card-popout-btn {
+  position: absolute;
+  top: 5px;
+  right: 29px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.note-card:hover .card-popout-btn,
+.note-card:has(.card-more-btn.open) .card-popout-btn,
+.card-popout-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.card-popout-btn:hover { background: var(--hover); color: var(--text); }
+.card-popout-btn svg { width: 13px; height: 13px; }
+.note-card:not(.is-trash):hover .note-pin-badge { right: 54px; }
 .card-more-btn {
   position: absolute;
   top: 5px;
@@ -2959,6 +2987,8 @@ mark.search-hl {
   background: rgba(30, 32, 40, 0.86);
 }
 .note-card.pinned .card-time { right: 48px; }
+.note-card:not(.is-trash) .card-time { right: 54px; }
+.note-card:not(.is-trash).pinned .card-time { right: 73px; }
 .note-card:not(.editing):hover .card-time { opacity: 0.95; }
 .note-card.has-images .card-time {
   z-index: 3;
@@ -3358,14 +3388,16 @@ mark.search-hl {
 .composer-thumbs .keep-row.cols-4 .thumb-item,
 .composer-thumbs .keep-row.cols-5 .thumb-item,
 .composer-thumbs .keep-row.cols-6 .thumb-item { height: 64px; }
-.note-card.has-images .card-more-btn {
+.note-card.has-images .card-more-btn,
+.note-card.has-images .card-popout-btn {
   z-index: 3;
   background: rgba(0,0,0,0.34);
   color: #fff;
   backdrop-filter: blur(4px);
 }
 .note-card.has-images .card-more-btn:hover,
-.note-card.has-images .card-more-btn.open {
+.note-card.has-images .card-more-btn.open,
+.note-card.has-images .card-popout-btn:hover {
   background: rgba(0,0,0,0.56);
   color: #fff;
 }
@@ -4413,13 +4445,20 @@ function syncComposerLayout() {
 composerBox.addEventListener("mousedown", (e) => {
   if (!e.target.closest("button, input") && e.target !== composerInput && !composerInput.contains(e.target)) {
     e.preventDefault();
+    composerInput.focus({ preventScroll: true });
   }
 });
 composerInput.addEventListener("focus", () => {
   if (activeCardFinishEdit) activeCardFinishEdit();
+  if (document.activeElement !== composerInput) {
+    composerInput.focus({ preventScroll: true });
+  }
 });
 searchInput.addEventListener("focus", () => {
   if (activeCardFinishEdit) activeCardFinishEdit();
+  if (document.activeElement !== searchInput) {
+    searchInput.focus({ preventScroll: true });
+  }
 });
 composerClearBtn.addEventListener("mousedown", (e) => e.preventDefault());
 composerClearBtn.addEventListener("click", () => {
@@ -4866,7 +4905,7 @@ function createNoteCardElement(note, origIdx, displayColor) {
   }
 
   card.addEventListener("click", (e) => {
-    if (e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
+    if (e.target.closest(".card-popout-btn") || e.target.closest(".card-more-btn") || e.target.closest(".card-menu") || e.target.closest(".note-check") || e.target.closest(".note-link"))
       return;
     const selStr = window.getSelection()?.toString() || "";
     if (selStr.length > 0) {
@@ -4875,6 +4914,19 @@ function createNoteCardElement(note, origIdx, displayColor) {
       return;
     }
     enterEdit({ x: e.clientX, y: e.clientY });
+  });
+
+  const popoutBtn = document.createElement("button");
+  popoutBtn.type = "button";
+  popoutBtn.className = "card-popout-btn";
+  popoutBtn.title = labelPopout;
+  popoutBtn.setAttribute("aria-label", labelPopout);
+  popoutBtn.innerHTML = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/><polyline points=\"15 3 21 3 21 9\"/><line x1=\"10\" y1=\"14\" x2=\"21\" y2=\"3\"/></svg>";
+  popoutBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    if (activeCardFinishEdit) activeCardFinishEdit();
+    post({ action: "openPopout", noteId: note.id });
   });
 
   const moreBtn = document.createElement("button");
@@ -4951,6 +5003,7 @@ function createNoteCardElement(note, origIdx, displayColor) {
   card.appendChild(thumbsEl);
   card.appendChild(viewEl);
   card.appendChild(timeEl);
+  card.appendChild(popoutBtn);
   card.appendChild(moreBtn);
   return card;
 }

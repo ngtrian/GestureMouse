@@ -222,3 +222,32 @@ test("normalizeEditorDom preserves caret on new line after pressing Enter at end
 
   session.finish();
 });
+
+test("session.finish() does not steal focus from another focused input (e.g. composerInput)", () => {
+  const { window, document, ctx } = createEditorEnv();
+  const composer = document.createElement("div");
+  composer.contentEditable = "true";
+  composer.tabIndex = 0;
+  document.body.appendChild(composer);
+
+  const hostEl = document.getElementById("host");
+  const viewEl = document.getElementById("view");
+  const note = { id: "n5", text: "editing note", updatedAt: 100 };
+  const session = ctx.createNoteEditorSession({ note, hostEl, viewEl, beforeEl: viewEl });
+
+  // Simulate user clicking composerInput: selection may still sit inside old editor
+  // during the focus event before browser updates selection, while activeElement is composer
+  const sel = window.getSelection();
+  const oldRange = document.createRange();
+  oldRange.setStart(session.editor.firstChild, 2);
+  oldRange.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(oldRange);
+
+  composer.focus();
+  assert.equal(document.activeElement, composer);
+
+  session.finish();
+  assert.equal(document.activeElement, composer);
+  assert.equal(sel.rangeCount > 0 && session.editor.contains(sel.anchorNode), false);
+});
