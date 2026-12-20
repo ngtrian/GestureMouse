@@ -465,6 +465,8 @@ OnSettingsWebMessage(jsonStr) {
                     if (IsObject(SettingsWV))
                         SettingsWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F5F9)
                 }
+                if (IsSet(MiniApp_OnThemeChanged))
+                    MiniApp_OnThemeChanged()
             }
 
         case "clearHotkey":
@@ -486,6 +488,8 @@ OnSettingsWebMessage(jsonStr) {
                 case "quickText":       OnSaveQuickTextHk("")
                 case "stickyNote":      OnSaveStickyNoteHk("")
                 case "quickTranslate":  OnSaveQuickTranslateHk("")
+                case "lockCenter":      OnSaveLockCenterHk("")
+                case "miniAppDash":     OnSaveMiniAppDashHk("")
             }
 
         case "runAsAdmin":

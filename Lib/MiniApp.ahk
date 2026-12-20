@@ -35,6 +35,7 @@ global MiniApp_HeaderHwndToWin := Map()
 global MiniApp_GdipToken := 0
 global MiniApp_Settings := { enabled: true, autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
 global MiniAppDashHotkey := ""
+global MiniAppDashRegHk := ""
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -208,16 +209,34 @@ MiniApp_GetFaviconUrl(url) {
 }
 
 MiniApp_UrlEncodeSimple(str) {
+    if (str = "")
+        return ""
+    byteLen := StrPut(str, "UTF-8") - 1
+    if (byteLen <= 0)
+        return ""
+    buf := Buffer(byteLen + 1, 0)
+    StrPut(str, buf, "UTF-8")
     out := ""
-    loop parse str {
-        ch := A_LoopField
-        code := Ord(ch)
-        if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || ch = "-" || ch = "_" || ch = "." || ch = "~")
-            out .= ch
+    Loop byteLen {
+        b := NumGet(buf, A_Index - 1, "UChar")
+        if ((b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b = 45 || b = 95 || b = 46 || b = 126)
+            out .= Chr(b)
         else
-            out .= Format("%{:02X}", code)
+            out .= Format("%{:02X}", b)
     }
     return out
+}
+
+MiniApp_IsAuthRedirectUrl(origUrl, targetUrl) {
+    origHost := MiniApp_ExtractHost(origUrl)
+    targetHost := MiniApp_ExtractHost(targetUrl)
+    if (targetHost = "" || origHost = "" || targetHost = origHost)
+        return false
+    path := ""
+    if (RegExMatch(targetUrl, "i)^https?://[^/?#]+(/[^?#]*)", &pm))
+        path := pm[1]
+    return (RegExMatch(targetHost, "i)(^|\.)(accounts\.|login\.|auth\.|signin\.|sso\.|id\.)")
+        || RegExMatch(path, "i)/(signin|login|servicelogin|oauth)"))
 }
 
 MiniApp_LoadData() {
@@ -390,11 +409,25 @@ MiniApp_FetchPageMetaAsync(id, url) {
     q := Chr(39)
     psScript := "$u=" . q . StrReplace(url, q, q . q) . q . ";"
         . "$out=" . q . StrReplace(metaFile, q, q . q) . q . ";"
-        . "try{$r=Invoke-WebRequest -Uri $u -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 6 -Headers @{'User-Agent'='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'};"
-        . "$fu='';try{$fu=$r.BaseResponse.ResponseUri.AbsoluteUri}catch{};if(-not $fu){$fu=$u};"
-        . "$t='';if($r.Content -match '(?is)<title[^>]*>(.*?)</title>'){$t=[System.Net.WebUtility]::HtmlDecode(($Matches[1] -replace '\s+',' ').Trim())};"
-        . "[System.IO.File]::WriteAllText($out,($fu + [char]10 + $t),[System.Text.Encoding]::UTF8)}catch{}"
-    try Run('powershell.exe -NoProfile -WindowStyle Hidden -Command "' . StrReplace(psScript, '"', '\"') . '"', , "Hide")
+        . "try{"
+        . "  $origUri=[Uri]$u;"
+        . "  $r=Invoke-WebRequest -Uri $u -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 6 -Headers @{'User-Agent'='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'};"
+        . "  $ru=$null;try{$ru=$r.BaseResponse.ResponseUri}catch{};"
+        . "  $isAuthRedir=($ru -and $ru.Host -ne $origUri.Host -and ($ru.Host -match '(?i)(^|\.)(accounts\.|login\.|auth\.|signin\.|sso\.|id\.)' -or $ru.AbsolutePath -match '(?i)/(signin|login|servicelogin|oauth)'));"
+        . "  if(-not $isAuthRedir){"
+        . "    $fu='';if($ru){$fu=$ru.AbsoluteUri};if(-not $fu){$fu=$u};"
+        . "    $t='';if($r.Content -match '(?is)<title[^>]*>(.*?)</title>'){$t=[System.Net.WebUtility]::HtmlDecode(($Matches[1] -replace '\s+',' ').Trim())};"
+        . "    [System.IO.File]::WriteAllText($out,($fu + [char]10 + $t),[System.Text.Encoding]::UTF8);"
+        . "  }"
+        . "}catch{}"
+    enc := MiniApp_EncodePowerShellCommand(psScript)
+    if (enc = "")
+        return
+    try {
+        Run("powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand " . enc, , "Hide")
+    } catch {
+        return
+    }
     for delay in [1500, 3000, 5000]
         SetTimer(((*) => MiniApp_CheckMetaFile(id, metaFile)), -delay)
 }
@@ -414,19 +447,24 @@ MiniApp_CheckMetaFile(id, metaFile) {
     app := MiniApp_FindById(id)
     if (!IsObject(app))
         return
-    changed := false
-    if (finalUrl != "" && RegExMatch(finalUrl, "i)^https?://") && app.url != finalUrl) {
+    urlChanged := false
+    titleChanged := false
+    if (finalUrl != "" && RegExMatch(finalUrl, "i)^https?://") && !MiniApp_IsAuthRedirectUrl(app.url, finalUrl) && app.url != finalUrl) {
         app.url := finalUrl
-        changed := true
+        urlChanged := true
     }
     if (pageTitle != "" && app.HasOwnProp("autoTitle") && app.autoTitle && app.name != pageTitle) {
         app.name := pageTitle
-        changed := true
+        titleChanged := true
     }
-    if (changed) {
+    if (urlChanged || titleChanged) {
         MiniApp_SaveData()
-        MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_OnFaviconUpdated(id), id, true)
-        MiniApp_SyncTrayIcon(id)
+        if (urlChanged) {
+            MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_OnFaviconUpdated(id), id, true)
+            MiniApp_SyncTrayIcon(id)
+        } else {
+            MiniApp_SyncTrayTip(id)
+        }
         MiniApp_PushDashboardState()
     }
 }
@@ -449,19 +487,8 @@ MiniApp_Delete(id) {
 ; ========================================================
 ; DWM & WIN32 HELPERS
 ; ========================================================
-MiniApp_EnsureGdiplus() {
-    static gdipToken := 0
-    if (!gdipToken) {
-        si := Buffer(24, 0)
-        NumPut("UInt", 1, si, 0)
-        if (DllCall("gdiplus\GdiplusStartup", "Ptr*", &gdipToken, "Ptr", si.Ptr, "Ptr", 0) != 0)
-            return false
-    }
-    return true
-}
-
 MiniApp_CreateTaskbarIcon(size := 32) {
-    if (!MiniApp_EnsureGdiplus())
+    if (!MiniApp_EnsureGdip())
         return 0
     pBitmap := 0
     if (DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", size, "Int", size, "Int", 0, "UInt", 0x26200A, "Ptr", 0, "Ptr*", &pBitmap) != 0 || !pBitmap)
@@ -815,8 +842,10 @@ MiniApp_OpenOrFocusWindow(id) {
 }
 
 MiniApp_ToggleWindow(id) {
-    global MiniApp_Windows
+    global MiniApp_Windows, MiniApp_Settings
     InitMiniApp()
+    if (!MiniApp_Settings.enabled)
+        return
     if (MiniApp_Windows.Has(id)) {
         win := MiniApp_Windows[id]
         hwnd := win.gui.Hwnd
@@ -902,7 +931,6 @@ MiniApp_OpenWindow(id) {
         isMuted: false,
         lastAutoMobile: MiniApp_GetEffectiveMobileUA({ app: app }, w, h),
         leaveTicks: 0,
-        autoHideTicks: 0,
         isFullscreen: false,
         preFsBounds: "",
         saveTimerFn: "",
@@ -943,10 +971,9 @@ MiniApp_OpenWindow(id) {
     win.hoverTimerFn := hoverFn
     SetTimer(hoverFn, 90)
 
-    MiniApp_EnsureFaviconAsync(app.url, (favPath) => MiniApp_PushHeaderState(win))
+    MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_OnFaviconUpdated(id), id, false)
     if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
         MiniApp_ShowHeaderBar(win)
-        win.autoHideTicks := 12
     }
     MiniApp_PushDashboardState()
 }
@@ -980,7 +1007,7 @@ MiniApp_OnWebViewReady(win, host) {
         . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null,lastFitW=0;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
-        . "window.__gmPushFavicon=function(force){if(window.__gmFavSent&&!force)return;try{var links=document.querySelectorAll('link[rel*=icon i],link[rel=apple-touch-icon i]');var best='',bestScore=-1;for(var i=0;i<links.length;i++){var lk=links[i];var href=lk.href||'';if(!href)continue;var rel=(lk.getAttribute('rel')||'').toLowerCase();var sc=10;if(rel.indexOf('apple-touch-icon')!==-1)sc+=50;var sz=(lk.getAttribute('sizes')||'').match(/(\d+)/);if(sz){var n=parseInt(sz[1],10);if(n>=32)sc+=Math.min(n,128);}if(/\.svg(\?|$)/i.test(href))sc-=5;if(sc>bestScore){bestScore=sc;best=href;}}if(!best)best=location.origin+'/favicon.ico';window.__gmFavSent=true;function drawSrc(src,revoke){var img=new Image();img.onload=function(){try{var c=document.createElement('canvas');c.width=64;c.height=64;var ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);var du=c.toDataURL('image/png');send('favicon',{dataUrl:du,href:best});}catch(e){send('favicon',{href:best});}if(revoke)try{URL.revokeObjectURL(src);}catch(e){}};img.onerror=function(){if(revoke)try{URL.revokeObjectURL(src);}catch(e){}send('favicon',{href:best});};img.src=src;}if(best.indexOf('data:')===0){drawSrc(best,false);return;}if(window.fetch){fetch(best,{credentials:'include'}).then(function(resp){if(!resp||!resp.ok)throw new Error('http');return resp.blob();}).then(function(blob){var objUrl=URL.createObjectURL(blob);drawSrc(objUrl,true);}).catch(function(){send('favicon',{href:best});});}else{drawSrc(best,false);}}catch(e){}};"
+        . "window.__gmPushFavicon=function(force){if(window.__gmFavSent&&!force)return;try{if(/(^|\.)(accounts\.|login\.|auth\.|signin\.|sso\.|id\.)/i.test(location.hostname)||/\/(signin|login|servicelogin|oauth)/i.test(location.pathname))return;var links=document.querySelectorAll('link[rel*=icon i],link[rel=apple-touch-icon i]');var best='',bestScore=-1;for(var i=0;i<links.length;i++){var lk=links[i];var href=lk.href||'';if(!href)continue;var rel=(lk.getAttribute('rel')||'').toLowerCase();var sc=10;if(rel.indexOf('apple-touch-icon')!==-1)sc+=50;var sz=(lk.getAttribute('sizes')||'').match(/(\d+)/);if(sz){var n=parseInt(sz[1],10);if(n>=32)sc+=Math.min(n,128);}if(/\.svg(\?|$)/i.test(href))sc-=5;if(sc>bestScore){bestScore=sc;best=href;}}if(!best)best=location.origin+'/favicon.ico';window.__gmFavSent=true;var curPage=location.href;function drawSrc(src,revoke){var img=new Image();img.onload=function(){try{var iw=img.naturalWidth||img.width||0,ih=img.naturalHeight||img.height||0;var c=document.createElement('canvas');c.width=64;c.height=64;var ctx=c.getContext('2d');if(iw>0&&ih>0){var sc=Math.min(64/iw,64/ih);var dw=Math.max(1,Math.round(iw*sc)),dh=Math.max(1,Math.round(ih*sc));var dx=Math.floor((64-dw)/2),dy=Math.floor((64-dh)/2);ctx.drawImage(img,dx,dy,dw,dh);}else{ctx.drawImage(img,0,0,64,64);}var du=c.toDataURL('image/png');send('favicon',{dataUrl:du,href:best,pageUrl:curPage});}catch(e){send('favicon',{href:best,pageUrl:curPage});}if(revoke)try{URL.revokeObjectURL(src);}catch(e){}};img.onerror=function(){if(revoke)try{URL.revokeObjectURL(src);}catch(e){}send('favicon',{href:best,pageUrl:curPage});};img.src=src;}if(best.indexOf('data:')===0){drawSrc(best,false);return;}if(window.fetch){fetch(best,{credentials:'include'}).then(function(resp){if(!resp||!resp.ok)throw new Error('http');return resp.blob();}).then(function(blob){var objUrl=URL.createObjectURL(blob);drawSrc(objUrl,true);}).catch(function(){send('favicon',{href:best,pageUrl:curPage});});}else{drawSrc(best,false);}}catch(e){}};"
         . "function checkFit(){var iw=window.innerWidth||0;if(iw<=100)return;if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}var sw=document.documentElement?document.documentElement.scrollWidth:0;if(sw>iw+4&&sw!==lastFitW){lastFitW=sw;send('fitZoom',{ratio:iw/sw});}}"
         . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,320);}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
@@ -1003,7 +1030,6 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         return
     ev := JsonGetStr(jsonStr, "event")
     if (ev = "scrollUp") {
-        win.autoHideTicks := 0
         MiniApp_ShowHeaderBar(win)
     } else if (ev = "scrollDown") {
         if (MiniApp_Settings.autoHideHeader && !win.menuOpen && !MiniApp_IsCursorInHeader(win))
@@ -1042,26 +1068,31 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
     } else if (ev = "meta" || ev = "title") {
         newTitle := Trim(JsonGetStr(jsonStr, "title"))
         newUrl := Trim(JsonGetStr(jsonStr, "url"))
-        changed := false
+        urlChanged := false
+        titleChanged := false
         if (newTitle != "" && win.app.HasOwnProp("autoTitle") && win.app.autoTitle && win.app.name != newTitle) {
             win.app.name := newTitle
-            changed := true
+            titleChanged := true
         }
         if (newUrl != "" && RegExMatch(newUrl, "i)^https?://") && win.app.HasOwnProp("pendingUrlSync") && win.app.pendingUrlSync) {
             win.app.pendingUrlSync := false
-            if (win.app.url != newUrl) {
+            if (!MiniApp_IsAuthRedirectUrl(win.app.url, newUrl) && win.app.url != newUrl) {
                 win.app.url := newUrl
-                changed := true
+                urlChanged := true
             }
         }
-        if (changed) {
+        if (urlChanged || titleChanged) {
             MiniApp_SaveData()
-            MiniApp_EnsureFaviconAsync(win.app.url, (*) => MiniApp_OnFaviconUpdated(win.id), win.id, true)
+            if (urlChanged)
+                MiniApp_EnsureFaviconAsync(win.app.url, (*) => MiniApp_OnFaviconUpdated(win.id), win.id, true)
             MiniApp_UpdateHeaderTitle(win)
             MiniApp_SyncTrayTip(win.id)
             MiniApp_PushDashboardState()
         }
     } else if (ev = "favicon") {
+        pageUrl := JsonGetStr(jsonStr, "pageUrl")
+        if (pageUrl != "" && MiniApp_IsAuthRedirectUrl(win.app.url, pageUrl))
+            return
         idCache := MiniApp_GetFaviconCachePathById(win.id)
         needSync := (!FileExist(idCache) || (win.app.HasOwnProp("pendingFaviconSync") && win.app.pendingFaviconSync))
         if (needSync) {
@@ -1115,7 +1146,6 @@ MiniApp_ShowWindow(id) {
         try SetTimer(win.hoverTimerFn, 90)
     if (MiniApp_Settings.showHeaderOnOpen || !MiniApp_Settings.autoHideHeader) {
         MiniApp_ShowHeaderBar(win)
-        win.autoHideTicks := 12
     }
     MiniApp_ApplyZoom(win)
     MiniApp_PushDashboardState()
@@ -1945,7 +1975,6 @@ MiniApp_StartHeaderAnim(win, targetOffset) {
 }
 
 MiniApp_ShowHeaderBar(win) {
-    win.autoHideTicks := 0
     if (win.headerVisible && win.headerTargetOffset = 0)
         return
     win.headerVisible := true
@@ -1968,7 +1997,7 @@ MiniApp_IsCursorInHeader(win) {
     MouseGetPos(&mx, &my)
     if (!MiniApp_GetWindowRect(win.gui.Hwnd, &wx, &wy, &ww, &wh))
         return false
-    hdrH := Round(44 * (A_ScreenDPI / 96.0))
+    hdrH := Round(44 * MiniApp_GetDpiScale(win.gui.Hwnd))
     return (mx >= wx && mx <= wx + ww && my >= wy && my <= wy + hdrH)
 }
 
@@ -1993,11 +2022,9 @@ MiniApp_PollHeaderHover(win) {
 
     if (inTopTrigger) {
         win.leaveTicks := 0
-        win.autoHideTicks := 0
         MiniApp_ShowHeaderBar(win)
     } else if (win.headerVisible && inHeaderBar) {
         win.leaveTicks := 0
-        win.autoHideTicks := 0
     } else if (win.isFullscreen && win.headerVisible) {
         win.leaveTicks += 1
         if (win.leaveTicks >= 8) {
@@ -2062,7 +2089,20 @@ MiniApp_ShowHeaderMenu(win) {
     h := 304
     physW := Round(w * dpi)
     physH := Round(h * dpi)
-    MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
+    waL := 0, waT := 0, waR := A_ScreenWidth, waB := A_ScreenHeight
+    gotWa := false
+    if (IsObject(win.gui)) {
+        hMon := DllCall("MonitorFromWindow", "Ptr", win.gui.Hwnd, "UInt", 2, "Ptr")
+        mi := Buffer(40, 0)
+        NumPut("UInt", 40, mi, 0)
+        if (hMon && DllCall("GetMonitorInfoW", "Ptr", hMon, "Ptr", mi.Ptr, "Int")) {
+            waL := NumGet(mi, 20, "Int"), waT := NumGet(mi, 24, "Int")
+            waR := NumGet(mi, 28, "Int"), waB := NumGet(mi, 32, "Int")
+            gotWa := true
+        }
+    }
+    if (!gotWa)
+        MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     try {
         if (MiniApp_GetWindowRect(win.headerGui.Hwnd, &hx, &hy, &hw, &hh)) {
             x := Max(waL + 8, Min(waR - physW - 8, hx + hw - physW))
@@ -2314,7 +2354,7 @@ MiniApp_SyncAllTrayIcons() {
 }
 
 MiniApp_CreateDashboardTrayHIcon() {
-    if (SN_EnsureGdiplus()) {
+    if (MiniApp_EnsureGdip()) {
         pBmp := 0
         DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", 16, "Int", 16, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &pBmp)
         if (pBmp) {
@@ -2372,6 +2412,48 @@ MiniApp_RemoveDashboardTrayIcon() {
     MiniApp_DashTrayAdded := false
 }
 
+MiniApp_SyncDashboardTrayTip() {
+    global MiniApp_TrayMsgGui, MiniApp_DASH_TRAY_UID, MiniApp_DashTrayAdded
+    if (!MiniApp_DashTrayAdded || !MiniApp_TrayMsgGui)
+        return
+    nid := MiniApp_BuildNotifyIconData(MiniApp_TrayMsgGui.Hwnd, MiniApp_DASH_TRAY_UID, 0x04, 0, L("MA_TrayDashTip"))
+    try DllCall("shell32\Shell_NotifyIconW", "UInt", 1, "Ptr", nid.Ptr, "Int") ; NIM_MODIFY
+}
+
+MiniApp_OnLanguageChanged() {
+    MiniApp_SyncDashboardTrayTip()
+    MiniApp_PushDashboardState()
+    MiniApp_PushMenuState()
+}
+
+MiniApp_OnThemeChanged() {
+    global MiniApp_DashGui, MiniApp_DashWV, MiniApp_MenuGui, MiniApp_MenuWV, MiniApp_Windows
+    isDark := MiniApp_IsDarkTheme()
+    if (IsSet(MiniApp_DashGui) && MiniApp_DashGui) {
+        MiniApp_DashGui.BackColor := isDark ? "181A20" : "F3F6FB"
+        MiniApp_ApplyDwmStyling(MiniApp_DashGui.Hwnd, isDark)
+        if (IsSet(MiniApp_DashWV) && MiniApp_DashWV)
+            MiniApp_DashWV.SetBackgroundColor(isDark ? 0xFF181A20 : 0xFFF3F6FB)
+    }
+    if (IsSet(MiniApp_MenuGui) && MiniApp_MenuGui) {
+        MiniApp_MenuGui.BackColor := isDark ? "222631" : "FFFFFF"
+        MiniApp_ApplyDwmStyling(MiniApp_MenuGui.Hwnd, isDark)
+        if (IsSet(MiniApp_MenuWV) && MiniApp_MenuWV)
+            MiniApp_MenuWV.SetBackgroundColor(isDark ? 0xFF222631 : 0xFFFFFFFF)
+    }
+    if (IsSet(MiniApp_Windows) && IsObject(MiniApp_Windows)) {
+        for _, win in MiniApp_Windows {
+            if (IsObject(win.gui))
+                MiniApp_ApplyDwmStyling(win.gui.Hwnd, isDark)
+            if (IsObject(win.headerGui))
+                win.headerGui.BackColor := isDark ? "1E222D" : "E3E9F4"
+            MiniApp_InvalidateHeader(win)
+        }
+    }
+    MiniApp_PushDashboardState()
+    MiniApp_PushMenuState()
+}
+
 MiniApp_ShowDashTrayContextMenu() {
     global MiniApp_List, MiniApp_Windows, MiniApp_ActiveTrayMenu
     m := Menu()
@@ -2405,7 +2487,7 @@ MiniApp_CloseAllWindows() {
 
 MiniApp_CreateTrayHIcon(app) {
     favPath := MiniApp_GetCachedFaviconPath(app.url, app.id)
-    if (favPath != "" && FileExist(favPath) && SN_EnsureGdiplus()) {
+    if (favPath != "" && FileExist(favPath) && MiniApp_EnsureGdip()) {
         pBmp := MiniApp_LoadGdipBitmapFromFileNoLock(favPath)
         if (pBmp) {
             hIcon := 0
@@ -2757,13 +2839,8 @@ MiniApp_OnDashMessage(jsonStr) {
                 MiniApp_Settings.autoSuspend := JsonGetBool(jsonStr, "autoSuspend")
             if (RegExMatch(jsonStr, '"closeOnX"\s*:'))
                 MiniApp_Settings.closeOnX := JsonGetBool(jsonStr, "closeOnX")
-            if (RegExMatch(jsonStr, '"showDashTray"\s*:')) {
+            if (RegExMatch(jsonStr, '"showDashTray"\s*:'))
                 MiniApp_Settings.showDashTray := JsonGetBool(jsonStr, "showDashTray")
-                if (MiniApp_Settings.showDashTray)
-                    MiniApp_AddDashboardTrayIcon()
-                else
-                    MiniApp_RemoveDashboardTrayIcon()
-            }
             MiniApp_ApplySettingsToWindows()
             MiniApp_PushDashboardState()
             if (IsSet(SyncSettingsWebViewState))
@@ -2846,17 +2923,16 @@ MiniApp_ApplySettingsToWindows() {
 }
 
 ApplyMiniAppDashHotkey() {
-    global MiniAppDashHotkey, AllHotkeysEnabled, MiniApp_Settings
-    static registeredHk := ""
-    if (registeredHk != "") {
-        try Hotkey(registeredHk, "Off")
-        registeredHk := ""
+    global MiniAppDashHotkey, MiniAppDashRegHk, AllHotkeysEnabled, MiniApp_Settings
+    if (MiniAppDashRegHk != "") {
+        try Hotkey(MiniAppDashRegHk, "Off")
+        MiniAppDashRegHk := ""
     }
     if (!AllHotkeysEnabled || !MiniApp_Settings.enabled || MiniAppDashHotkey = "")
         return
     try {
         Hotkey(MiniAppDashHotkey, (*) => ToggleMiniAppDashboard(), "On")
-        registeredHk := MiniAppDashHotkey
+        MiniAppDashRegHk := MiniAppDashHotkey
     }
 }
 

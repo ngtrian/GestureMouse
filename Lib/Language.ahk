@@ -1600,4 +1600,6 @@ SetLanguage(newLang) {
         UpdateTrayTip()
     if (IsSet(UpdateSettingsWebViewLang))
         UpdateSettingsWebViewLang()
+    if (IsSet(MiniApp_OnLanguageChanged))
+        MiniApp_OnLanguageChanged()
 }

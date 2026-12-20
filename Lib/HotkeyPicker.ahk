@@ -70,6 +70,7 @@ CheckHotkeyConflict(hk, excludeId := "") {
     global AOTEnabled, AOTHotkey, MicMuteEnabled, MicMuteHotkey, MicPttHotkey, ScreenOffEnabled, ScreenOffHotkey
     global AppWinSwitchEnabled, AppWinSwitchHotkey, AppWinSwitchBackHotkey
     global WinMinRestoreEnabled, WinMinimizeHotkey, WinRestoreHotkey
+    global MiniApp_Settings, MiniAppDashHotkey
 
     norm := NormalizeHotkeyForCompare(hk)
     if (norm = "")
@@ -81,7 +82,7 @@ CheckHotkeyConflict(hk, excludeId := "") {
         if (NormalizeHotkeyForCompare(AOTHotkey) = norm)
             return hasL ? L("Set_GroupAOT") : "Always On Top"
     }
-    if (excludeId != "screenoff" && IsSet(ScreenOffEnabled) && ScreenOffEnabled && IsSet(ScreenOffHotkey) && ScreenOffHotkey != "") {
+    if (excludeId != "screenoff" && excludeId != "screenOff" && IsSet(ScreenOffEnabled) && ScreenOffEnabled && IsSet(ScreenOffHotkey) && ScreenOffHotkey != "") {
         if (NormalizeHotkeyForCompare(ScreenOffHotkey) = norm)
             return hasL ? L("Set_GroupScreenOff") : "Quick Screen Off"
     }
@@ -105,7 +106,7 @@ CheckHotkeyConflict(hk, excludeId := "") {
         if (NormalizeHotkeyForCompare(AppWinSwitchBackHotkey) = norm)
             return hasL ? L("Set_GroupAppWinSwitch") : "App Window Switcher"
     }
-    if (excludeId != "winmin" && IsSet(WinMinRestoreEnabled) && WinMinRestoreEnabled && IsSet(WinMinimizeHotkey) && WinMinimizeHotkey != "") {
+    if (excludeId != "winmin" && excludeId != "winMin" && IsSet(WinMinRestoreEnabled) && WinMinRestoreEnabled && IsSet(WinMinimizeHotkey) && WinMinimizeHotkey != "") {
         if (NormalizeHotkeyForCompare(WinMinimizeHotkey) = norm)
             return hasL ? L("Set_GroupWinMinRestore") : "Minimize & Restore Window"
     }
@@ -116,6 +117,10 @@ CheckHotkeyConflict(hk, excludeId := "") {
     if (excludeId != "lockCenter" && IsSet(LockCenterHotkey) && LockCenterHotkey != "") {
         if (NormalizeHotkeyForCompare(LockCenterHotkey) = norm)
             return hasL ? L("LC_Title") : "Lock Center"
+    }
+    if (excludeId != "miniAppDash" && IsSet(MiniApp_Settings) && MiniApp_Settings.enabled && IsSet(MiniAppDashHotkey) && MiniAppDashHotkey != "") {
+        if (NormalizeHotkeyForCompare(MiniAppDashHotkey) = norm)
+            return hasL ? L("Set_GroupMiniApps") : "Mini Apps"
     }
     return ""
 }
@@ -219,7 +224,7 @@ UpdateHpPreviewAndConflict() {
 
 SuspendAppHotkeysForPicker() {
     global AOTHotkey, MicMuteRegToggleHk, MicMuteRegPttDownHk, MicMuteRegPttUpHk, ScreenOffRegHk
-    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk, WinMinRegHk, WinRestRegHk, LockCenterRegHk
+    global AppWinSwitchRegFwdHk, AppWinSwitchRegBackHk, WinMinRegHk, WinRestRegHk, LockCenterRegHk, MiniAppDashRegHk
     if (IsSet(AOTHotkey) && AOTHotkey != "")
         try Hotkey(AOTHotkey, , "Off")
     if (IsSet(MicMuteRegToggleHk) && MicMuteRegToggleHk != "")
@@ -240,6 +245,8 @@ SuspendAppHotkeysForPicker() {
         try Hotkey(WinRestRegHk, , "Off")
     if (IsSet(LockCenterRegHk) && LockCenterRegHk != "")
         try Hotkey(LockCenterRegHk, , "Off")
+    if (IsSet(MiniAppDashRegHk) && MiniAppDashRegHk != "")
+        try Hotkey(MiniAppDashRegHk, , "Off")
 }
 
 RestoreAppHotkeysAfterPicker() {
@@ -259,6 +266,8 @@ RestoreAppHotkeysAfterPicker() {
         ApplyAudioSwitchHotkey()
     if (IsSet(ApplyQuickTextHotkeys) && ApplyQuickTextHotkeys is Func)
         ApplyQuickTextHotkeys()
+    if (IsSet(ApplyMiniAppDashHotkey) && ApplyMiniAppDashHotkey is Func)
+        ApplyMiniAppDashHotkey()
 }
 
 OnHpActivate(wParam, lParam, msg, hwnd) {

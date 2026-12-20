@@ -733,7 +733,8 @@ const HOTKEY_BTN_MAP = {
   audioSwitch:{ btnId: "btnPickAudioSwitch",  action: "pickAudioSwitchHotkey" },
   quickText:      { btnId: "btnPickQuickText",      action: "pickQuickTextHotkey" },
   stickyNote:     { btnId: "btnPickStickyNote",     action: "pickStickyNoteHotkey" },
-  quickTranslate: { btnId: "btnPickQuickTranslate", action: "pickQuickTranslateHotkey" }
+  quickTranslate: { btnId: "btnPickQuickTranslate", action: "pickQuickTranslateHotkey" },
+  miniAppDash:    { btnId: "btnPickMiniAppDash",    action: "pickMiniAppDashHotkey" }
 };
 
 function startInlineHotkey(id) {
@@ -1102,7 +1103,10 @@ document.getElementById("chkMaBlockPopups").addEventListener("change", (e) => se
 document.getElementById("chkMaBlockAds").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "blockAds", value: e.target.checked }));
 document.getElementById("chkMaAutoSuspend").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "autoSuspend", value: e.target.checked }));
 document.getElementById("chkMaCloseOnX").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "closeOnX", value: e.target.checked }));
-document.getElementById("btnRefreshMiniAppFavicons").addEventListener("click", () => post({ action: "refreshMiniAppFavicons" }));
+document.getElementById("btnRefreshMiniAppFavicons").addEventListener("click", () => {
+  post({ action: "refreshMiniAppFavicons" });
+  showToast(currentLang === "en" ? "✓ Refreshing all favicons..." : "✓ Đang làm mới toàn bộ Favicon...");
+});
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
 document.getElementById("btnPickLockCenterHk").addEventListener("click", () => startInlineHotkey("lockCenter"));
