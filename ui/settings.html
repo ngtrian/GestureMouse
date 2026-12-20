@@ -612,6 +612,68 @@
           </div>
         </div>
 
+        <div class="card expander" id="cardMiniApps">
+          <div class="expander-head">
+            <div class="expander-left">
+              <div class="exp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+              <div>
+                <div class="row-label" data-i18n="Set_GroupMiniApps">Mini Apps</div>
+                <div class="row-sub" data-i18n="MA_SettingsSub">Mở nhanh trang web dạng ứng dụng nổi nhỏ gọn</div>
+              </div>
+            </div>
+            <div class="expander-right">
+              <button class="btn btn-sm" id="btnOpenMiniApps" type="button" data-i18n="MA_OpenBtn">Mở Mini Apps...</button>
+              <span class="expander-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </div>
+          </div>
+          <div class="expander-body">
+            <div class="row">
+              <div class="row-label" data-i18n="MA_DashHotkeyLbl">Phím tắt mở/ẩn Mini Apps:</div>
+              <button type="button" class="hotkey-pill-btn" id="btnPickMiniAppDash"><span id="lblMiniAppDashHk">Chưa gán</span></button>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptShowDashTray">Hiện biểu tượng Mini Apps trên khay hệ thống</div>
+              <label class="switch"><input type="checkbox" id="chkMaShowDashTray" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptAutoPinTray">Tự động ghim app mới vào System Tray</div>
+              <label class="switch"><input type="checkbox" id="chkMaAutoPinTray" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptDefaultMobile">Mặc định dùng giao diện điện thoại</div>
+              <label class="switch"><input type="checkbox" id="chkMaDefaultMobile" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptAutoHideHeader">Tự động ẩn thanh tiêu đề khi cuộn xuống</div>
+              <label class="switch"><input type="checkbox" id="chkMaAutoHideHeader" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptShowHeaderOpen">Hiện thanh tiêu đề khi vừa mở app</div>
+              <label class="switch"><input type="checkbox" id="chkMaShowHeaderOpen" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptBlockPopups">Chặn mở cửa sổ popup</div>
+              <label class="switch"><input type="checkbox" id="chkMaBlockPopups" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptBlockAds">Chặn quảng cáo (YouTube...)</div>
+              <label class="switch"><input type="checkbox" id="chkMaBlockAds" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptAutoSuspend">Tự động ngủ đông khi ẩn để tiết kiệm RAM</div>
+              <label class="switch"><input type="checkbox" id="chkMaAutoSuspend" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" data-i18n="MA_OptCloseOnX">Nhấn nút X để đóng hẳn (thay vì ẩn)</div>
+              <label class="switch"><input type="checkbox" id="chkMaCloseOnX" /><span class="slider"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label" style="color:var(--sub);font-size:12px;">Favicon</div>
+              <button class="btn btn-sm" id="btnRefreshMiniAppFavicons" type="button" data-i18n="MA_RefreshFaviconsBtn">Làm mới toàn bộ Favicon</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span id="utilHotkeysTitle">Phím tắt tiện ích</span>

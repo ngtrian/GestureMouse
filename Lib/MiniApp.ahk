@@ -33,7 +33,8 @@ global MiniApp_IconBig := 0
 global MiniApp_IconSmall := 0
 global MiniApp_HeaderHwndToWin := Map()
 global MiniApp_GdipToken := 0
-global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, boundsResetV2: false }
+global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
+global MiniAppDashHotkey := ""
 
 InitMiniApp() {
     global MiniApp_Initialized, MiniApp_HooksInstalled
@@ -121,8 +122,11 @@ MiniApp_GetSettingsPath() {
 }
 
 MiniApp_LoadSettings() {
-    global MiniApp_Settings
-    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, boundsResetV2: false }
+    global MiniApp_Settings, MiniAppDashHotkey
+    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
+    try MiniAppDashHotkey := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "MiniAppDashHotkey")
+    catch
+        MiniAppDashHotkey := ""
     path := MiniApp_GetSettingsPath()
     if (!FileExist(path))
         return
@@ -145,6 +149,8 @@ MiniApp_LoadSettings() {
         MiniApp_Settings.autoSuspend := JsonGetBool(raw, "autoSuspend")
     if (RegExMatch(raw, '"closeOnX"\s*:'))
         MiniApp_Settings.closeOnX := JsonGetBool(raw, "closeOnX")
+    if (RegExMatch(raw, '"showDashTray"\s*:'))
+        MiniApp_Settings.showDashTray := JsonGetBool(raw, "showDashTray")
     if (RegExMatch(raw, '"boundsResetV2"\s*:'))
         MiniApp_Settings.boundsResetV2 := JsonGetBool(raw, "boundsResetV2")
 }
@@ -159,6 +165,7 @@ MiniApp_SaveSettings() {
         . ',"blockAds":' . (MiniApp_Settings.blockAds ? "true" : "false")
         . ',"autoSuspend":' . (MiniApp_Settings.autoSuspend ? "true" : "false")
         . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false")
+        . ',"showDashTray":' . (MiniApp_Settings.showDashTray ? "true" : "false")
         . ',"boundsResetV2":' . (MiniApp_Settings.boundsResetV2 ? "true" : "false") . "}"
     path := MiniApp_GetSettingsPath()
     tmp := path . ".tmp"
@@ -193,64 +200,20 @@ MiniApp_GetFaviconUrl(url) {
     host := MiniApp_ExtractHost(url)
     if (host = "")
         return ""
-    return "https://www.google.com/s2/favicons?domain=" . host . "&sz=64"
+    return "https://www.google.com/s2/favicons?domain_url=" . MiniApp_UrlEncodeSimple(url) . "&sz=64"
 }
 
-MiniApp_GetCachedFaviconPath(url) {
-    host := MiniApp_ExtractHost(url)
-    if (host = "")
-        return ""
-    return MiniApp_GetFaviconDir() . "\" . MiniApp_SanitizeFileName(host) . ".png"
-}
-
-MiniApp_EnsureFaviconAsync(url, onDone := "") {
-    cachePath := MiniApp_GetCachedFaviconPath(url)
-    if (cachePath = "")
-        return
-    if (FileExist(cachePath)) {
-        if (onDone)
-            (onDone)(cachePath)
-        return
+MiniApp_UrlEncodeSimple(str) {
+    out := ""
+    loop parse str {
+        ch := A_LoopField
+        code := Ord(ch)
+        if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || ch = "-" || ch = "_" || ch = "." || ch = "~")
+            out .= ch
+        else
+            out .= Format("%{:02X}", code)
     }
-    favUrl := MiniApp_GetFaviconUrl(url)
-    if (favUrl = "")
-        return
-    ; Tải bất đồng bộ qua WinHTTP COM (không spawn PowerShell)
-    try {
-        whr := ComObject("WinHttp.WinHttpRequest.5.1")
-        whr.SetTimeouts(2000, 2000, 3000, 3000)
-        whr.Open("GET", favUrl, true)
-        whr.Send()
-        state := { whr: whr, path: cachePath, onDone: onDone, tries: 0 }
-        pollFn := ""
-        pollFn := () => MiniApp_PollFaviconDownload(state, pollFn)
-        SetTimer(pollFn, 120)
-    }
-}
-
-MiniApp_PollFaviconDownload(state, pollFn) {
-    state.tries += 1
-    try {
-        if (state.whr.WaitForResponse(0)) {
-            SetTimer(pollFn, 0)
-            if (state.whr.Status = 200) {
-                stm := ComObject("ADODB.Stream")
-                stm.Type := 1 ; adTypeBinary
-                stm.Open()
-                stm.Write(state.whr.ResponseBody)
-                stm.SaveToFile(state.path, 2) ; adSaveCreateOverWrite
-                stm.Close()
-                if (state.onDone && FileExist(state.path))
-                    (state.onDone)(state.path)
-            }
-            return
-        }
-    } catch {
-        SetTimer(pollFn, 0)
-        return
-    }
-    if (state.tries >= 25)
-        SetTimer(pollFn, 0)
+    return out
 }
 
 MiniApp_LoadData() {
@@ -357,8 +320,10 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
             app.autoTitle := isAutoTitle
             app.url := normUrl
             app.mobileUA := mobileUA
+            if (urlChanged)
+                app.pendingFaviconSync := true
             MiniApp_SaveData()
-            MiniApp_EnsureFaviconAsync(normUrl, (*) => (MiniApp_SyncTrayIcon(id), (MiniApp_Windows.Has(id) ? MiniApp_PushHeaderState(MiniApp_Windows[id]) : 0), MiniApp_PushDashboardState()))
+            MiniApp_EnsureFaviconAsync(normUrl, (*) => MiniApp_OnFaviconUpdated(id), id, urlChanged)
             if (MiniApp_Windows.Has(id)) {
                 win := MiniApp_Windows[id]
                 MiniApp_UpdateHeaderTitle(win)
@@ -400,11 +365,12 @@ MiniApp_AddOrUpdate(id, name, url, mobileUA := true) {
     }
     if (isAutoTitle)
         app.pendingUrlSync := true
+    app.pendingFaviconSync := true
     MiniApp_List.Push(app)
     MiniApp_SaveData()
     if (autoTray)
         MiniApp_AddTrayIcon(newId)
-    MiniApp_EnsureFaviconAsync(normUrl, (*) => (MiniApp_SyncTrayIcon(newId), MiniApp_PushDashboardState()))
+    MiniApp_EnsureFaviconAsync(normUrl, (*) => MiniApp_OnFaviconUpdated(newId), newId, true)
     if (isAutoTitle)
         MiniApp_FetchPageMetaAsync(newId, normUrl)
     MiniApp_PushDashboardState()
@@ -455,7 +421,7 @@ MiniApp_CheckMetaFile(id, metaFile) {
     }
     if (changed) {
         MiniApp_SaveData()
-        MiniApp_EnsureFaviconAsync(app.url, (*) => (MiniApp_SyncTrayIcon(id), MiniApp_PushDashboardState()))
+        MiniApp_EnsureFaviconAsync(app.url, (*) => MiniApp_OnFaviconUpdated(id), id, true)
         MiniApp_SyncTrayIcon(id)
         MiniApp_PushDashboardState()
     }
@@ -465,6 +431,7 @@ MiniApp_Delete(id) {
     global MiniApp_List
     MiniApp_CloseWindow(id)
     MiniApp_RemoveTrayIcon(id)
+    MiniApp_DeleteFaviconCache(id)
     for idx, app in MiniApp_List {
         if (app.id = id) {
             MiniApp_List.RemoveAt(idx)
@@ -1005,13 +972,14 @@ MiniApp_OnWebViewReady(win, host) {
         . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null,lastFitW=0;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
+        . "function pushFavicon(){if(window.__gmFavSent)return;try{var links=document.querySelectorAll('link[rel*=""icon"" i],link[rel=""apple-touch-icon"" i]');var best='',bestScore=-1;for(var i=0;i<links.length;i++){var lk=links[i];var href=lk.href||'';if(!href)continue;var rel=(lk.getAttribute('rel')||'').toLowerCase();var sc=10;if(rel.indexOf('apple-touch-icon')!==-1)sc+=50;var sz=(lk.getAttribute('sizes')||'').match(/(\d+)/);if(sz){var n=parseInt(sz[1],10);if(n>=32)sc+=Math.min(n,128);}if(/\.svg(\?|$)/i.test(href))sc-=5;if(sc>bestScore){bestScore=sc;best=href;}}if(!best)best=location.origin+'/favicon.ico';window.__gmFavSent=true;var img=new Image();img.crossOrigin='anonymous';img.onload=function(){try{var c=document.createElement('canvas');c.width=64;c.height=64;var ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);var du=c.toDataURL('image/png');send('favicon',{dataUrl:du,href:best});}catch(e){send('favicon',{href:best});}};img.onerror=function(){send('favicon',{href:best});};img.src=best;}catch(e){}}"
         . "function checkFit(){var iw=window.innerWidth||0;if(iw<=100)return;if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}var sw=document.documentElement?document.documentElement.scrollWidth:0;if(sw>iw+4&&sw!==lastFitW){lastFitW=sw;send('fitZoom',{ratio:iw/sw});}}"
         . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,320);}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}else if(e.key==='1'){e.preventDefault();send('presetSmall');}else if(e.key==='2'){e.preventDefault();send('presetMedium');}else if(e.key==='3'){e.preventDefault();send('presetLarge');}}},true);"
         . "window.addEventListener('DOMContentLoaded',function(){pushMeta();scheduleFit();optimizeYouTube();});"
-        . "window.addEventListener('load',function(){pushMeta();scheduleFit();optimizeYouTube();});"
+        . "window.addEventListener('load',function(){pushMeta();scheduleFit();optimizeYouTube();setTimeout(pushFavicon,350);});"
         . "window.addEventListener('yt-navigate-finish',function(){window.__gmChatCollapsed=false;pushMeta();scheduleFit();setTimeout(optimizeYouTube,400);});"
         . "window.addEventListener('yt-page-data-updated',scheduleFit);"
         . "setTimeout(pushMeta,800);"
@@ -1080,10 +1048,23 @@ MiniApp_OnWebViewMessage(win, jsonStr) {
         }
         if (changed) {
             MiniApp_SaveData()
-            MiniApp_EnsureFaviconAsync(win.app.url, (favPath) => MiniApp_PushHeaderState(win))
+            MiniApp_EnsureFaviconAsync(win.app.url, (*) => MiniApp_OnFaviconUpdated(win.id), win.id, true)
             MiniApp_UpdateHeaderTitle(win)
             MiniApp_SyncTrayTip(win.id)
             MiniApp_PushDashboardState()
+        }
+    } else if (ev = "favicon") {
+        idCache := MiniApp_GetFaviconCachePathById(win.id)
+        needSync := (!FileExist(idCache) || (win.app.HasOwnProp("pendingFaviconSync") && win.app.pendingFaviconSync))
+        if (needSync) {
+            win.app.pendingFaviconSync := false
+            dataUrl := JsonGetStr(jsonStr, "dataUrl")
+            favHref := JsonGetStr(jsonStr, "href")
+            if (dataUrl != "" && MiniApp_SaveFaviconDataUrl(win.id, dataUrl, (*) => MiniApp_OnFaviconUpdated(win.id))) {
+                ; Saved directly from WebView2 canvas
+            } else if (favHref != "") {
+                MiniApp_FetchFaviconTier1Async(win.id, win.app.url, true, (*) => MiniApp_OnFaviconUpdated(win.id), favHref)
+            }
         }
     }
 }
@@ -1417,19 +1398,22 @@ MiniApp_CreateHeaderBar(win) {
 }
 
 MiniApp_LoadHeaderFaviconBitmap(win) {
-    favPath := MiniApp_GetCachedFaviconPath(win.app.url)
+    favPath := MiniApp_GetCachedFaviconPath(win.app.url, win.id)
     if (favPath = "" || !FileExist(favPath))
         return
-    if (win.headerFavPath = favPath && win.headerFavBmp)
+    mtime := ""
+    try mtime := FileGetTime(favPath, "M")
+    favKey := favPath . "|" . mtime
+    if (win.headerFavPath = favKey && win.headerFavBmp)
         return
     if (win.headerFavBmp) {
         try DllCall("gdiplus\GdipDisposeImage", "Ptr", win.headerFavBmp)
         win.headerFavBmp := 0
     }
-    pBmp := 0
-    if (DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", favPath, "Ptr*", &pBmp) = 0 && pBmp) {
+    pBmp := MiniApp_LoadGdipBitmapFromFileNoLock(favPath)
+    if (pBmp) {
         win.headerFavBmp := pBmp
-        win.headerFavPath := favPath
+        win.headerFavPath := favKey
     }
 }
 
@@ -2294,8 +2278,9 @@ MiniApp_TogglePinTray(id) {
 }
 
 MiniApp_SyncAllTrayIcons() {
-    global MiniApp_List
-    MiniApp_AddDashboardTrayIcon()
+    global MiniApp_List, MiniApp_Settings
+    if (MiniApp_Settings.showDashTray)
+        MiniApp_AddDashboardTrayIcon()
     for app in MiniApp_List {
         if (app.pinTray)
             MiniApp_AddTrayIcon(app.id)
@@ -2393,10 +2378,10 @@ MiniApp_CloseAllWindows() {
 }
 
 MiniApp_CreateTrayHIcon(app) {
-    favPath := MiniApp_GetCachedFaviconPath(app.url)
+    favPath := MiniApp_GetCachedFaviconPath(app.url, app.id)
     if (favPath != "" && FileExist(favPath) && SN_EnsureGdiplus()) {
-        pBmp := 0
-        if (DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", favPath, "Ptr*", &pBmp) = 0 && pBmp) {
+        pBmp := MiniApp_LoadGdipBitmapFromFileNoLock(favPath)
+        if (pBmp) {
             hIcon := 0
             DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", pBmp, "Ptr*", &hIcon)
             DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
@@ -2638,6 +2623,7 @@ MiniApp_OnDashReady(wv) {
     global MiniApp_DashReady
     MiniApp_DashReady := true
     uiDir := A_ScriptDir . "\ui"
+    wv.SetVirtualHostNameToFolderMapping("miniapp-fav.gm.local", MiniApp_GetFaviconDir(), 1)
     if (wv.SetVirtualHostNameToFolderMapping("miniapp.gm.local", uiDir, 1)) {
         wv.Navigate("https://miniapp.gm.local/miniapp-dashboard.html")
     } else {
@@ -2659,7 +2645,7 @@ MiniApp_BuildDashboardStateJson() {
             . ',"name":"' . EscapeJsonStr(app.name) . '"'
             . ',"url":"' . EscapeJsonStr(app.url) . '"'
             . ',"host":"' . EscapeJsonStr(MiniApp_ExtractHost(app.url)) . '"'
-            . ',"favicon":"' . EscapeJsonStr(MiniApp_GetFaviconUrl(app.url)) . '"'
+            . ',"favicon":"' . EscapeJsonStr(MiniApp_GetFaviconDashboardSrc(app)) . '"'
             . ',"mobileUA":' . (app.mobileUA ? "true" : "false")
             . ',"pinTray":' . (app.pinTray ? "true" : "false")
             . ',"alwaysOnTop":' . (app.alwaysOnTop ? "true" : "false")
@@ -2674,7 +2660,8 @@ MiniApp_BuildDashboardStateJson() {
         . ',"blockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false")
         . ',"blockAds":' . (MiniApp_Settings.blockAds ? "true" : "false")
         . ',"autoSuspend":' . (MiniApp_Settings.autoSuspend ? "true" : "false")
-        . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false") . "}"
+        . ',"closeOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false")
+        . ',"showDashTray":' . (MiniApp_Settings.showDashTray ? "true" : "false") . "}"
     return '{"type":"state","theme":"' . (MiniApp_IsDarkTheme() ? "dark" : "light") . '","lang":"' . EscapeJsonStr(CurrentLang) . '","apps":' . arr . ',"settings":' . settJson . ',"strings":' . GetLangJson() . '}'
 }
 
@@ -2721,26 +2708,33 @@ MiniApp_OnDashMessage(jsonStr) {
             if (id != "")
                 MiniApp_TogglePinTray(id)
         case "saveSettings":
-            MiniApp_Settings.autoPinTray := JsonGetBool(jsonStr, "autoPinTray")
-            MiniApp_Settings.defaultMobileUA := JsonGetBool(jsonStr, "defaultMobileUA")
-            MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
-            MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
-            MiniApp_Settings.blockPopups := JsonGetBool(jsonStr, "blockPopups")
+            if (RegExMatch(jsonStr, '"autoPinTray"\s*:'))
+                MiniApp_Settings.autoPinTray := JsonGetBool(jsonStr, "autoPinTray")
+            if (RegExMatch(jsonStr, '"defaultMobileUA"\s*:'))
+                MiniApp_Settings.defaultMobileUA := JsonGetBool(jsonStr, "defaultMobileUA")
+            if (RegExMatch(jsonStr, '"autoHideHeader"\s*:'))
+                MiniApp_Settings.autoHideHeader := JsonGetBool(jsonStr, "autoHideHeader")
+            if (RegExMatch(jsonStr, '"showHeaderOnOpen"\s*:'))
+                MiniApp_Settings.showHeaderOnOpen := JsonGetBool(jsonStr, "showHeaderOnOpen")
+            if (RegExMatch(jsonStr, '"blockPopups"\s*:'))
+                MiniApp_Settings.blockPopups := JsonGetBool(jsonStr, "blockPopups")
             if (RegExMatch(jsonStr, '"blockAds"\s*:'))
                 MiniApp_Settings.blockAds := JsonGetBool(jsonStr, "blockAds")
             if (RegExMatch(jsonStr, '"autoSuspend"\s*:'))
                 MiniApp_Settings.autoSuspend := JsonGetBool(jsonStr, "autoSuspend")
-            MiniApp_Settings.closeOnX := JsonGetBool(jsonStr, "closeOnX")
-            MiniApp_SaveSettings()
-            for _, win in MiniApp_Windows {
-                if (IsObject(win.wv)) {
-                    win.wv.BlockPopups := MiniApp_Settings.blockPopups
-                    win.wv.SetBlockAds(MiniApp_Settings.blockAds)
-                }
-                if (!MiniApp_Settings.autoHideHeader)
-                    MiniApp_ShowHeaderBar(win)
+            if (RegExMatch(jsonStr, '"closeOnX"\s*:'))
+                MiniApp_Settings.closeOnX := JsonGetBool(jsonStr, "closeOnX")
+            if (RegExMatch(jsonStr, '"showDashTray"\s*:')) {
+                MiniApp_Settings.showDashTray := JsonGetBool(jsonStr, "showDashTray")
+                if (MiniApp_Settings.showDashTray)
+                    MiniApp_AddDashboardTrayIcon()
+                else
+                    MiniApp_RemoveDashboardTrayIcon()
             }
+            MiniApp_ApplySettingsToWindows()
             MiniApp_PushDashboardState()
+            if (IsSet(SyncSettingsWebViewState))
+                SyncSettingsWebViewState()
         case "suppressBlur":
             MiniApp_DashSuppressBlur := JsonGetBool(jsonStr, "value")
     }
@@ -2793,6 +2787,45 @@ MiniApp_OnHotkeyZoom(delta) {
         MiniApp_SetZoom(win, 0.0)
     else
         MiniApp_AdjustZoom(win, delta)
+}
+
+MiniApp_ApplySettingsToWindows() {
+    global MiniApp_Settings, MiniApp_Windows
+    MiniApp_SaveSettings()
+    if (MiniApp_Settings.showDashTray)
+        MiniApp_AddDashboardTrayIcon()
+    else
+        MiniApp_RemoveDashboardTrayIcon()
+    for _, win in MiniApp_Windows {
+        if (IsObject(win.wv)) {
+            win.wv.BlockPopups := MiniApp_Settings.blockPopups
+            win.wv.SetBlockAds(MiniApp_Settings.blockAds)
+        }
+        if (!MiniApp_Settings.autoHideHeader)
+            MiniApp_ShowHeaderBar(win)
+    }
+}
+
+ApplyMiniAppDashHotkey() {
+    global MiniAppDashHotkey, AllHotkeysEnabled
+    static registeredHk := ""
+    if (registeredHk != "") {
+        try Hotkey(registeredHk, "Off")
+        registeredHk := ""
+    }
+    if (!AllHotkeysEnabled || MiniAppDashHotkey = "")
+        return
+    try {
+        Hotkey(MiniAppDashHotkey, (*) => ToggleMiniAppDashboard(), "On")
+        registeredHk := MiniAppDashHotkey
+    }
+}
+
+SaveMiniAppDashHotkey(newHk) {
+    global MiniAppDashHotkey
+    MiniAppDashHotkey := newHk
+    try RegWrite(MiniAppDashHotkey, "REG_SZ", "HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "MiniAppDashHotkey")
+    ApplyMiniAppDashHotkey()
 }
 
 MiniApp_OnHotkeyPreset(sz) {

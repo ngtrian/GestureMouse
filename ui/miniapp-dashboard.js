@@ -444,14 +444,18 @@
     }
   });
   function pushSettings() {
+    const s = state.settings || {};
     post({
       action: "saveSettings",
-      autoPinTray: true,
-      defaultMobileUA: true,
+      autoPinTray: s.autoPinTray !== undefined ? !!s.autoPinTray : true,
+      defaultMobileUA: s.defaultMobileUA !== undefined ? !!s.defaultMobileUA : true,
       autoHideHeader: el.optAutoHideHeader.checked,
-      showHeaderOnOpen: true,
+      showHeaderOnOpen: s.showHeaderOnOpen !== undefined ? !!s.showHeaderOnOpen : true,
       blockPopups: el.optBlockPopups.checked,
-      closeOnX: el.optCloseOnX.checked
+      blockAds: s.blockAds !== undefined ? !!s.blockAds : true,
+      autoSuspend: s.autoSuspend !== undefined ? !!s.autoSuspend : true,
+      closeOnX: el.optCloseOnX.checked,
+      showDashTray: s.showDashTray !== undefined ? !!s.showDashTray : true
     });
   }
   el.optAutoHideHeader.addEventListener("change", pushSettings);

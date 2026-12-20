@@ -762,6 +762,14 @@ InitLanguage() {
     v["MA_OptDefaultMobile"]    := "Mặc định dùng giao diện điện thoại"
     v["MA_OptAutoHideHeader"]   := "Tự động ẩn thanh tiêu đề khi cuộn xuống"
     v["MA_OptShowHeaderOpen"]   := "Hiện thanh tiêu đề khi vừa mở app"
+    v["Set_GroupMiniApps"]      := "Mini Apps"
+    v["MA_SettingsSub"]         := "Mở nhanh trang web dạng ứng dụng nổi nhỏ gọn"
+    v["MA_OpenBtn"]             := "Mở Mini Apps..."
+    v["MA_DashHotkeyLbl"]       := "Phím tắt mở/ẩn Mini Apps:"
+    v["MA_OptBlockAds"]         := "Chặn quảng cáo (YouTube...)"
+    v["MA_OptAutoSuspend"]      := "Tự động ngủ đông khi ẩn để tiết kiệm RAM"
+    v["MA_OptShowDashTray"]     := "Hiện biểu tượng Mini Apps trên khay hệ thống"
+    v["MA_RefreshFaviconsBtn"]  := "Làm mới toàn bộ Favicon"
 
 
     ; =============================================
@@ -1509,6 +1517,14 @@ InitLanguage() {
     e["MA_OptDefaultMobile"]    := "Use mobile view by default"
     e["MA_OptAutoHideHeader"]   := "Auto-hide header bar on scroll down"
     e["MA_OptShowHeaderOpen"]   := "Show header bar when opening app"
+    e["Set_GroupMiniApps"]      := "Mini Apps"
+    e["MA_SettingsSub"]         := "Open websites quickly as compact floating mini apps"
+    e["MA_OpenBtn"]             := "Open Mini Apps..."
+    e["MA_DashHotkeyLbl"]       := "Toggle Mini Apps hotkey:"
+    e["MA_OptBlockAds"]         := "Block ads (YouTube...)"
+    e["MA_OptAutoSuspend"]      := "Auto-suspend when hidden to save RAM"
+    e["MA_OptShowDashTray"]     := "Show Mini Apps icon in System Tray"
+    e["MA_RefreshFaviconsBtn"]  := "Refresh all favicons"
 
 }
 

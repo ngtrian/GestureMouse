@@ -250,6 +250,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     global AudioSwitchEnabled, AudioSwitchHotkey, AudioSwitchSelectedIds
     global QuickTextEnabled, QuickTextHotkey, StickyNoteHotkey, QuickTranslateHotkey, QuickTextButtons
     global EyeCareEnabled, EyeCareWorkMinutes, EyeCareBreakSeconds, EyeCareDimScreen
+    global MiniApp_Settings, MiniAppDashHotkey
     global lockKeyboardEnabled, mouseLockEnabled, autoLockIdleEnabled, autoLockIdleMinutes, showDesktopOnIdleLock
     global preventSleep, preventScreenOff, windowsLogonOnly, alwaysShowLockToast
     global allowSpace, allowMedia, allowNav, allowMouseMove, allowMouseWheel
@@ -282,6 +283,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
     quickTextTxt := (QuickTextHotkey != "") ? FormatHotkeyText(QuickTextHotkey) : L("AOT_NoHotkey")
     stickyNoteTxt := (StickyNoteHotkey != "") ? FormatHotkeyText(StickyNoteHotkey) : L("AOT_NoHotkey")
     quickTranslateTxt := (QuickTranslateHotkey != "") ? FormatHotkeyText(QuickTranslateHotkey) : L("AOT_NoHotkey")
+    miniAppDashTxt := (IsSet(MiniAppDashHotkey) && MiniAppDashHotkey != "") ? FormatHotkeyText(MiniAppDashHotkey) : L("AOT_NoHotkey")
     aotCount := IsObject(AOTPinnedWindows) ? AOTPinnedWindows.Count : 0
 
     micDevsProp := ""
@@ -379,6 +381,16 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"eyeCareWorkMinutes":' . Integer(EyeCareWorkMinutes) . ','
             . '"eyeCareBreakSeconds":' . Integer(EyeCareBreakSeconds) . ','
             . '"eyeCareDimScreen":' . (EyeCareDimScreen ? "true" : "false") . ','
+            . '"miniAppDashHotkey":"' . EscapeJsonStr(miniAppDashTxt) . '",'
+            . '"maShowDashTray":' . (MiniApp_Settings.showDashTray ? "true" : "false") . ','
+            . '"maAutoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false") . ','
+            . '"maDefaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false") . ','
+            . '"maAutoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false") . ','
+            . '"maShowHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false") . ','
+            . '"maBlockPopups":' . (MiniApp_Settings.blockPopups ? "true" : "false") . ','
+            . '"maBlockAds":' . (MiniApp_Settings.blockAds ? "true" : "false") . ','
+            . '"maAutoSuspend":' . (MiniApp_Settings.autoSuspend ? "true" : "false") . ','
+            . '"maCloseOnX":' . (MiniApp_Settings.closeOnX ? "true" : "false") . ','
             . '"lockCenterHotkey":"' . EscapeJsonStr(lockCenterTxt) . '",'
             . '"lockKeyboard":' . (lockKeyboardEnabled ? "true" : "false") . ','
             . '"lockMouse":' . (mouseLockEnabled ? "true" : "false") . ','
@@ -744,6 +756,28 @@ OnSettingsWebMessage(jsonStr) {
 
         case "previewEyeCareOsd":
             PreviewEyeCareOsd()
+
+        case "openMiniApps":
+            ShowMiniAppDashboard()
+
+        case "pickMiniAppDashHotkey":
+            global MiniAppDashHotkey
+            StartSettingsInlineHotkey("miniAppDash", MiniAppDashHotkey, "", OnSaveMiniAppDashHk)
+
+        case "setMiniAppSetting":
+            global MiniApp_Settings
+            InitMiniApp()
+            maKey := JsonGetStr(jsonStr, "key")
+            maVal := JsonGetBool(jsonStr, "value")
+            if (maKey = "showDashTray" || maKey = "autoPinTray" || maKey = "defaultMobileUA" || maKey = "autoHideHeader" || maKey = "showHeaderOnOpen" || maKey = "blockPopups" || maKey = "blockAds" || maKey = "autoSuspend" || maKey = "closeOnX") {
+                MiniApp_Settings.%maKey% := maVal
+                MiniApp_ApplySettingsToWindows()
+                MiniApp_PushDashboardState()
+            }
+
+        case "refreshMiniAppFavicons":
+            InitMiniApp()
+            MiniApp_RefreshAllFavicons()
 
         case "resetAllHotkeys":
             ResetAllHotkeysToDefaults()
@@ -1236,6 +1270,11 @@ OnSaveQuickTranslateHk(newHk) {
     QuickTranslateHotkey := newHk
     SaveQuickTextSettings()
     ApplyQuickTextHotkeys()
+    PushSettingsState()
+}
+
+OnSaveMiniAppDashHk(newHk) {
+    SaveMiniAppDashHotkey(newHk)
     PushSettingsState()
 }
 

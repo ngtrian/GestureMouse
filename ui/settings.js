@@ -654,6 +654,16 @@ function applyState(data) {
   document.getElementById("numEyeWorkMins").value = st.eyeCareWorkMinutes ?? 20;
   document.getElementById("numEyeBreakSecs").value = st.eyeCareBreakSeconds ?? 20;
   document.getElementById("chkEyeDimScreen").checked = !!st.eyeCareDimScreen;
+  renderHotkeyPills("lblMiniAppDashHk", st.miniAppDashHotkey, "");
+  document.getElementById("chkMaShowDashTray").checked = st.maShowDashTray !== undefined ? !!st.maShowDashTray : true;
+  document.getElementById("chkMaAutoPinTray").checked = st.maAutoPinTray !== undefined ? !!st.maAutoPinTray : true;
+  document.getElementById("chkMaDefaultMobile").checked = st.maDefaultMobileUA !== undefined ? !!st.maDefaultMobileUA : true;
+  document.getElementById("chkMaAutoHideHeader").checked = st.maAutoHideHeader !== undefined ? !!st.maAutoHideHeader : true;
+  document.getElementById("chkMaShowHeaderOpen").checked = st.maShowHeaderOnOpen !== undefined ? !!st.maShowHeaderOnOpen : true;
+  document.getElementById("chkMaBlockPopups").checked = st.maBlockPopups !== undefined ? !!st.maBlockPopups : true;
+  document.getElementById("chkMaBlockAds").checked = st.maBlockAds !== undefined ? !!st.maBlockAds : true;
+  document.getElementById("chkMaAutoSuspend").checked = st.maAutoSuspend !== undefined ? !!st.maAutoSuspend : true;
+  document.getElementById("chkMaCloseOnX").checked = !!st.maCloseOnX;
   document.getElementById("chkAllHotkeys").checked = (st.allHotkeysEnabled !== undefined) ? !!st.allHotkeysEnabled : true;
   document.getElementById("chkPastePlain").checked = (st.pastePlainEnabled !== undefined) ? !!st.pastePlainEnabled : true;
   document.getElementById("chkSysMute").checked = (st.sysMuteEnabled !== undefined) ? !!st.sysMuteEnabled : true;
@@ -1065,6 +1075,19 @@ document.getElementById("numEyeWorkMins").addEventListener("change", (e) => send
 document.getElementById("numEyeBreakSecs").addEventListener("change", (e) => sendChange({ action: "setEyeCareBreakSeconds", value: Number(e.target.value) }));
 document.getElementById("chkEyeDimScreen").addEventListener("change", (e) => sendChange({ action: "setEyeCareDimScreen", value: e.target.checked }));
 document.getElementById("btnPreviewEyeCareOsd").addEventListener("click", () => post({ action: "previewEyeCareOsd" }));
+
+document.getElementById("btnOpenMiniApps").addEventListener("click", () => post({ action: "openMiniApps" }));
+document.getElementById("btnPickMiniAppDash").addEventListener("click", () => startInlineHotkey("miniAppDash"));
+document.getElementById("chkMaShowDashTray").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "showDashTray", value: e.target.checked }));
+document.getElementById("chkMaAutoPinTray").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "autoPinTray", value: e.target.checked }));
+document.getElementById("chkMaDefaultMobile").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "defaultMobileUA", value: e.target.checked }));
+document.getElementById("chkMaAutoHideHeader").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "autoHideHeader", value: e.target.checked }));
+document.getElementById("chkMaShowHeaderOpen").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "showHeaderOnOpen", value: e.target.checked }));
+document.getElementById("chkMaBlockPopups").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "blockPopups", value: e.target.checked }));
+document.getElementById("chkMaBlockAds").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "blockAds", value: e.target.checked }));
+document.getElementById("chkMaAutoSuspend").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "autoSuspend", value: e.target.checked }));
+document.getElementById("chkMaCloseOnX").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "closeOnX", value: e.target.checked }));
+document.getElementById("btnRefreshMiniAppFavicons").addEventListener("click", () => post({ action: "refreshMiniAppFavicons" }));
 
 document.getElementById("btnOpenLockCenter").addEventListener("click", () => post({ action: "openLockCenter" }));
 document.getElementById("btnPickLockCenterHk").addEventListener("click", () => startInlineHotkey("lockCenter"));

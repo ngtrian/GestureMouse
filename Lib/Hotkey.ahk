@@ -57,6 +57,8 @@ ApplyAllHotkeysState() {
         ApplyAudioSwitchHotkey()
     if (IsSet(ApplyQuickTextHotkeys))
         ApplyQuickTextHotkeys()
+    if (IsSet(ApplyMiniAppDashHotkey))
+        ApplyMiniAppDashHotkey()
 }
 
 ; Các phím tắt tiện ích (chỉ hoạt động khi bật Công tắc phím tắt + Cử chỉ + tùy chọn tương ứng)
