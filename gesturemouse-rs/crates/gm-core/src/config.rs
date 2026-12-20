@@ -134,7 +134,7 @@ impl Default for AppConfig {
             excluded_apps: Vec::new(),
 
             mr_enabled: true,
-            mr_modifier: "alt".to_string(),
+            mr_modifier: "Alt".to_string(),
             mr_game_mode: true,
             mr_osd: true,
             mr_excluded_apps: Vec::new(),

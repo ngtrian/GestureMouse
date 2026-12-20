@@ -21,7 +21,7 @@ use crate::{Autostart, PlatformError, PlatformResult};
 
 pub use audio::WinAudioController;
 pub use display::{WinDisplayController, WinSystemPower};
-pub use input::{WinInputHook, WinInputInjector};
+pub use input::{current_modifiers, WinInputHook, WinInputInjector};
 pub use window::WinWindowManager;
 
 const RUN_KEY_PATH: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");

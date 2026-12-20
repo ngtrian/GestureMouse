@@ -1,5 +1,5 @@
 use std::sync::{
-    atomic::{AtomicU32, Ordering},
+    atomic::{AtomicBool, AtomicU32, Ordering},
     Arc, Mutex, OnceLock,
 };
 use std::thread::{self, JoinHandle};
@@ -9,8 +9,9 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY,
-    VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_PRIOR,
-    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN,
+    VK_MENU, VK_NEXT, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN,
+    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
@@ -27,6 +28,32 @@ use crate::input::{
 use crate::{InputHook, InputInjector, PlatformError, PlatformResult};
 
 static ACTIVE_CALLBACK: OnceLock<Mutex<Option<HookCallback>>> = OnceLock::new();
+static CTRL_DOWN: AtomicBool = AtomicBool::new(false);
+static ALT_DOWN: AtomicBool = AtomicBool::new(false);
+static SHIFT_DOWN: AtomicBool = AtomicBool::new(false);
+static META_DOWN: AtomicBool = AtomicBool::new(false);
+
+pub fn current_modifiers() -> Modifiers {
+    Modifiers {
+        ctrl: CTRL_DOWN.load(Ordering::Relaxed),
+        alt: ALT_DOWN.load(Ordering::Relaxed),
+        shift: SHIFT_DOWN.load(Ordering::Relaxed),
+        meta: META_DOWN.load(Ordering::Relaxed),
+    }
+}
+
+fn update_modifier_state(vk: u32, down: bool) {
+    let key = VIRTUAL_KEY(vk as u16);
+    if matches!(key, VK_CONTROL | VK_LCONTROL | VK_RCONTROL) {
+        CTRL_DOWN.store(down, Ordering::Relaxed);
+    } else if matches!(key, VK_MENU | VK_LMENU | VK_RMENU) {
+        ALT_DOWN.store(down, Ordering::Relaxed);
+    } else if matches!(key, VK_SHIFT | VK_LSHIFT | VK_RSHIFT) {
+        SHIFT_DOWN.store(down, Ordering::Relaxed);
+    } else if matches!(key, VK_LWIN | VK_RWIN) {
+        META_DOWN.store(down, Ordering::Relaxed);
+    }
+}
 
 fn callback_slot() -> &'static Mutex<Option<HookCallback>> {
     ACTIVE_CALLBACK.get_or_init(|| Mutex::new(None))
@@ -134,10 +161,11 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
             let down = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
             let up = matches!(msg, WM_KEYUP | WM_SYSKEYUP);
             if down || up {
+                update_modifier_state(info.vkCode, down);
                 let ev = InputEvent::Key {
                     vk: info.vkCode,
                     down,
-                    modifiers: Modifiers::default(),
+                    modifiers: current_modifiers(),
                 };
                 if dispatch_event(ev) == HookDecision::Consume {
                     return LRESULT(1);

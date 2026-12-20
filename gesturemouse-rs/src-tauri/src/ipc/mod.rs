@@ -12,6 +12,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::AppState;
 
+const APP_RELEASE_DATE: &str = "20/12/2026";
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PermissionStatus {
@@ -115,37 +117,72 @@ pub fn list_playback_devices_json() -> Value {
         .collect::<Vec<_>>())
 }
 
-pub fn build_init_payload(state: &AppState) -> Value {
-    let cfg = state.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let lang = cfg.language;
-    let aot_pinned_count = state
-        .aot
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .pinned_count();
-    let perm = current_permissions();
+fn normalize_mr_modifier(raw: &str) -> &'static str {
+    if raw.eq_ignore_ascii_case("win") || raw.eq_ignore_ascii_case("meta") {
+        "Win"
+    } else {
+        "Alt"
+    }
+}
 
-    let mut value = serde_json::to_value(&cfg).unwrap_or_else(|_| json!({}));
-    if let Value::Object(ref mut map) = value {
-        map.insert("type".to_string(), json!("init"));
-        map.insert("lang".to_string(), json!(lang));
+/// Dựng payload `init` đúng cấu trúc `{ type: "init", lang, theme, strings, state }` mà `settings.js::applyState` yêu cầu.
+pub fn format_init_payload(
+    cfg: &AppConfig,
+    lang: Language,
+    gesture_enabled: bool,
+    aot_pinned_count: usize,
+    perm: &PermissionStatus,
+    mic_devices: Value,
+    playback_devices: Value,
+) -> Value {
+    let mut state_val = serde_json::to_value(cfg).unwrap_or_else(|_| json!({}));
+    if let Value::Object(ref mut map) = state_val {
+        map.insert("gestureEnabled".to_string(), json!(gesture_enabled));
+        map.insert(
+            "mrModifier".to_string(),
+            json!(normalize_mr_modifier(&cfg.mr_modifier)),
+        );
         map.insert("appVersion".to_string(), json!(APP_VERSION));
+        map.insert("appReleaseDate".to_string(), json!(APP_RELEASE_DATE));
         map.insert("os".to_string(), json!(perm.os));
         map.insert("privilege".to_string(), json!(perm.privilege));
         map.insert(
             "macAccessibilityTrusted".to_string(),
             json!(perm.mac_accessibility_trusted),
         );
-        map.insert("strings".to_string(), json!(ui_strings(lang)));
         map.insert("aotPinnedCount".to_string(), json!(aot_pinned_count));
-        map.insert("micDevices".to_string(), list_mic_devices_json());
-        map.insert("playbackDevices".to_string(), list_playback_devices_json());
-        map.insert(
-            "gestureEnabled".to_string(),
-            json!(state.gesture_enabled.load(Ordering::Relaxed)),
-        );
+        map.insert("micDevices".to_string(), mic_devices);
+        map.insert("playbackDevices".to_string(), playback_devices);
     }
-    value
+
+    json!({
+        "type": "init",
+        "lang": lang,
+        "theme": cfg.theme,
+        "strings": ui_strings(lang),
+        "state": state_val,
+    })
+}
+
+pub fn build_init_payload(state: &AppState) -> Value {
+    let cfg = state.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lang = *state.language.lock().unwrap_or_else(|e| e.into_inner());
+    let gesture_enabled = state.gesture_enabled.load(Ordering::Relaxed);
+    let aot_pinned_count = state
+        .aot
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pinned_count();
+    let perm = current_permissions();
+    format_init_payload(
+        &cfg,
+        lang,
+        gesture_enabled,
+        aot_pinned_count,
+        &perm,
+        list_mic_devices_json(),
+        list_playback_devices_json(),
+    )
 }
 
 pub fn send_to_webview(app: &AppHandle, window_label: &str, payload: Value) {
@@ -187,4 +224,27 @@ pub fn set_app_language(app: &AppHandle, state: &AppState, lang: Language) {
     let gesture_enabled = state.gesture_enabled.load(Ordering::Relaxed);
     let _ = crate::tray::refresh_tray(app, lang, gesture_enabled);
     let _ = app.emit("language-changed", lang);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_payload_nests_config_under_state_key() {
+        let cfg = AppConfig::default();
+        let perm = PermissionStatus {
+            os: "windows",
+            privilege: "standard",
+            mac_accessibility_trusted: true,
+        };
+        let payload = format_init_payload(&cfg, Language::Vi, true, 2, &perm, json!([]), json!([]));
+        assert_eq!(payload["type"], "init");
+        assert_eq!(payload["lang"], "vi");
+        assert_eq!(payload["state"]["gestureEnabled"], true);
+        assert_eq!(payload["state"]["mrEnabled"], true);
+        assert_eq!(payload["state"]["mrModifier"], "Alt");
+        assert_eq!(payload["state"]["aotPinnedCount"], 2);
+        assert!(payload["strings"].is_object());
+    }
 }

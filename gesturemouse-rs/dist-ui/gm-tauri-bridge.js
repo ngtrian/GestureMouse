@@ -11,11 +11,27 @@
       ? tauri.window.getCurrentWindow().label
       : "main";
 
+  // Đợi listener sẵn sàng trước khi gửi message (tránh mất gói `init` lúc mở app)
+  const listenerReady = tauri.event
+    .listen("host-message", (event) => {
+      const wrapped = { data: event.payload };
+      listeners.forEach((fn) => {
+        try {
+          fn(wrapped);
+        } catch (err) {
+          console.error("[gm-tauri-bridge] listener error:", err);
+        }
+      });
+    })
+    .catch((err) => {
+      console.error("[gm-tauri-bridge] listen error:", err);
+    });
+
   window.chrome = window.chrome || {};
   window.chrome.webview = {
     postMessage(payload) {
-      tauri.core
-        .invoke("handle_webview_message", { windowLabel, payload })
+      listenerReady
+        .then(() => tauri.core.invoke("handle_webview_message", { windowLabel, payload }))
         .catch((err) => {
           console.error("[gm-tauri-bridge] invoke error:", err);
         });
@@ -31,15 +47,4 @@
       }
     },
   };
-
-  tauri.event.listen("host-message", (event) => {
-    const wrapped = { data: event.payload };
-    listeners.forEach((fn) => {
-      try {
-        fn(wrapped);
-      } catch (err) {
-        console.error("[gm-tauri-bridge] listener error:", err);
-      }
-    });
-  });
 })();

@@ -1,4 +1,5 @@
 mod engine;
+mod engine_actions;
 mod ipc;
 mod overlay;
 mod tray;
@@ -9,8 +10,8 @@ use std::sync::{
 };
 
 use gm_core::{
-    AlwaysOnTopManager, AppConfig, AppInfo, Language, LockManager, NoteStore, PopupBlockerEngine,
-    ScrollStyle, TranslateCache,
+    AlwaysOnTopManager, AppConfig, AppInfo, EyeCareScheduler, Language, LockManager, MinimizeStack,
+    NoteStore, PopupBlockerEngine, TranslateCache,
 };
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
@@ -19,8 +20,10 @@ pub struct AppState {
     pub gesture_enabled: Arc<AtomicBool>,
     pub config: Mutex<AppConfig>,
     pub aot: Mutex<AlwaysOnTopManager>,
+    pub minimize_stack: Mutex<MinimizeStack>,
     pub popup: Mutex<PopupBlockerEngine>,
     pub lock: Mutex<LockManager>,
+    pub eyecare: Mutex<EyeCareScheduler>,
     pub notes: Mutex<NoteStore>,
     pub translate_cache: Arc<Mutex<TranslateCache>>,
     pub engine: Mutex<Option<engine::InputEngine>>,
@@ -33,8 +36,10 @@ impl Default for AppState {
             gesture_enabled: Arc::new(AtomicBool::new(true)),
             config: Mutex::new(AppConfig::default()),
             aot: Mutex::new(AlwaysOnTopManager::default()),
+            minimize_stack: Mutex::new(MinimizeStack::default()),
             popup: Mutex::new(PopupBlockerEngine::default()),
             lock: Mutex::new(LockManager::default()),
+            eyecare: Mutex::new(EyeCareScheduler::default()),
             notes: Mutex::new(NoteStore::default()),
             translate_cache: Arc::new(Mutex::new(TranslateCache::default())),
             engine: Mutex::new(None),
@@ -72,7 +77,6 @@ pub fn run() {
         .setup(|app| {
             let loaded = ipc::load_config_with_migration(app.handle());
             let loaded_notes = ipc::miniapp_actions::load_notes(app.handle());
-            let scroll_style = ScrollStyle::from_u8(loaded.scroll_style);
             let gesture_on = loaded.gesture_enabled;
             let lang_val = loaded.language;
 
@@ -92,13 +96,25 @@ pub fn run() {
                     lock_guard.idle_lock_minutes = loaded.idle_lock_minutes;
                     lock_guard.prevent_sleep = loaded.prevent_sleep;
                     lock_guard.prevent_screen_off = loaded.prevent_screen_off;
+                    lock_guard.whitelist.allow_space = loaded.allow_space;
+                    lock_guard.whitelist.allow_media = loaded.allow_media;
+                    lock_guard.whitelist.allow_nav = loaded.allow_nav;
+                    lock_guard.whitelist.allow_mouse_move = loaded.allow_mouse_move;
+                    lock_guard.whitelist.allow_mouse_wheel = loaded.allow_mouse_wheel;
                 }
+                state
+                    .eyecare
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .configure(
+                        loaded.eye_care_enabled,
+                        loaded.eye_care_work_minutes,
+                        loaded.eye_care_break_seconds,
+                        loaded.eye_care_dim_screen,
+                    );
                 *state.config.lock().unwrap_or_else(|e| e.into_inner()) = loaded;
 
-                let enabled = Arc::clone(&state.gesture_enabled);
-                let lang = Arc::clone(&state.language);
-                let started =
-                    engine::InputEngine::start(app.handle().clone(), lang, enabled, scroll_style);
+                let started = engine::InputEngine::start(app.handle().clone());
                 if let Ok(mut guard) = state.engine.lock() {
                     *guard = Some(started);
                 };
@@ -106,6 +122,7 @@ pub fn run() {
 
             tray::setup_tray(app.handle())?;
             let _ = overlay::ensure_overlay_window(app.handle());
+            tray::show_main_window(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
