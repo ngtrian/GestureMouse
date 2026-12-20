@@ -382,6 +382,7 @@ PushSettingsState(tab := "", includeStrings := false, includeMicDevices := false
             . '"eyeCareBreakSeconds":' . Integer(EyeCareBreakSeconds) . ','
             . '"eyeCareDimScreen":' . (EyeCareDimScreen ? "true" : "false") . ','
             . '"miniAppDashHotkey":"' . EscapeJsonStr(miniAppDashTxt) . '",'
+            . '"maEnabled":' . (MiniApp_Settings.enabled ? "true" : "false") . ','
             . '"maShowDashTray":' . (MiniApp_Settings.showDashTray ? "true" : "false") . ','
             . '"maAutoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false") . ','
             . '"maDefaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false") . ','
@@ -758,7 +759,9 @@ OnSettingsWebMessage(jsonStr) {
             PreviewEyeCareOsd()
 
         case "openMiniApps":
-            ShowMiniAppDashboard()
+            InitMiniApp()
+            if (MiniApp_Settings.enabled)
+                ShowMiniAppDashboard()
 
         case "pickMiniAppDashHotkey":
             global MiniAppDashHotkey
@@ -769,10 +772,14 @@ OnSettingsWebMessage(jsonStr) {
             InitMiniApp()
             maKey := JsonGetStr(jsonStr, "key")
             maVal := JsonGetBool(jsonStr, "value")
-            if (maKey = "showDashTray" || maKey = "autoPinTray" || maKey = "defaultMobileUA" || maKey = "autoHideHeader" || maKey = "showHeaderOnOpen" || maKey = "blockPopups" || maKey = "blockAds" || maKey = "autoSuspend" || maKey = "closeOnX") {
+            if (maKey = "enabled" || maKey = "showDashTray" || maKey = "autoPinTray" || maKey = "defaultMobileUA" || maKey = "autoHideHeader" || maKey = "showHeaderOnOpen" || maKey = "blockPopups" || maKey = "blockAds" || maKey = "autoSuspend" || maKey = "closeOnX") {
                 MiniApp_Settings.%maKey% := maVal
                 MiniApp_ApplySettingsToWindows()
                 MiniApp_PushDashboardState()
+                if (maKey = "enabled") {
+                    RebuildTrayMenu()
+                    PushSettingsState()
+                }
             }
 
         case "refreshMiniAppFavicons":
@@ -1333,6 +1340,8 @@ ResetAllHotkeysToDefaults() {
     QuickTranslateHotkey := "^!d"
     SaveQuickTextSettings()
     ApplyQuickTextHotkeys()
+
+    SaveMiniAppDashHotkey("")
 
     RebuildTrayMenu()
     PushSettingsState()

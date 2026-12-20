@@ -447,6 +447,7 @@
     const s = state.settings || {};
     post({
       action: "saveSettings",
+      enabled: s.enabled !== undefined ? !!s.enabled : true,
       autoPinTray: s.autoPinTray !== undefined ? !!s.autoPinTray : true,
       defaultMobileUA: s.defaultMobileUA !== undefined ? !!s.defaultMobileUA : true,
       autoHideHeader: el.optAutoHideHeader.checked,

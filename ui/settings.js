@@ -464,6 +464,11 @@ function renderAboutShortcuts() {
       title: t("Set_GroupLock", isEn ? "Lock Keyboard & Mouse" : "Khóa bàn phím & chuột"),
       desc: isEn ? "Open Lock Center (supports Idle Lock, Keep Awake, and Whitelist keys while locked)" : "Mở Trung tâm Khóa (hỗ trợ tự khóa khi rảnh, chống ngủ và ngoại lệ phím khi khóa)",
       kbd: fmt(st.lockCenterHotkey, "Ctrl + Alt + L")
+    },
+    {
+      title: t("Set_GroupMiniApps", "Mini Apps"),
+      desc: t("MA_SettingsSub", isEn ? "Open websites quickly as compact floating mini apps" : "Mở nhanh trang web dạng ứng dụng nổi nhỏ gọn"),
+      kbd: fmt(st.miniAppDashHotkey, isEn ? "Unassigned" : "Chưa gán")
     }
   ];
 
@@ -654,6 +659,9 @@ function applyState(data) {
   document.getElementById("numEyeWorkMins").value = st.eyeCareWorkMinutes ?? 20;
   document.getElementById("numEyeBreakSecs").value = st.eyeCareBreakSeconds ?? 20;
   document.getElementById("chkEyeDimScreen").checked = !!st.eyeCareDimScreen;
+  const maEn = (st.maEnabled !== undefined) ? !!st.maEnabled : true;
+  document.getElementById("chkMiniAppEnabled").checked = maEn;
+  document.getElementById("btnOpenMiniApps").disabled = !maEn;
   renderHotkeyPills("lblMiniAppDashHk", st.miniAppDashHotkey, "");
   document.getElementById("chkMaShowDashTray").checked = st.maShowDashTray !== undefined ? !!st.maShowDashTray : true;
   document.getElementById("chkMaAutoPinTray").checked = st.maAutoPinTray !== undefined ? !!st.maAutoPinTray : true;
@@ -1076,6 +1084,13 @@ document.getElementById("numEyeBreakSecs").addEventListener("change", (e) => sen
 document.getElementById("chkEyeDimScreen").addEventListener("change", (e) => sendChange({ action: "setEyeCareDimScreen", value: e.target.checked }));
 document.getElementById("btnPreviewEyeCareOsd").addEventListener("click", () => post({ action: "previewEyeCareOsd" }));
 
+document.getElementById("chkMiniAppEnabled").addEventListener("change", (e) => {
+  const c = e.target.closest(".card.expander");
+  if (c) delete c.dataset.manual;
+  syncCardDisabledStates(true);
+  document.getElementById("btnOpenMiniApps").disabled = !e.target.checked;
+  sendChange({ action: "setMiniAppSetting", key: "enabled", value: e.target.checked });
+});
 document.getElementById("btnOpenMiniApps").addEventListener("click", () => post({ action: "openMiniApps" }));
 document.getElementById("btnPickMiniAppDash").addEventListener("click", () => startInlineHotkey("miniAppDash"));
 document.getElementById("chkMaShowDashTray").addEventListener("change", (e) => sendChange({ action: "setMiniAppSetting", key: "showDashTray", value: e.target.checked }));

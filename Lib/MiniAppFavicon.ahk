@@ -26,8 +26,11 @@ MiniApp_GetFaviconDashboardSrc(app) {
     if (cachePath != "" && FileExist(cachePath)) {
         SplitPath(cachePath, &fileName)
         mtime := ""
+        fsize := 0
         try mtime := FileGetTime(cachePath, "M")
-        return "https://miniapp-fav.gm.local/" . fileName . (mtime != "" ? ("?v=" . mtime) : "")
+        try fsize := FileGetSize(cachePath)
+        ver := (mtime != "" || fsize > 0) ? ("?v=" . mtime . "_" . fsize) : ""
+        return "https://miniapp-fav.gm.local/" . fileName . ver
     }
     return MiniApp_GetFaviconUrl(app.url)
 }
@@ -178,45 +181,53 @@ MiniApp_FetchFaviconTier1Async(id, url, force := false, onDone := "", directIcon
     escOut := StrReplace(outPath, q, q . q)
     escMarker := StrReplace(doneMarker, q, q . q)
 
-    ps := "Add-Type -AssemblyName System.Drawing;"
+    ps := "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls11 -bor [Net.SecurityProtocolType]::Tls;"
+        . "Add-Type -AssemblyName System.Drawing;"
         . "$pageUrl=" . q . escPage . q . ";$direct=" . q . escIcon . q . ";$out=" . q . escOut . q . ";$mk=" . q . escMarker . q . ";"
         . "$ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';"
         . "$cands=New-Object System.Collections.Generic.List[string];"
         . "if($direct){$cands.Add($direct)};"
-        . "$baseUri=$null;try{$baseUri=[Uri]$pageUrl}catch{};"
-        . "if(-not $direct -and $baseUri){"
+        . "$origUri=$null;try{$origUri=[Uri]$pageUrl}catch{};"
+        . "$baseUri=$origUri;"
+        . "if(-not $direct -and $origUri){"
         . "  try{"
         . "    $r=Invoke-WebRequest -Uri $pageUrl -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 6 -Headers @{'User-Agent'=$ua};"
-        . "    $ru=$null;try{$ru=$r.BaseResponse.ResponseUri}catch{};if($ru){$baseUri=$ru};"
-        . "    $scored=New-Object System.Collections.Generic.List[object];"
-        . "    $links=[regex]::Matches($r.Content,'(?is)<link\b[^>]*>');"
-        . "    foreach($lk in $links){"
-        . "      $tag=$lk.Value;"
-        . "      if($tag -match '(?is)\brel\s*=\s*[\x22\x27]([^\x22\x27]*icon[^\x22\x27]*)[\x22\x27]'){"
-        . "        $rel=$Matches[1].ToLower();"
-        . "        if($tag -match '(?is)\bhref\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]'){"
-        . "          $hf=[System.Net.WebUtility]::HtmlDecode($Matches[1].Trim());"
-        . "          if($hf -and -not $hf.StartsWith('data:')){"
-        . "            $abs='';try{$abs=(New-Object Uri($baseUri,$hf)).AbsoluteUri}catch{};"
-        . "            if($abs){"
-        . "              $sc=10;"
-        . "              if($rel -match 'apple-touch-icon'){$sc+=50};"
-        . "              if($tag -match '(?is)\bsizes\s*=\s*[\x22\x27](\d+)x\d+'){ $sz=[int]$Matches[1]; if($sz -ge 32){$sc+=[Math]::Min($sz,128)} };"
-        . "              if($abs -match '\.svg(\?|$)'){$sc-=5};"
-        . "              $scored.Add([PSCustomObject]@{u=$abs;s=$sc});"
+        . "    $ru=$null;try{$ru=$r.BaseResponse.ResponseUri}catch{};"
+        . "    $isAuthRedir=($ru -and $ru.Host -ne $origUri.Host -and ($ru.Host -match '(?i)(^|\.)(accounts\.|login\.|auth\.|signin\.|sso\.|id\.)' -or $ru.AbsolutePath -match '(?i)/(signin|login|servicelogin|oauth)'));"
+        . "    if(-not $isAuthRedir){"
+        . "      if($ru){$baseUri=$ru};"
+        . "      $scored=New-Object System.Collections.Generic.List[object];"
+        . "      $links=[regex]::Matches($r.Content,'(?is)<link\b[^>]*>');"
+        . "      foreach($lk in $links){"
+        . "        $tag=$lk.Value;"
+        . "        if($tag -match '(?is)\brel\s*=\s*[\x22\x27]([^\x22\x27]*icon[^\x22\x27]*)[\x22\x27]'){"
+        . "          $rel=$Matches[1].ToLower();"
+        . "          if($tag -match '(?is)\bhref\s*=\s*[\x22\x27]([^\x22\x27]+)[\x22\x27]'){"
+        . "            $hf=[System.Net.WebUtility]::HtmlDecode($Matches[1].Trim());"
+        . "            if($hf -and -not $hf.StartsWith('data:')){"
+        . "              $abs='';try{$abs=(New-Object Uri($baseUri,$hf)).AbsoluteUri}catch{};"
+        . "              if($abs){"
+        . "                $sc=10;"
+        . "                if($rel -match 'apple-touch-icon'){$sc+=50};"
+        . "                if($tag -match '(?is)\bsizes\s*=\s*[\x22\x27](\d+)x\d+'){ $sz=[int]$Matches[1]; if($sz -ge 32){$sc+=[Math]::Min($sz,128)} };"
+        . "                if($abs -match '\.svg(\?|$)'){$sc-=5};"
+        . "                $scored.Add([PSCustomObject]@{u=$abs;s=$sc});"
+        . "              }"
         . "            }"
         . "          }"
         . "        }"
-        . "      }"
-        . "    };"
-        . "    foreach($it in ($scored | Sort-Object -Property s -Descending)){if(-not $cands.Contains($it.u)){$cands.Add($it.u)}};"
+        . "      };"
+        . "      foreach($it in ($scored | Sort-Object -Property s -Descending)){if(-not $cands.Contains($it.u)){$cands.Add($it.u)}};"
+        . "    }"
         . "  }catch{};"
-        . "  $origin=$baseUri.GetLeftPart([System.UriPartial]::Authority);"
+        . "};"
+        . "if($origUri){"
+        . "  $origin=$origUri.GetLeftPart([System.UriPartial]::Authority);"
         . "  if($origin){$ico=$origin + '/favicon.ico';if(-not $cands.Contains($ico)){$cands.Add($ico)}};"
-        . "  $h=$baseUri.Host;"
+        . "  $h=$origUri.Host;"
         . "  if($h){"
         . "    $ddg='https://icons.duckduckgo.com/ip3/' + $h + '.ico';if(-not $cands.Contains($ddg)){$cands.Add($ddg)};"
-        . "    $gs2='https://www.google.com/s2/favicons?domain_url=' + [Uri]::EscapeDataString($baseUri.AbsoluteUri) + '&sz=64';if(-not $cands.Contains($gs2)){$cands.Add($gs2)};"
+        . "    $gs2='https://www.google.com/s2/favicons?domain_url=' + [Uri]::EscapeDataString($origUri.AbsoluteUri) + '&sz=64';if(-not $cands.Contains($gs2)){$cands.Add($gs2)};"
         . "  }"
         . "};"
         . "function Save-Png64([byte[]]$bytes,[string]$dest){"
@@ -271,6 +282,11 @@ MiniApp_RefreshAllFavicons() {
         app.pendingFaviconSync := true
         MiniApp_DeleteFaviconCache(app.id)
         id := app.id
+        if (MiniApp_Windows.Has(id)) {
+            win := MiniApp_Windows[id]
+            if (IsObject(win.wv) && win.wv._ready)
+                try win.wv.ExecuteScript("if(typeof window.__gmPushFavicon==='function')window.__gmPushFavicon(true);")
+        }
         MiniApp_FetchFaviconTier1Async(id, app.url, true, ((appId) => (*) => MiniApp_OnFaviconUpdated(appId))(id))
     }
 }

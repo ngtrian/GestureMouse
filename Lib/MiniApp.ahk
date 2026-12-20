@@ -33,7 +33,7 @@ global MiniApp_IconBig := 0
 global MiniApp_IconSmall := 0
 global MiniApp_HeaderHwndToWin := Map()
 global MiniApp_GdipToken := 0
-global MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
+global MiniApp_Settings := { enabled: true, autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
 global MiniAppDashHotkey := ""
 
 InitMiniApp() {
@@ -97,6 +97,7 @@ InitMiniApp() {
         OnExit(MiniApp_OnExit)
     }
     MiniApp_SyncAllTrayIcons()
+    ApplyMiniAppDashHotkey()
 }
 
 MiniApp_GetDataDir() {
@@ -123,7 +124,7 @@ MiniApp_GetSettingsPath() {
 
 MiniApp_LoadSettings() {
     global MiniApp_Settings, MiniAppDashHotkey
-    MiniApp_Settings := { autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
+    MiniApp_Settings := { enabled: true, autoPinTray: true, defaultMobileUA: true, autoHideHeader: true, showHeaderOnOpen: true, blockPopups: true, blockAds: true, autoSuspend: true, closeOnX: false, showDashTray: true, boundsResetV2: false }
     try MiniAppDashHotkey := RegRead("HKEY_CURRENT_USER\Software\TRIAN\GestureMouse", "MiniAppDashHotkey")
     catch
         MiniAppDashHotkey := ""
@@ -133,6 +134,8 @@ MiniApp_LoadSettings() {
     try raw := FileRead(path, "UTF-8")
     catch
         return
+    if (RegExMatch(raw, '"enabled"\s*:'))
+        MiniApp_Settings.enabled := JsonGetBool(raw, "enabled")
     if (RegExMatch(raw, '"autoPinTray"\s*:'))
         MiniApp_Settings.autoPinTray := JsonGetBool(raw, "autoPinTray")
     if (RegExMatch(raw, '"defaultMobileUA"\s*:'))
@@ -157,7 +160,8 @@ MiniApp_LoadSettings() {
 
 MiniApp_SaveSettings() {
     global MiniApp_Settings
-    out := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
+    out := '{"enabled":' . (MiniApp_Settings.enabled ? "true" : "false")
+        . ',"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
@@ -792,8 +796,10 @@ MiniApp_ApplyUserAgent(wv, isMobile, url := "") {
 }
 
 MiniApp_OpenOrFocusWindow(id) {
-    global MiniApp_Windows
+    global MiniApp_Windows, MiniApp_Settings
     InitMiniApp()
+    if (!MiniApp_Settings.enabled)
+        return
     if (MiniApp_Windows.Has(id)) {
         win := MiniApp_Windows[id]
         app := win.app
@@ -834,8 +840,10 @@ MiniApp_ToggleWindow(id) {
 }
 
 MiniApp_OpenWindow(id) {
-    global MiniApp_List, MiniApp_Windows, MiniApp_HwndToId
+    global MiniApp_List, MiniApp_Windows, MiniApp_HwndToId, MiniApp_Settings
     InitMiniApp()
+    if (!MiniApp_Settings.enabled)
+        return
     app := MiniApp_FindById(id)
     if (!IsObject(app))
         return
@@ -972,14 +980,14 @@ MiniApp_OnWebViewReady(win, host) {
         . "var lastY=window.scrollY||0,lastT=0,lastTitle='',fitTimer=null,lastFitW=0;"
         . "function send(ev,extra){var now=Date.now();if((ev==='scrollUp'||ev==='scrollDown')&&now-lastT<120)return;lastT=now;try{var msg={__gmMiniApp:true,event:ev};if(extra){for(var k in extra)msg[k]=extra[k];}window.chrome.webview.postMessage(msg);}catch(e){}}"
         . "function pushMeta(){var t=(document.title||'').trim();if(t&&t!==lastTitle){lastTitle=t;send('title',{title:t});}}"
-        . "function pushFavicon(){if(window.__gmFavSent)return;try{var links=document.querySelectorAll('link[rel*=icon i],link[rel=apple-touch-icon i]');var best='',bestScore=-1;for(var i=0;i<links.length;i++){var lk=links[i];var href=lk.href||'';if(!href)continue;var rel=(lk.getAttribute('rel')||'').toLowerCase();var sc=10;if(rel.indexOf('apple-touch-icon')!==-1)sc+=50;var sz=(lk.getAttribute('sizes')||'').match(/(\d+)/);if(sz){var n=parseInt(sz[1],10);if(n>=32)sc+=Math.min(n,128);}if(/\.svg(\?|$)/i.test(href))sc-=5;if(sc>bestScore){bestScore=sc;best=href;}}if(!best)best=location.origin+'/favicon.ico';window.__gmFavSent=true;var img=new Image();img.crossOrigin='anonymous';img.onload=function(){try{var c=document.createElement('canvas');c.width=64;c.height=64;var ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);var du=c.toDataURL('image/png');send('favicon',{dataUrl:du,href:best});}catch(e){send('favicon',{href:best});}};img.onerror=function(){send('favicon',{href:best});};img.src=best;}catch(e){}}"
+        . "window.__gmPushFavicon=function(force){if(window.__gmFavSent&&!force)return;try{var links=document.querySelectorAll('link[rel*=icon i],link[rel=apple-touch-icon i]');var best='',bestScore=-1;for(var i=0;i<links.length;i++){var lk=links[i];var href=lk.href||'';if(!href)continue;var rel=(lk.getAttribute('rel')||'').toLowerCase();var sc=10;if(rel.indexOf('apple-touch-icon')!==-1)sc+=50;var sz=(lk.getAttribute('sizes')||'').match(/(\d+)/);if(sz){var n=parseInt(sz[1],10);if(n>=32)sc+=Math.min(n,128);}if(/\.svg(\?|$)/i.test(href))sc-=5;if(sc>bestScore){bestScore=sc;best=href;}}if(!best)best=location.origin+'/favicon.ico';window.__gmFavSent=true;function drawSrc(src,revoke){var img=new Image();img.onload=function(){try{var c=document.createElement('canvas');c.width=64;c.height=64;var ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);var du=c.toDataURL('image/png');send('favicon',{dataUrl:du,href:best});}catch(e){send('favicon',{href:best});}if(revoke)try{URL.revokeObjectURL(src);}catch(e){}};img.onerror=function(){if(revoke)try{URL.revokeObjectURL(src);}catch(e){}send('favicon',{href:best});};img.src=src;}if(best.indexOf('data:')===0){drawSrc(best,false);return;}if(window.fetch){fetch(best,{credentials:'include'}).then(function(resp){if(!resp||!resp.ok)throw new Error('http');return resp.blob();}).then(function(blob){var objUrl=URL.createObjectURL(blob);drawSrc(objUrl,true);}).catch(function(){send('favicon',{href:best});});}else{drawSrc(best,false);}}catch(e){}};"
         . "function checkFit(){var iw=window.innerWidth||0;if(iw<=100)return;if(window.scrollX!==0){window.scrollTo(0,window.scrollY);}var sw=document.documentElement?document.documentElement.scrollWidth:0;if(sw>iw+4&&sw!==lastFitW){lastFitW=sw;send('fitZoom',{ratio:iw/sw});}}"
         . "function scheduleFit(){clearTimeout(fitTimer);fitTimer=setTimeout(checkFit,320);}"
         . "window.addEventListener('wheel',function(e){if(e.ctrlKey)return;if(e.deltaY<-10)send('scrollUp');else if(e.deltaY>10)send('scrollDown');},{passive:true});"
         . "window.addEventListener('scroll',function(){var y=window.scrollY||0;if(y<lastY-8)send('scrollUp');else if(y>lastY+10)send('scrollDown');lastY=y;},{passive:true});"
         . "window.addEventListener('keydown',function(e){if(e.key==='F11'){e.preventDefault();send('f11');}else if(e.key==='Escape'){send('esc');}else if(e.ctrlKey&&!e.altKey){if(e.key==='='||e.key==='+'||e.code==='NumpadAdd'){e.preventDefault();send('zoomIn');}else if(e.key==='-'||e.code==='NumpadSubtract'){e.preventDefault();send('zoomOut');}else if(e.key==='0'||e.code==='Numpad0'){e.preventDefault();send('zoomReset');}else if(e.key==='1'){e.preventDefault();send('presetSmall');}else if(e.key==='2'){e.preventDefault();send('presetMedium');}else if(e.key==='3'){e.preventDefault();send('presetLarge');}}},true);"
         . "window.addEventListener('DOMContentLoaded',function(){pushMeta();scheduleFit();optimizeYouTube();});"
-        . "window.addEventListener('load',function(){pushMeta();scheduleFit();optimizeYouTube();setTimeout(pushFavicon,350);});"
+        . "window.addEventListener('load',function(){pushMeta();scheduleFit();optimizeYouTube();setTimeout(function(){window.__gmPushFavicon(false);},350);});"
         . "window.addEventListener('yt-navigate-finish',function(){window.__gmChatCollapsed=false;pushMeta();scheduleFit();setTimeout(optimizeYouTube,400);});"
         . "window.addEventListener('yt-page-data-updated',scheduleFit);"
         . "setTimeout(pushMeta,800);"
@@ -1402,8 +1410,10 @@ MiniApp_LoadHeaderFaviconBitmap(win) {
     if (favPath = "" || !FileExist(favPath))
         return
     mtime := ""
+    fsize := 0
     try mtime := FileGetTime(favPath, "M")
-    favKey := favPath . "|" . mtime
+    try fsize := FileGetSize(favPath)
+    favKey := favPath . "|" . mtime . "|" . fsize
     if (win.headerFavPath = favKey && win.headerFavBmp)
         return
     if (win.headerFavBmp) {
@@ -2277,10 +2287,26 @@ MiniApp_TogglePinTray(id) {
     MiniApp_PushDashboardState()
 }
 
+MiniApp_RemoveAllAppTrayIcons() {
+    global MiniApp_IdToTray
+    trayIds := []
+    for id, _ in MiniApp_IdToTray
+        trayIds.Push(id)
+    for id in trayIds
+        MiniApp_RemoveTrayIcon(id)
+}
+
 MiniApp_SyncAllTrayIcons() {
     global MiniApp_List, MiniApp_Settings
+    if (!MiniApp_Settings.enabled) {
+        MiniApp_RemoveDashboardTrayIcon()
+        MiniApp_RemoveAllAppTrayIcons()
+        return
+    }
     if (MiniApp_Settings.showDashTray)
         MiniApp_AddDashboardTrayIcon()
+    else
+        MiniApp_RemoveDashboardTrayIcon()
     for app in MiniApp_List {
         if (app.pinTray)
             MiniApp_AddTrayIcon(app.id)
@@ -2555,8 +2581,10 @@ MiniApp_OnExit(exitReason, exitCode) {
 ; DASHBOARD POPOUT (GÓC PHẢI DƯỚI MÀN HÌNH)
 ; ========================================================
 ToggleMiniAppDashboard() {
-    global MiniApp_DashVisible, MiniApp_DashLastHideTick
+    global MiniApp_DashVisible, MiniApp_DashLastHideTick, MiniApp_Settings
     InitMiniApp()
+    if (!MiniApp_Settings.enabled)
+        return
     if (MiniApp_DashVisible)
         MiniApp_HideDashboard()
     else if (!IsSet(MiniApp_DashLastHideTick) || (A_TickCount - MiniApp_DashLastHideTick) > 300)
@@ -2564,8 +2592,10 @@ ToggleMiniAppDashboard() {
 }
 
 ShowMiniAppDashboard() {
-    global MiniApp_DashGui, MiniApp_DashWV, MiniApp_DashReady, MiniApp_DashVisible
+    global MiniApp_DashGui, MiniApp_DashWV, MiniApp_DashReady, MiniApp_DashVisible, MiniApp_Settings
     InitMiniApp()
+    if (!MiniApp_Settings.enabled)
+        return
 
     MonitorGetWorkArea(, &waL, &waT, &waR, &waB)
     dpi := MiniApp_GetDpiScale(MiniApp_DashGui ? MiniApp_DashGui.Hwnd : 0)
@@ -2653,7 +2683,8 @@ MiniApp_BuildDashboardStateJson() {
             . ',"isOpen":' . (isVisible ? "true" : "false") . "}"
     }
     arr .= "]"
-    settJson := '{"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
+    settJson := '{"enabled":' . (MiniApp_Settings.enabled ? "true" : "false")
+        . ',"autoPinTray":' . (MiniApp_Settings.autoPinTray ? "true" : "false")
         . ',"defaultMobileUA":' . (MiniApp_Settings.defaultMobileUA ? "true" : "false")
         . ',"autoHideHeader":' . (MiniApp_Settings.autoHideHeader ? "true" : "false")
         . ',"showHeaderOnOpen":' . (MiniApp_Settings.showHeaderOnOpen ? "true" : "false")
@@ -2708,6 +2739,8 @@ MiniApp_OnDashMessage(jsonStr) {
             if (id != "")
                 MiniApp_TogglePinTray(id)
         case "saveSettings":
+            if (RegExMatch(jsonStr, '"enabled"\s*:'))
+                MiniApp_Settings.enabled := JsonGetBool(jsonStr, "enabled")
             if (RegExMatch(jsonStr, '"autoPinTray"\s*:'))
                 MiniApp_Settings.autoPinTray := JsonGetBool(jsonStr, "autoPinTray")
             if (RegExMatch(jsonStr, '"defaultMobileUA"\s*:'))
@@ -2792,10 +2825,16 @@ MiniApp_OnHotkeyZoom(delta) {
 MiniApp_ApplySettingsToWindows() {
     global MiniApp_Settings, MiniApp_Windows
     MiniApp_SaveSettings()
-    if (MiniApp_Settings.showDashTray)
-        MiniApp_AddDashboardTrayIcon()
-    else
-        MiniApp_RemoveDashboardTrayIcon()
+    if (!MiniApp_Settings.enabled) {
+        MiniApp_CloseAllWindows()
+        MiniApp_HideDashboard()
+        MiniApp_HideHeaderMenu()
+        MiniApp_SyncAllTrayIcons()
+        ApplyMiniAppDashHotkey()
+        return
+    }
+    MiniApp_SyncAllTrayIcons()
+    ApplyMiniAppDashHotkey()
     for _, win in MiniApp_Windows {
         if (IsObject(win.wv)) {
             win.wv.BlockPopups := MiniApp_Settings.blockPopups
@@ -2807,13 +2846,13 @@ MiniApp_ApplySettingsToWindows() {
 }
 
 ApplyMiniAppDashHotkey() {
-    global MiniAppDashHotkey, AllHotkeysEnabled
+    global MiniAppDashHotkey, AllHotkeysEnabled, MiniApp_Settings
     static registeredHk := ""
     if (registeredHk != "") {
         try Hotkey(registeredHk, "Off")
         registeredHk := ""
     }
-    if (!AllHotkeysEnabled || MiniAppDashHotkey = "")
+    if (!AllHotkeysEnabled || !MiniApp_Settings.enabled || MiniAppDashHotkey = "")
         return
     try {
         Hotkey(MiniAppDashHotkey, (*) => ToggleMiniAppDashboard(), "On")

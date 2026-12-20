@@ -2925,7 +2925,8 @@ mark.search-hl {
   height: 22px;
   border: none;
   border-radius: 6px;
-  background: transparent;
+  background: rgba(248, 250, 252, 0.86);
+  backdrop-filter: blur(4px);
   color: var(--muted);
   display: inline-flex;
   align-items: center;
@@ -2934,6 +2935,9 @@ mark.search-hl {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+[data-theme="dark"] .card-popout-btn {
+  background: rgba(30, 32, 40, 0.86);
 }
 .note-card:hover .card-popout-btn,
 .note-card:has(.card-more-btn.open) .card-popout-btn,
@@ -4446,6 +4450,14 @@ composerBox.addEventListener("mousedown", (e) => {
   if (!e.target.closest("button, input") && e.target !== composerInput && !composerInput.contains(e.target)) {
     e.preventDefault();
     composerInput.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    if (sel && (sel.rangeCount === 0 || !composerInput.contains(sel.anchorNode))) {
+      const r = document.createRange();
+      r.selectNodeContents(composerInput);
+      r.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
   }
 });
 composerInput.addEventListener("focus", () => {
@@ -4926,7 +4938,8 @@ function createNoteCardElement(note, origIdx, displayColor) {
     e.stopPropagation();
     closeCardMenu();
     if (activeCardFinishEdit) activeCardFinishEdit();
-    post({ action: "openPopout", noteId: note.id });
+    if (notes.some(n => n.id === note.id))
+      post({ action: "openPopout", noteId: note.id });
   });
 
   const moreBtn = document.createElement("button");
@@ -4970,7 +4983,9 @@ function createNoteCardElement(note, origIdx, displayColor) {
     itemPopout.querySelector("span").textContent = labelPopout;
     itemPopout.addEventListener("click", () => {
       closeCardMenu();
-      post({ action: "openPopout", noteId: note.id });
+      if (activeCardFinishEdit) activeCardFinishEdit();
+      if (notes.some(n => n.id === note.id))
+        post({ action: "openPopout", noteId: note.id });
     });
 
     const itemDel = document.createElement("button");
