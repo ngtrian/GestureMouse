@@ -14,3 +14,6 @@ GEMINI.md
 
 # Node test dependencies
 node_modules/
+
+# Paused Rust/Tauri v2 project (local only, excluded from GitHub)
+gesturemouse-rs/
