@@ -1,32 +1,16 @@
-# Kế hoạch Triển khai Theo Chặng (Implementation Plan)
+# Kế hoạch Triển khai Theo Chặng (AutoHotkey v2 + WebView2)
 
-Mỗi chặng lớn được chia thành các **Lát cắt dọc (Vertical Slices)** nhỏ trong thư mục `docs/milestones/` để làm tới đâu chạy và kiểm thử được tới đó.
+> **Lưu ý:** Kế hoạch chuyển đổi sang Rust + Tauri v2 ([PLAN_RUST.md](../PLAN_RUST.md) và các file `docs/milestones/M*.md`) đã được **tạm dừng**; dự án tiếp tục phát triển và bảo trì trên nền tảng **AutoHotkey v2 + WebView2** (xem thêm [PLAN_V2.md](../PLAN_V2.md)).
 
-## Chặng 1: Khung nền tảng, Input Hook & Gesture/Scroll (`M1`)
-*File chi tiết:* [docs/milestones/M1-core-hook.md](milestones/M1-core-hook.md)
-- [ ] Lát cắt 1.1: Khởi tạo Cargo Workspace (`gm-core`, `gm-platform`, `gm-overlay`, `src-tauri`) + Single-Instance + System Tray (`Menu.ahk` port)
-- [ ] Lát cắt 1.2: Hệ thống `Config` (JSON + migration `.ini`) & `i18n` (VI/EN) + Hotkey/ExcludedApps matcher trong `gm-core`
-- [ ] Lát cắt 1.3: Triển khai `InputHook` & `InputInjector` trên Windows (`WH_MOUSE_LL`/`WH_KEYBOARD_LL`) và macOS (`CGEventTap` + kiểm tra quyền Accessibility)
-- [ ] Lát cắt 1.4: Bộ nhận diện Gesture (`L`, `LD`, `LU`, `R`, `RD`, `RU`) + Kinetic Scroll + AutoScroll + Unit Test
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.1`
+## Các giai đoạn đã hoàn thành
+- [x] **Giai đoạn A:** Khung lõi `Main.ahk`, `Language.ahk`, `Menu.ahk` và Settings WebView2 nền
+- [x] **Giai đoạn B:** Tiện ích cửa sổ (`AlwaysOnTop`, `MoveResize`, `MinimizeRestore`)
+- [x] **Giai đoạn C:** Tiện ích nâng cao (`AppWindowSwitcher`, `MicMute`, `ScreenOff`, `PopupBlocker`)
+- [x] **Giai đoạn D:** Hệ thống Khóa (`LockManager`)
 
-## Chặng 2: Overlay & Quản lý Cửa sổ (`M2`)
-*File chi tiết:* [docs/milestones/M2-overlay-window.md](milestones/M2-overlay-window.md)
-- [ ] Lát cắt 2.1: Xây dựng `gm-overlay` (cửa sổ trong suốt không chiếm focus, click-through) cho Gesture Hint, OSD và Viền ghim
-- [ ] Lát cắt 2.2: Port `MoveResize` & `MinimizeRestore` (LIFO stack) trên `WindowManager` (Win32 & macOS AX)
-- [ ] Lát cắt 2.3: Port `AppWindowSwitcher`, `AlwaysOnTop` và `PopupBlocker` (rule + log)
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0-alpha.2`
-
-## Chặng 3: Âm thanh, Màn hình & Hệ thống Khóa (`M3`)
-*File chi tiết:* [docs/milestones/M3-audio-display-lock.md](milestones/M3-audio-display-lock.md)
-- [ ] Lát cắt 3.1: Port `Volume`, `MicMute` (Toggle/PTT + OSD + Badge), `AudioSwitcher` (WASAPI / CoreAudio)
-- [ ] Lát cắt 3.2: Port `Brightness`, `ScreenOff`, `EyeCare`
-- [ ] Lát cắt 3.3: Port `LockManager` (khóa chuột/phím, Focus Lock, Idle timer, mã mở khóa / xác thực hệ thống)
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0-beta.1`
-
-## Chặng 4: Giao diện Settings, MiniApps & Đóng gói phát hành (`M4`)
-*File chi tiết:* [docs/milestones/M4-ui-miniapps-release.md](milestones/M4-ui-miniapps-release.md)
-- [ ] Lát cắt 4.1: Chốt hợp đồng IPC (`contracts/tauri_ipc.md`) & chuyển bridge `ui/` từ WebView2 sang Tauri v2 (`invoke`/`listen`)
-- [ ] Lát cắt 4.2: Kết nối đầy đủ `Settings`, `HotkeyPicker`, `MiniApp Dashboard`, `QuickNote`, `QuickTranslate`, `QuickTextTransform`
-- [ ] Lát cắt 4.3: Cấu hình GitHub Actions build song song Windows (`.exe`/`.msi`) & macOS Universal Binary (`.app`/`.dmg`) + kiểm thử hồi quy toàn app
-- [ ] Nghiệm thu & Chốt mốc `v2.0.0`
+## Giai đoạn hiện tại: Hoàn thiện, Mở rộng MiniApp/QuickNote & Ổn định hệ thống
+- [x] Kiến trúc Multi-Process Worker UI (`WorkerIPC.ahk`) + Settings/QuickNote/MiniApp WebView2
+- [x] Bộ kiểm thử tự động JS cho trình soạn thảo QuickNote (`npm test` — `tests/*.test.mjs`)
+- [ ] Rà soát & sửa lỗi vận hành dài hạn (lỗi `Could not close the previous instance` khi reload/resume từ Sleep)
+- [ ] Kiểm thử hồi quy toàn app (song ngữ VI/EN, đa màn hình DPI cao, Sleep/Wake, UIAccess)
+- [ ] Đóng gói & Phát hành bản cập nhật mới khi chốt mốc

@@ -6,12 +6,12 @@ Tài liệu này quy định cách AI Agent phối hợp cùng chủ dự án.
 
 ## 0. Hồ sơ Dự án (Điền khi khởi tạo dự án mới)
 * **Tên dự án:** `GestureMouse`
-* **Loại dự án:** `Cross-platform Desktop App (Windows & macOS)`
-* **Tech Stack chính:** `Rust + Tauri v2 (HTML/CSS/JS WebView) — chuyển đổi từ AutoHotkey v2 + WebView2`
+* **Loại dự án:** `Windows Desktop App`
+* **Tech Stack chính:** `AutoHotkey v2 + WebView2 (HTML/CSS/JS)`
 * **Lệnh kiểm tra & Build chuẩn:**
-  * Backend / Core (Rust): `cargo test --workspace && cargo clippy --workspace -- -D warnings`
-  * Frontend / UI: `Kiểm tra HTML/CSS/JS trong ui/ (hoặc npm test / lint nếu cấu hình)`
-  * Đóng gói / E2E: `cargo tauri build` (Windows `.exe`/`.msi`, macOS `.app`/`.dmg`)
+  * Frontend / UI & Logic JS (QuickNote/Settings): `npm test` (`node --test tests/*.test.mjs`)
+  * Backend / Core (AutoHotkey v2): Chạy kiểm tra trực tiếp `Main.ahk` bằng AutoHotkey v2 (không tự ý biên dịch `.exe` khi chưa có yêu cầu)
+  * Đóng gói (khi được yêu cầu): `Build_GestureMouse.bat` / `tools/Build.ps1` (Ahk2Exe)
 
 ---
 
