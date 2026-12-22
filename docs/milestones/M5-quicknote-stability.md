@@ -20,24 +20,24 @@
 ### Lát cắt 1.2: Tách Backup & Popout (`Lib/QuickNoteBackup.ahk`, `Lib/QuickNotePopout.ahk`)
 * **Phạm vi:** Tách cụm Backup/ZIP/Cloud và cụm quản lý cửa sổ Popout ra 2 file riêng.
 * **Checklist thực thi:**
-  - [ ] Tách các hàm `SN_Backup*`, `SN_RunZip*`, `SN_FindGoogleDrive*`, `SN_FindOneDrive*`, `SN_RestoreBackup` sang `Lib/QuickNoteBackup.ahk`.
-  - [ ] Tách `SN_PopoutMap`, `OpenStickyNotePopout`, `OnPopoutWebMessage`, `SN_SaveOpenPopouts`, `SN_RestoreOpenPopouts`, `SN_ShutdownPopouts` sang `Lib/QuickNotePopout.ahk`.
-  - [ ] Kiểm tra cú pháp AHK v2 + chạy `npm test` xanh + `git commit`.
+  - [x] Tách các hàm `SN_Backup*`, `SN_RunZip*`, `SN_FindGoogleDrive*`, `SN_FindOneDrive*`, `SN_RestoreBackup` sang `Lib/QuickNoteBackup.ahk`.
+  - [x] Tách `SN_PopoutMap`, `OpenStickyNotePopout`, `OnPopoutWebMessage`, `SN_SaveOpenPopouts`, `SN_RestoreOpenPopouts`, `SN_ShutdownPopouts` sang `Lib/QuickNotePopout.ahk`.
+  - [x] Kiểm tra cú pháp AHK v2 + chạy `npm test` xanh + `git commit`.
 
 ### Lát cắt 1.3: Tách Giao diện Web ra `ui/` & Mở rộng Unit Test
 * **Phạm vi:** Đưa HTML/CSS/JS nhúng của Quick Note chính và Popout ra file rời trong `ui/` (dùng `FileInstall` + `FileRead` giống `SN_LoadNoteEditorAsset()`).
 * **Checklist thực thi:**
-  - [ ] Tách HTML/CSS/JS Quick Note chính sang `ui/quicknote.html`, `ui/quicknote.css`, `ui/quicknote.js`.
-  - [ ] Tách HTML/CSS/JS Popout sang `ui/quicknote-popout.html` (dùng chung CSS/JS với `note-editor`).
-  - [ ] Cập nhật `FileInstall` để đóng gói `.exe` không bị trắng WebView2.
-  - [ ] Mở rộng `tests/` cho state management & revision guard + chạy `npm test` xanh + `git commit`.
+  - [x] Tách HTML/CSS/JS Quick Note chính sang `ui/quicknote.html` và các helper tài nguyên dùng chung sang `Lib/QuickNoteAssets.ahk`.
+  - [x] Tách HTML/CSS/JS Popout sang `ui/quicknote-popout.html`.
+  - [x] Cập nhật `FileInstall` để đóng gói `.exe` không bị trắng WebView2.
+  - [x] Mở rộng `tests/quicknote-assets.test.mjs` kiểm tra cú pháp JS & `FileInstall`, chạy `npm test` xanh + `git commit`.
 
 ### Lát cắt 1.4: Vòng đời WebView2 & Phục hồi sau Sleep/Wake
 * **Phạm vi:** Tự phục hồi khi WebView2 render process lỗi/trắng màn hình và tối ưu giải phóng tài nguyên khi đóng/ẩn lâu.
 * **Checklist thực thi:**
-  - [ ] Bắt sự kiện lỗi render/JS qua `SN_LogClientError()` để tự reload WebView2 sạch.
-  - [ ] Đảm bảo đóng/ẩn Popout không rò rỉ focus hoặc treo khi Sleep/Wake.
-  - [ ] Kiểm tra hồi quy toàn bộ Quick Note + `git commit`.
+  - [x] Bắt sự kiện lỗi render/JS qua `SN_LogClientError()` để tự reload WebView2 sạch (có cooldown chống lặp).
+  - [x] Đảm bảo `_QuickNote_ShowLocal` tự tái tạo host nếu mất WebView2, khôi phục `AlwaysOnTop`, và báo `syncError` nếu lưu thất bại.
+  - [x] Kiểm tra cú pháp & chạy `npm test` xanh + `git commit`.
 
 ---
 

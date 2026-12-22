@@ -184,7 +184,10 @@ global IconHandles := Map()
 #Include %A_ScriptDir%\Lib\QuickTextTransform.ahk
 #Include %A_ScriptDir%\Lib\QuickTranslate.ahk
 #Include %A_ScriptDir%\Lib\QuickNoteStorage.ahk
+#Include %A_ScriptDir%\Lib\QuickNoteBackup.ahk
+#Include %A_ScriptDir%\Lib\QuickNoteAssets.ahk
 #Include %A_ScriptDir%\Lib\QuickNote.ahk
+#Include %A_ScriptDir%\Lib\QuickNotePopout.ahk
 #Include %A_ScriptDir%\Lib\EyeCare.ahk
 #Include %A_ScriptDir%\Lib\MiniAppFavicon.ahk
 #Include %A_ScriptDir%\Lib\MiniApp.ahk
