@@ -232,8 +232,15 @@ SetLangEN(*) {
 ReloadAppMenu(*) {
     if (IsSet(SafeReloadApp))
         SafeReloadApp()
-    else
-        Reload()
+    else {
+        try {
+            if (A_IsCompiled)
+                Run('"' . A_ScriptFullPath . '"')
+            else
+                Run('"' . A_AhkPath . '" "' . A_ScriptFullPath . '"')
+        }
+        ExitApp()
+    }
 }
 
 ExitMenu(*) {
@@ -248,9 +255,9 @@ RunAsAdmin(*) {
     }
     try {
         if (A_IsCompiled)
-            Run('*RunAs "' . A_ScriptFullPath . '" /restart')
+            Run('*RunAs "' . A_ScriptFullPath . '"')
         else
-            Run('*RunAs "' . A_AhkPath . '" /restart "' . A_ScriptFullPath . '"')
+            Run('*RunAs "' . A_AhkPath . '" "' . A_ScriptFullPath . '"')
     }
 }
 

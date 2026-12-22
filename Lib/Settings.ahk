@@ -977,10 +977,14 @@ OnSettingsWebMessage(jsonStr) {
         case "setPreventSleep":
             global preventSleep := JsonGetBool(jsonStr, "value") ? 1 : 0
             SaveLockSettings()
+            if (IsSet(isLocked) && isLocked && IsSet(ApplyLockPowerPolicy))
+                ApplyLockPowerPolicy()
 
         case "setPreventScreenOff":
             global preventScreenOff := JsonGetBool(jsonStr, "value") ? 1 : 0
             SaveLockSettings()
+            if (IsSet(isLocked) && isLocked && IsSet(ApplyLockPowerPolicy))
+                ApplyLockPowerPolicy()
 
         case "setWindowsLogonOnly":
             global windowsLogonOnly := JsonGetBool(jsonStr, "value") ? 1 : 0

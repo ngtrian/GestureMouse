@@ -34,6 +34,9 @@ global preventSleep              := 1
 global preventSleepUnlimited     := 1
 global preventSleepHours         := 0
 global preventSleepMinutes       := 30
+global lockPowerRequestHandle    := 0
+global lockPowerReqSystem        := false
+global lockPowerReqDisplay       := false
 global UNLOCK_KEYWORD            := "unlock"
 global KEYWORD_LENGTH            := 6
 global requireCodeForTimerEdit   := 1
@@ -1414,6 +1417,52 @@ ApplyFocusClipCursor() {
     }
 }
 
+SetLockPowerRequestFlags(needSystem, needDisplay) {
+    global lockPowerRequestHandle, lockPowerReqSystem, lockPowerReqDisplay
+
+    if ((needSystem || needDisplay) && !lockPowerRequestHandle) {
+        reasonStr := "GestureMouse LockManager"
+        strBuf := Buffer(StrPut(reasonStr, "UTF-16"), 0)
+        StrPut(reasonStr, strBuf, "UTF-16")
+        ctx := Buffer(8 + A_PtrSize, 0)
+        NumPut("UInt", 0, ctx, 0)
+        NumPut("UInt", 0x1, ctx, 4)
+        NumPut("Ptr", strBuf.Ptr, ctx, 8)
+        try {
+            h := DllCall("Kernel32\PowerCreateRequest", "Ptr", ctx.Ptr, "Ptr")
+            if (h && h != -1)
+                lockPowerRequestHandle := h
+        }
+    }
+
+    if (lockPowerRequestHandle) {
+        if (needSystem && !lockPowerReqSystem) {
+            try {
+                if (DllCall("Kernel32\PowerSetRequest", "Ptr", lockPowerRequestHandle, "Int", 1, "Int"))
+                    lockPowerReqSystem := true
+            }
+        } else if (!needSystem && lockPowerReqSystem) {
+            try DllCall("Kernel32\PowerClearRequest", "Ptr", lockPowerRequestHandle, "Int", 1, "Int")
+            lockPowerReqSystem := false
+        }
+
+        if (needDisplay && !lockPowerReqDisplay) {
+            try {
+                if (DllCall("Kernel32\PowerSetRequest", "Ptr", lockPowerRequestHandle, "Int", 0, "Int"))
+                    lockPowerReqDisplay := true
+            }
+        } else if (!needDisplay && lockPowerReqDisplay) {
+            try DllCall("Kernel32\PowerClearRequest", "Ptr", lockPowerRequestHandle, "Int", 0, "Int")
+            lockPowerReqDisplay := false
+        }
+
+        if (!needSystem && !needDisplay) {
+            try DllCall("Kernel32\CloseHandle", "Ptr", lockPowerRequestHandle)
+            lockPowerRequestHandle := 0
+        }
+    }
+}
+
 ApplyLockPowerPolicy() {
     global isLocked, lockMode, preventScreenOff, preventSleep
     global preventSleepUnlimited, preventSleepHours, preventSleepMinutes
@@ -1433,6 +1482,8 @@ ApplyLockPowerPolicy() {
             SetTimer(OnPreventSleepTimeout, -totalMs)
     }
 
+    SetLockPowerRequestFlags(usePreventSleep ? true : false, preventScreenOff ? true : false)
+
     flags := 0x80000000
     if (usePreventSleep)
         flags |= 0x00000001
@@ -1443,6 +1494,7 @@ ApplyLockPowerPolicy() {
 
 ClearLockPowerPolicy() {
     SetTimer(OnPreventSleepTimeout, 0)
+    SetLockPowerRequestFlags(false, false)
     DllCall("SetThreadExecutionState", "UInt", 0x80000000)
 }
 
@@ -1450,6 +1502,7 @@ OnPreventSleepTimeout() {
     global isLocked, lockMode, preventScreenOff
     if (!isLocked || (lockMode != 0 && lockMode != 1))
         return
+    SetLockPowerRequestFlags(false, preventScreenOff ? true : false)
     flags := 0x80000000
     if (preventScreenOff)
         flags |= 0x00000002

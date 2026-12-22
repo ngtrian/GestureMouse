@@ -25,8 +25,11 @@ if (!isCliTool && !isWorkerUI) {
                     ExitApp()
                 pid := WinGetPID("ahk_id " . hwnd)
                 if (pid && pid != ProcessExist()) {
-                    try ProcessClose(pid)
-                    Sleep(150)
+                    ProcessWaitClose(pid, 1.0)
+                    if (ProcessExist(pid)) {
+                        try ProcessClose(pid)
+                        Sleep(150)
+                    }
                 }
             }
         }
@@ -39,6 +42,8 @@ if (!isCliTool && !isWorkerUI) {
 GM_HandleIpcMessage(wParam, lParam, msg, hwnd) {
     if (wParam = 1)
         SetTimer(() => ShowStickyNote(), -10)
+    else if (wParam = 2)
+        SetTimer(() => ExitApp(), -10)
     return 0x474D514E
 }
 
@@ -892,20 +897,28 @@ RecoverFromSleep() {
 }
 
 SafeReloadApp() {
+    ; Không dùng Reload() hoặc /restart để tránh hộp thoại "Could not close the previous instance" của AHK runtime
     if (HasUIAccessOrAdmin() && !A_IsAdmin) {
-        args := A_IsCompiled ? "/restart" : ('/restart /script "' . A_ScriptFullPath . '"')
+        target := A_IsCompiled ? A_ScriptFullPath : A_AhkPath
+        args := A_IsCompiled ? "" : ('"' . A_ScriptFullPath . '"')
         try {
             sw := ComObject("Shell.Application").Windows
             _hwnd := Buffer(4, 0)
             desktop := sw.FindWindowSW(0, 0, 8, ComValue(0x4003, _hwnd.Ptr), 1)
             if (desktop) {
-                desktop.Document.Application.ShellExecute(A_AhkPath, args, A_ScriptDir, "open", 1)
+                desktop.Document.Application.ShellExecute(target, args, A_ScriptDir, "open", 1)
                 ExitApp()
                 return
             }
         }
     }
-    Reload()
+    try {
+        if (A_IsCompiled)
+            Run('"' . A_ScriptFullPath . '"')
+        else
+            Run('"' . A_AhkPath . '" "' . A_ScriptFullPath . '"')
+    }
+    ExitApp()
 }
 
 ShowInstallSuccessNotify() {

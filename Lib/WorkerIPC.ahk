@@ -112,7 +112,7 @@ WorkerIPC_SendToCore(cmd, payload := "") {
     return _WorkerIPC_SendCopyData(GM_CoreHwnd, cmd . "|" . payload)
 }
 
-_WorkerIPC_SendCopyData(targetHwnd, text) {
+_WorkerIPC_SendCopyData(targetHwnd, text, timeoutMs := 4000) {
     global GM_IPC_MAGIC
     if (!targetHwnd || !DllCall("IsWindow", "Ptr", targetHwnd))
         return false
@@ -124,7 +124,7 @@ _WorkerIPC_SendCopyData(targetHwnd, text) {
     NumPut("Ptr", strBuf.Ptr, cds, A_PtrSize * 2)
     prevDHW := DetectHiddenWindows(true)
     try {
-        res := SendMessage(0x004A, A_ScriptHwnd, cds.Ptr, , "ahk_id " . targetHwnd, , , , 4000)
+        res := SendMessage(0x004A, A_ScriptHwnd, cds.Ptr, , "ahk_id " . targetHwnd, , , , timeoutMs)
         DetectHiddenWindows(prevDHW)
         return (res = 1)
     } catch {
@@ -243,8 +243,8 @@ _WorkerIPC_HandleInUI(cmd, payload) {
 _WorkerIPC_OnCoreExit(ExitReason, ExitCode) {
     global GM_WorkerUIHwnd
     if (GM_WorkerUIHwnd && DllCall("IsWindow", "Ptr", GM_WorkerUIHwnd)) {
-        _WorkerIPC_SendCopyData(GM_WorkerUIHwnd, "FLUSH_STICKYNOTE|")
-        _WorkerIPC_SendCopyData(GM_WorkerUIHwnd, "QUIT|")
+        _WorkerIPC_SendCopyData(GM_WorkerUIHwnd, "FLUSH_STICKYNOTE|", 500)
+        _WorkerIPC_SendCopyData(GM_WorkerUIHwnd, "QUIT|", 250)
     }
 }
 
