@@ -1951,10 +1951,17 @@ TriggerWindowsAuthPrompt() {
 EnsureFocusShieldActive(forceActivate := true) {
     global FocusShieldGuiObj, hFocusShieldGui
     if (!IsObject(FocusShieldGuiObj) || !hFocusShieldGui || !WinExist("ahk_id " . hFocusShieldGui)) {
-        FocusShieldGuiObj := Gui("-Caption +ToolWindow -DPIScale", "")
+        FocusShieldGuiObj := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", "")
         FocusShieldGuiObj.BackColor := "000000"
         hFocusShieldGui := FocusShieldGuiObj.Hwnd
-        FocusShieldGuiObj.Show("x0 y0 w1 h1")
+        prevDHW := DetectHiddenWindows(true)
+        try WinSetTransparent(1, hFocusShieldGui)
+        DetectHiddenWindows(prevDHW)
+
+        vx := SysGet(76), vy := SysGet(77), vw := SysGet(78), vh := SysGet(79)
+        if (vw <= 0 || vh <= 0)
+            vx := 0, vy := 0, vw := A_ScreenWidth, vh := A_ScreenHeight
+        FocusShieldGuiObj.Show("x" . vx . " y" . vy . " w" . vw . " h" . vh)
         try WinSetTransparent(1, hFocusShieldGui)
     }
     if (forceActivate && hFocusShieldGui) {
