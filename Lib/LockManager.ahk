@@ -73,6 +73,9 @@ global ToastBannerGuiObj         := ""
 global hToastBannerGui           := 0
 global FocusUnlockGuiObj         := ""
 global hFocusUnlockGui           := 0
+global FocusShieldGuiObj         := ""
+global hFocusShieldGui           := 0
+global hPreLockActiveWnd         := 0
 global ChangeCodeGuiObj          := ""
 global hChangeCodeGui            := 0
 global centerEditUnlocked        := 1
@@ -1606,11 +1609,25 @@ ActivateLock(mode := 0, targetHwnd := 0, fromIdle := false) {
         focusWndTitle := ""
     }
 
+    if (lockMode == 0 && !HasUIAccessOrAdmin()) {
+        curFg := WinExist("A")
+        if (curFg && curFg != A_ScriptHwnd && curFg != hFocusShieldGui && IsElevatedOrTaskManager(curFg)) {
+            hPreLockActiveWnd := curFg
+            EnsureFocusShieldActive(true)
+        } else {
+            hPreLockActiveWnd := 0
+        }
+        SetTimer(EnforceFocusShieldIfElevated, 180)
+    } else {
+        DestroyFocusShield(false)
+    }
+
     if (!pKeyboardHookCb)
         pKeyboardHookCb := CallbackCreate(KeyboardProc, "Fast", 3)
     if (!hKeyboardHook) {
         hKeyboardHook := DllCall("SetWindowsHookEx", "Int", 13, "Ptr", pKeyboardHookCb, "Ptr", DllCall("GetModuleHandle", "Ptr", 0, "Ptr"), "UInt", 0, "Ptr")
         if (!hKeyboardHook) {
+            DestroyFocusShield(false)
             MsgBox(L("Lock_HookError"), "GestureMouse", "Iconx")
             isLocked := 0
             return
@@ -1669,6 +1686,8 @@ UnlockKeyboard(fromWindowsSession := false) {
     }
 
     ClearLockPowerPolicy()
+
+    DestroyFocusShield(!fromWindowsSession)
 
     SendLevel(1)
     SendInput("{Ctrl Up}{Alt Up}")
@@ -1922,7 +1941,53 @@ TriggerWindowsAuthPrompt() {
     }
     DllCall("ClipCursor", "Ptr", 0)
     ClearLockPowerPolicy()
+    DestroyFocusShield(false)
     DllCall("user32.dll\LockWorkStation")
+}
+
+; ========================================================
+; LÁ CHẮN FOCUS KHI CHẠY QUYỀN THƯỜNG GẶP CỬA SỔ ADMIN
+; ========================================================
+EnsureFocusShieldActive(forceActivate := true) {
+    global FocusShieldGuiObj, hFocusShieldGui
+    if (!IsObject(FocusShieldGuiObj) || !hFocusShieldGui || !WinExist("ahk_id " . hFocusShieldGui)) {
+        FocusShieldGuiObj := Gui("-Caption +ToolWindow -DPIScale", "")
+        FocusShieldGuiObj.BackColor := "000000"
+        hFocusShieldGui := FocusShieldGuiObj.Hwnd
+        FocusShieldGuiObj.Show("x0 y0 w1 h1")
+        try WinSetTransparent(1, hFocusShieldGui)
+    }
+    if (forceActivate && hFocusShieldGui) {
+        try WinActivate("ahk_id " . hFocusShieldGui)
+    }
+}
+
+EnforceFocusShieldIfElevated() {
+    global isLocked, lockMode, hFocusShieldGui, hPreLockActiveWnd
+    if (!isLocked || lockMode != 0 || HasUIAccessOrAdmin()) {
+        SetTimer(EnforceFocusShieldIfElevated, 0)
+        return
+    }
+    curFg := WinExist("A")
+    if (curFg && curFg != hFocusShieldGui && IsElevatedOrTaskManager(curFg)) {
+        if (!hPreLockActiveWnd)
+            hPreLockActiveWnd := curFg
+        EnsureFocusShieldActive(true)
+    }
+}
+
+DestroyFocusShield(restorePrev := false) {
+    global FocusShieldGuiObj, hFocusShieldGui, hPreLockActiveWnd
+    SetTimer(EnforceFocusShieldIfElevated, 0)
+    if (IsObject(FocusShieldGuiObj)) {
+        try FocusShieldGuiObj.Destroy()
+        FocusShieldGuiObj := ""
+    }
+    hFocusShieldGui := 0
+    if (restorePrev && hPreLockActiveWnd && WinExist("ahk_id " . hPreLockActiveWnd)) {
+        try WinActivate("ahk_id " . hPreLockActiveWnd)
+    }
+    hPreLockActiveWnd := 0
 }
 
 ; ========================================================
@@ -2058,5 +2123,6 @@ LockCleanup(*) {
         pMouseHookCb := 0
     }
     ClearLockPowerPolicy()
+    DestroyFocusShield(false)
     RestoreWindowsAfterIdleLock()
 }

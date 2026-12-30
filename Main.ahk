@@ -882,6 +882,8 @@ OnSessionChange(wParam, lParam, msg, hwnd) {
             hMouseHook := 0
         }
         DllCall("ClipCursor", "Ptr", 0)
+        if (IsSet(DestroyFocusShield))
+            DestroyFocusShield(false)
         if (IsSet(ClearLockPowerPolicy))
             ClearLockPowerPolicy()
         else
