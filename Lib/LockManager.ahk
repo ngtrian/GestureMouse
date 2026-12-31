@@ -1084,6 +1084,7 @@ StartLockCountdown(type, minutes, repeat := 0) {
 
     if (IsSet(UpdateTrayTip))
         UpdateTrayTip()
+    SetTimer(FocusShieldPostUnlockSweep, -120)
 }
 
 MeasureToastTextWidth(hwndCtrl, text) {
@@ -1391,6 +1392,7 @@ ShowNotification() {
 
     if (IsSet(UpdateTrayTip))
         UpdateTrayTip()
+    SetTimer(FocusShieldPostUnlockSweep, -120)
 }
 
 HideNotification() {
@@ -1667,6 +1669,7 @@ UnlockKeyboard(fromWindowsSession := false) {
         return
 
     isLocked := 0
+    SetTimer(EnforceFocusShieldIfElevated, 0)
     LockUnlockBuffer := ""
     DllCall("ClipCursor", "Ptr", 0)
 
@@ -1709,6 +1712,7 @@ UnlockKeyboard(fromWindowsSession := false) {
 
     if (IsSet(UpdateTrayTip))
         UpdateTrayTip()
+    SetTimer(FocusShieldPostUnlockSweep, -120)
 }
 
 ; ========================================================
@@ -1949,10 +1953,16 @@ TriggerWindowsAuthPrompt() {
 ; LÁ CHẮN FOCUS KHI CHẠY QUYỀN THƯỜNG GẶP CỬA SỔ ADMIN
 ; ========================================================
 EnsureFocusShieldActive(forceActivate := true) {
-    global FocusShieldGuiObj, hFocusShieldGui
+    global isLocked, lockMode, FocusShieldGuiObj, hFocusShieldGui
+    Critical()
+    if (!isLocked || lockMode != 0 || HasUIAccessOrAdmin()) {
+        DestroyFocusShield(false)
+        return
+    }
     if (!IsObject(FocusShieldGuiObj) || !hFocusShieldGui || !WinExist("ahk_id " . hFocusShieldGui)) {
         FocusShieldGuiObj := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", "")
         FocusShieldGuiObj.BackColor := "000000"
+        FocusShieldGuiObj.OnEvent("Escape", FocusShieldFailSafe)
         hFocusShieldGui := FocusShieldGuiObj.Hwnd
         prevDHW := DetectHiddenWindows(true)
         try WinSetTransparent(1, hFocusShieldGui)
@@ -1963,20 +1973,31 @@ EnsureFocusShieldActive(forceActivate := true) {
             vx := 0, vy := 0, vw := A_ScreenWidth, vh := A_ScreenHeight
         FocusShieldGuiObj.Show("x" . vx . " y" . vy . " w" . vw . " h" . vh)
         try WinSetTransparent(1, hFocusShieldGui)
+        if (!isLocked || lockMode != 0) {
+            DestroyFocusShield(false)
+            return
+        }
     }
-    if (forceActivate && hFocusShieldGui) {
+    if (forceActivate && hFocusShieldGui && isLocked && lockMode == 0) {
         try WinActivate("ahk_id " . hFocusShieldGui)
     }
 }
 
 EnforceFocusShieldIfElevated() {
     global isLocked, lockMode, hFocusShieldGui, hPreLockActiveWnd
+    Critical()
     if (!isLocked || lockMode != 0 || HasUIAccessOrAdmin()) {
         SetTimer(EnforceFocusShieldIfElevated, 0)
+        DestroyFocusShield(false)
         return
     }
     curFg := WinExist("A")
     if (curFg && curFg != hFocusShieldGui && IsElevatedOrTaskManager(curFg)) {
+        if (!isLocked || lockMode != 0) {
+            SetTimer(EnforceFocusShieldIfElevated, 0)
+            DestroyFocusShield(false)
+            return
+        }
         if (!hPreLockActiveWnd)
             hPreLockActiveWnd := curFg
         EnsureFocusShieldActive(true)
@@ -1985,16 +2006,35 @@ EnforceFocusShieldIfElevated() {
 
 DestroyFocusShield(restorePrev := false) {
     global FocusShieldGuiObj, hFocusShieldGui, hPreLockActiveWnd
+    Critical()
     SetTimer(EnforceFocusShieldIfElevated, 0)
+    oldHwnd := hFocusShieldGui
     if (IsObject(FocusShieldGuiObj)) {
+        try FocusShieldGuiObj.Hide()
         try FocusShieldGuiObj.Destroy()
         FocusShieldGuiObj := ""
     }
     hFocusShieldGui := 0
+    if (oldHwnd && DllCall("IsWindow", "Ptr", oldHwnd)) {
+        try WinHide("ahk_id " . oldHwnd)
+        try DllCall("DestroyWindow", "Ptr", oldHwnd)
+    }
     if (restorePrev && hPreLockActiveWnd && WinExist("ahk_id " . hPreLockActiveWnd)) {
         try WinActivate("ahk_id " . hPreLockActiveWnd)
     }
     hPreLockActiveWnd := 0
+}
+
+FocusShieldFailSafe(*) {
+    global isLocked
+    if (!isLocked)
+        DestroyFocusShield(false)
+}
+
+FocusShieldPostUnlockSweep() {
+    global isLocked
+    if (!isLocked)
+        DestroyFocusShield(false)
 }
 
 ; ========================================================
